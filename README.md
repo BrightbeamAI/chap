@@ -3,24 +3,26 @@
 # Collaborative Human-Agent Protocol (CHAP)
 
 <p align="center">
-  <a href="https://github.com/BrightbeamAI/chap/releases/latest"><img src="https://img.shields.io/github/v/release/BrightbeamAI/chap?display_name=tag&style=flat-square" alt="Latest release"></a>
-  <a href="https://pypi.org/project/chap-coordinator/"><img src="https://img.shields.io/pypi/v/chap-coordinator?style=flat-square&logo=pypi&logoColor=white&label=PyPI" alt="PyPI package"></a>
-  <a href="https://www.npmjs.com/package/@brightbeamai/chap-coordinator"><img src="https://img.shields.io/npm/v/%40brightbeamai%2Fchap-coordinator?style=flat-square&logo=npm&label=npm" alt="npm package"></a>
-  <a href="https://github.com/BrightbeamAI/chap/actions/workflows/ci.yml"><img src="https://github.com/BrightbeamAI/chap/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-  <a href="https://github.com/BrightbeamAI/chap/blob/main/LICENSE-SPEC.md"><img src="https://img.shields.io/badge/spec-CC_BY_4.0-2563eb?style=flat-square" alt="Specification licensed CC BY 4.0"></a>
-  <a href="https://github.com/BrightbeamAI/chap/blob/main/LICENSE"><img src="https://img.shields.io/badge/code-Apache_2.0-7c3aed?style=flat-square" alt="Code licensed Apache 2.0"></a>
+  <a href="https://github.com/BrightbeamAI/chap/releases/latest"><img src="https://img.shields.io/github/v/release/BrightbeamAI/chap?display_name=tag&style=for-the-badge&label=release&color=ea4700" alt="Latest release" height="28"></a>
+  <a href="https://pypi.org/project/chap-coordinator/"><img src="https://img.shields.io/pypi/v/chap-coordinator?style=for-the-badge&logo=pypi&logoColor=white&label=PyPI&color=ea4700" alt="PyPI package" height="28"></a>
+  <a href="https://www.npmjs.com/package/@brightbeamai/chap-coordinator"><img src="https://img.shields.io/npm/v/%40brightbeamai%2Fchap-coordinator?style=for-the-badge&logo=npm&logoColor=white&label=npm&color=ea4700" alt="npm package" height="28"></a>
+  <br>
+  <a href="https://github.com/BrightbeamAI/chap/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/BrightbeamAI/chap/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI status" height="28"></a>
+  <a href="https://github.com/BrightbeamAI/chap/blob/main/LICENSE-SPEC.md"><img src="https://img.shields.io/badge/spec-CC_BY_4.0-232324?style=for-the-badge" alt="Specification licensed CC BY 4.0" height="28"></a>
+  <a href="https://github.com/BrightbeamAI/chap/blob/main/LICENSE"><img src="https://img.shields.io/badge/code-Apache_2.0-232324?style=for-the-badge" alt="Code licensed Apache 2.0" height="28"></a>
 </p>
 
 <p align="center">
-  <strong>The open protocol for humans and agents doing accountable work together.</strong>
+  <strong>The open protocol for people, agents and services doing accountable work together.</strong>
 </p>
 
 <p align="center">
-  CHAP gives approvals, overrides, handoffs and escalations one shared, auditable shape across MCP and A2A.
+  CHAP gives them a shared workspace and a shared notation for how work moves between them. Every step lands in one record that can be checked.
 </p>
 
 <p align="center">
   <a href="./START_HERE.md"><strong>Start here</strong></a> ·
+  <a href="#why-chap">Why CHAP</a> ·
   <a href="#concepts">Concepts</a> ·
   <a href="#install">Install</a> ·
   <a href="./docs/tour.md">90-second tour</a> ·
@@ -41,22 +43,26 @@
 
 </div>
 
----
-
 <p align="center">
-  <img src="docs/img/hero-before-after.svg" alt="Same scenario, two stacks. Without CHAP: six tools holding fragments of one decision (OpenAI logs expired, Zendesk thread, Slack scrolled past, Linear comments, webhook tail, Notion runbook), 45 minutes across four UIs to answer 'what did the agent draft and why did we approve it?'. With CHAP and its hash chain switched on: three hash-linked envelopes (task.create → artefact → decide.override) joined by prev_hash, one audit.read call, 30 seconds." width="100%">
+  <img src="docs/img/chap-story.gif" alt="An animation in five scenes. Hundreds of people, agents and services share one CHAP workspace and one record of the work. Each kind of worker brings something different and needs something different from the others. An agent's ability rises and falls from task to task, so each task runs in its own mode. The same verbs describe every step of a shared job, and every step lands in the record." width="100%">
 </p>
 
----
+## Why CHAP
 
-Work is moving towards teams in which hundreds of agents and hundreds of people take part. Agents draft, triage and recommend; people approve, correct, overrule and escalate. Those human decisions make the work accountable, yet they are usually recorded only in chat threads, ticket comments and memory.
+Work is moving towards teams in which hundreds of agents, people and services take part. Each kind of worker brings something different. People bring judgement and answer for the outcome, agents work fast on many tasks at once, and services apply the same rule every time.
 
-CHAP gives those decisions a defined structure and an auditable record: what the agent produced, what the person decided and why, in one log that can be queried and verified.
+Agents are also jagged. An agent can do one task better than most people and fail at the task beside it, so the oversight it needs changes from one task to the next. CHAP runs each task in `shadow`, `trial` or `production` mode, and [chap-analytics](./packages/chap-analytics/) reads the record to show when a task is ready for a lighter mode.
+
+Work like this needs a shared workspace, where every worker has a name and a role, and a shared notation for how work moves between them. CHAP provides both. The same verbs describe each step whoever takes it, and every step lands in one record that can be queried and verified.
 
 - **Structured overrides.** When a person edits an agent's work, the edit is recorded with a diff, a rationale and tags your team defines, so corrections can be analysed later.
 - **A tamper-evident log.** Every change is recorded in order. With the hash chain on, an altered entry is detected on verification, provided a recent chain head is kept out of the operator's reach ([`SECURITY.md`](./SECURITY.md) §5). The history survives key rotation, expired vendor logs and staff changes.
 - **Signatures and identity.** Optional extensions, called profiles, require every call to be signed, bind signing keys to verified identities, and submit entries to a transparency log.
-- **Alongside MCP and A2A.** MCP connects agents to tools and A2A connects agents to each other; CHAP records the work agents share with people.
+- **Alongside MCP and A2A.** MCP connects agents to tools and A2A connects agents to each other. CHAP records the work that agents share with people and services.
+
+<p align="center">
+  <img src="docs/img/hero-before-after.svg" alt="One question asked of two stacks. A customer disputes a refund that the agent decided last month. Without CHAP, the answer is spread across six tools: OpenAI logs that expired after 30 days, a Zendesk thread with only the final reply, a Slack channel that scrolled past, Linear comments with no reason recorded, a webhook tail whose keys were rotated and a Notion runbook that went stale. Answering takes about 45 minutes. With CHAP, three hash-linked entries hold the answer: task.create, the artefact and decide.override with the reason. One audit.read call returns them in 30 seconds, and the record verifies every link." width="100%">
+</p>
 
 ## Concepts
 

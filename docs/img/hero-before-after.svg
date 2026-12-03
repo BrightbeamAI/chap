@@ -16,8 +16,8 @@
     </filter>
   </defs>
 
-  <text x="600" y="44" text-anchor="middle" font-size="34" font-weight="700" fill="#0f172a">Same scenario, two stacks</text>
-  <text x="600" y="76" text-anchor="middle" font-size="20" font-weight="500" fill="#334155">a customer disputes a refund the agent decided last month</text>
+  <text x="600" y="44" text-anchor="middle" font-size="34" font-weight="700" fill="#0f172a">One question asked of two stacks</text>
+  <text x="600" y="76" text-anchor="middle" font-size="20" font-weight="500" fill="#334155">A customer disputes a refund that the agent decided last month.</text>
 
   <rect x="28" y="96" width="560" height="520" rx="14" fill="url(#bgChaos)" stroke="#f87171" stroke-width="2"/>
   <text x="308" y="138" text-anchor="middle" font-size="24" font-weight="800" fill="#7f1d1d" letter-spacing="2.5">WITHOUT CHAP</text>
@@ -36,7 +36,7 @@
     <line x1="56" y1="308" x2="560" y2="308" stroke="#fca5a5" stroke-width="1.5"/>
 
     <text x="56" y="340" font-size="22" font-weight="700" fill="#0f172a">Linear comments</text>
-    <text x="560" y="340" text-anchor="end" font-size="21" font-weight="700" fill="#b91c1c">no rationale</text>
+    <text x="560" y="340" text-anchor="end" font-size="21" font-weight="700" fill="#b91c1c">no reason recorded</text>
     <line x1="56" y1="356" x2="560" y2="356" stroke="#fca5a5" stroke-width="1.5"/>
 
     <text x="56" y="388" font-size="22" font-weight="700" fill="#0f172a">webhook tail</text>
@@ -75,7 +75,7 @@
   <g filter="url(#softShadow)">
     <rect x="640" y="332" width="504" height="58" rx="10" fill="#fff"/>
     <text x="662" y="369" font-size="23" font-weight="800" fill="#1e293b" font-family="'Courier New', Courier, monospace">decide.override</text>
-    <text x="1122" y="369" text-anchor="end" font-size="20" font-weight="600" fill="#334155">+ rationale</text>
+    <text x="1122" y="369" text-anchor="end" font-size="20" font-weight="600" fill="#334155">with the reason</text>
   </g>
 
   <text x="640" y="428" font-size="20" font-weight="700" fill="#7c2d12">One call returns the chain:</text>
@@ -85,5 +85,5 @@
   <text x="892" y="506" text-anchor="middle" font-size="18" font-weight="700" fill="#fed7aa" letter-spacing="2.5">TIME TO ANSWER</text>
   <text x="892" y="546" text-anchor="middle" font-size="40" font-weight="800" fill="#fff">30 seconds</text>
 
-  <text x="892" y="590" text-anchor="middle" font-size="20" font-weight="600" fill="#7c2d12" font-style="italic">every link verified, nothing to reconstruct</text>
+  <text x="892" y="590" text-anchor="middle" font-size="20" font-weight="600" fill="#7c2d12" font-style="italic">The record verifies every link.</text>
 </svg>
