@@ -41,9 +41,12 @@ coordinator = ["chap-coordinator>=0.3.5"]
 viz         = ["altair>=5", "vl-convert-python>=1.0"]
 # graph.to_networkx returns a networkx graph for further analysis.
 graph       = ["networkx>=3"]
+# Ledgers.write(format="parquet") writes through pyarrow. CSV and JSON Lines
+# need the base install.
+parquet     = ["pyarrow>=14"]
 # Regenerating examples/chap_analytics_walkthrough.ipynb with its outputs.
 notebook    = ["nbformat>=5", "nbclient>=0.9", "ipykernel>=6"]
-dev         = ["pytest>=8", "chap-coordinator>=0.3.5", "nbformat>=5", "altair>=5", "networkx>=3"]
+dev         = ["pytest>=8", "chap-coordinator>=0.3.5", "nbformat>=5", "altair>=5", "networkx>=3", "pyarrow>=14"]
 
 [project.urls]
 Homepage      = "https://github.com/BrightbeamAI/chap/tree/main/packages/chap-analytics"

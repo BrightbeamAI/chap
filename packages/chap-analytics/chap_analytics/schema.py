@@ -393,10 +393,257 @@ TABLES: tuple[Table, ...] = (
 BY_NAME: dict[str, Table] = {t.name: t for t in TABLES}
 
 
-def describe() -> str:
-    """A readable rendering of the whole contract, for a notebook or a README."""
+# ------------------------------------------------------------------ ledgers
+#
+# A ledger is a view of the record for one kind of signal: one row per
+# signal, linked back to the entry it reads. ``ledgers.py`` builds them and
+# checks every row against these declarations, as ``frames.py`` does for the
+# tables above. Each ledger opens with the same columns and closes with
+# eight properties, each a flag on the row.
+
+def _ledger_head(name: str, what: str) -> tuple[Column, ...]:
+    return (
+        _c("row_id", "string", "derived", f"The row's id in the ledger: the ledger's name and the seq of the entry it reads, as {name}:41. Unique within a workspace."),
+        _c("workspace", "string", "envelopes", "Workspace id."),
+        _c("seq", "Int64", "envelopes", f"Position in the log of the entry that records the {what}."),
+        _c("entry_hash", "string", "derived", "The chain link the record holds for that entry: SHA-256 over the entry's canonical form and the link before it, as the next entry's prev_hash carries it, or the chain head for the last entry. Null where the log is not hash-linked. Ledgers.verify recomputes it from the entry."),
+        _c("ts", "datetime64[ns, UTC]", "envelopes", f"When the {what} was made, as its sender stamped the call."),
+        _c("actor", "string", "envelopes", "Who made it: the participant URI on the call."),
+        _c("actor_kind", "string", "derived", "URI scheme of the actor: human, agent, service, group or workspace."),
+        _c("role", "string", "envelopes", "The role the actor held when the entry was made: the role of their latest join before it."),
+    )
+
+
+def _certainty(what: str) -> Column:
+    return _c("id_certain", "boolean", "derived", f"Whether {what} rests on a pairing of a task's creation and its id that is beyond doubt. A creation names no id, so from the log alone the pairing can be a guess where work interleaves; tasks.id_certain says the same of the task itself. Filter on it before reading a single row from such a log.")
+
+
+def _flags(**docs: str) -> tuple[Column, ...]:
+    order = ("attributable", "timed", "linked", "reasoned", "grounded",
+             "consented", "scoped", "comparable")
+    return tuple(_c(name, "boolean", "derived", docs[name]) for name in order)
+
+
+_TIMED = "The entry has a time, and its chain link is known."
+
+DECISION_LEDGER = Table(
+    name="decision",
+    grain="one row per decision on a review",
+    doc=(
+        "Every decision that settles what happens to a piece of work: an "
+        "approval, a request for changes, a decline, an edit that corrects "
+        "the work and approves it, and an abstention. Read from "
+        "decide.approve, decide.reject, decide.override and abstain.declare. "
+        "An edit also has a row in the override ledger, which carries the "
+        "difference."
+    ),
+    columns=(
+        *_ledger_head("decision", "decision"),
+        _c("task_id", "string", "envelopes", "The task decided."),
+        _c("task_kind", "string", "derived", "The task's kind: the place in the work where the decision was made."),
+        _c("on_change", "boolean", "derived", "Whether the task proposes a change to how the work is done, a kind the spec names in change_kinds, so a decision on a change can be read apart from a decision in the work."),
+        _c("choice", "string", "derived", "approve; changes, for work sent back for revision; decline; edit, for an override that corrects the work and approves it; or abstain."),
+        _c("review_index", "Int64", "derived", "Which review pass on the task, from zero."),
+        _c("is_final", "boolean", "derived", "Whether this decision settled the pass."),
+        _c("rule", "string", "replay", "The review rule in force."),
+        _c("digest", "string", "derived", "Digest of the version decided: the artefact under review in the pass, hashed as CHAP hashes an artefact. Null where the artefact has no canonical form."),
+        _c("digest_bound", "boolean", "derived", "Whether the call itself named the digest, which binds the decision to exact content."),
+        _c("reason", "string", "envelopes", "The reason in the decider's words: the comment, an edit's rationale, or for an abstention its stated reason or category."),
+        _c("answer", "string", "envelopes", "The decider's answer to a follow-up question asked on the task after the decision and before their next decision on it, in the order of the log. An answer given as an option reads as its label. Read from the log alone, an answer is paired with its question only where one question to the person answering was open."),
+        _c("answer_seq", "Int64", "envelopes", "Position in the log of the entry that recorded that answer."),
+        _c("tags", "list", "envelopes", "Tags on the decision."),
+        _c("evidence", "list", "envelopes", "What the decision rests on: the call's evidence and policy_refs, and the fields of the artefact the spec names as evidence."),
+        _c("proposed_by", "string", "derived", "Who produced the version decided: the last to complete the task before the decision, or, where it was never completed, the last to submit it for review."),
+        _c("assisted_by", "object", "envelopes", "The assistant behind the work, where the work records one: the assisted_by object in the artefact, or in the task's input."),
+        _c("consent", "string", "envelopes", "A consent basis for the decider: the consent they joined with, or the basis the spec names for every member."),
+        _c("scope", "object", "envelopes", "The scope the call proposes, where it names one."),
+        _certainty("task_kind"),
+        *_flags(
+            attributable="Who decided and in which role are both recorded.",
+            timed=_TIMED,
+            linked="The task and the digest of the version decided are both known.",
+            reasoned="A reason is recorded: the comment, an edit's rationale, or the decider's answer to a follow-up question.",
+            grounded="The decision names the evidence it rests on, or the artefact decided cites it.",
+            consented="The decider acted in a recorded role under the review rule in force, the authority they decide under, or a consent basis is recorded for them.",
+            scoped="The task's kind and the version decided are both named: where the decision applies.",
+            comparable="The choice is one of the five, so every decision can be set beside every other.",
+        ),
+    ),
+)
+
+JUDGEMENT_LEDGER = Table(
+    name="judgement",
+    grain="one row per judgement",
+    doc=(
+        "Every assessment of quality, fit or risk that informs a decision: the "
+        "output of a task of a judgement kind, such as a review rating or an "
+        "agent's advice, and a vote in a deliberation. The spec names the "
+        "judgement kinds. A judgement task's input names the task it judges "
+        "under judges, and its output carries the assessment, the reason and "
+        "the sources."
+    ),
+    columns=(
+        *_ledger_head("judgement", "judgement"),
+        _c("source", "string", "derived", "rating, for the output of a judgement task; vote, for a vote in a deliberation."),
+        _c("task_id", "string", "envelopes", "The judgement task, or the task the deliberation concerns."),
+        _c("object_task", "string", "envelopes", "The task judged: judges in the judgement task's output or input, or the deliberation's task."),
+        _c("object_digest", "string", "derived", "Digest of the version judged: the last version of the task judged submitted before the judgement. Null where none is known."),
+        _c("task_kind", "string", "derived", "The kind of the task judged."),
+        _c("criterion", "string", "envelopes", "What was judged against: the criterion in the output or the input, or the deliberation's question."),
+        _c("assessment", "string", "envelopes", "The judgement: the assessment in the output, or the vote."),
+        _c("confidence", "string", "envelopes", "The confidence given, as recorded. CHAP carries a decimal as a string."),
+        _c("reason", "string", "envelopes", "The reason given: the output's reason, or the vote's comment."),
+        _c("tags", "list", "envelopes", "Tags on the judgement."),
+        _c("evidence", "list", "envelopes", "The sources the judgement rests on: the fields of the output the spec names as evidence."),
+        _c("assisted_by", "object", "envelopes", "The model and harness behind the judgement, where the output or the input records them."),
+        _c("consent", "string", "envelopes", "A consent basis for the judge."),
+        _certainty("the row's place in this ledger and the kind of the task judged"),
+        *_flags(
+            attributable="Who judged and in which role are recorded, and for an agent its assisted_by is recorded too.",
+            timed=_TIMED,
+            linked="The task judged and the version judged are both known.",
+            reasoned="A reason is recorded.",
+            grounded="The judgement names the sources behind it.",
+            consented="A person who judged has a consent basis recorded. An agent or a service records under its operator.",
+            scoped="The criterion and the version judged are both named.",
+            comparable="An assessment is recorded, drawn from the spec's scale where one is set. A vote is on its own scale.",
+        ),
+    ),
+)
+
+OVERRIDE_LEDGER = Table(
+    name="override",
+    grain="one row per override",
+    doc=(
+        "Every correction that replaced what another worker, person or agent, "
+        "proposed: what was replaced and by whom, the difference, the reason, "
+        "the tags, and whether the intent survived. Read from decide.override."
+    ),
+    columns=(
+        *_ledger_head("override", "override"),
+        _c("task_id", "string", "envelopes", "The task whose work was corrected."),
+        _c("task_kind", "string", "derived", "The task's kind."),
+        _c("proposed_by", "string", "derived", "Who produced the version that was replaced: the last to complete the task before the edit, or, where it was never completed, the last to submit it for review."),
+        _c("proposer_kind", "string", "derived", "URI scheme of proposed_by: human, agent or service."),
+        _c("assisted_by", "object", "envelopes", "The assistant behind the replaced version, where the work records one."),
+        _c("replaced_digest", "string", "derived", "Digest of the version replaced."),
+        _c("result_digest", "string", "derived", "Digest of the version that replaced it: the patch applied."),
+        _c("diff", "list", "envelopes", "The RFC 6902 operations, as the call carried them."),
+        _c("n_ops", "Int64", "derived", "Number of operations in the diff."),
+        _c("paths", "list", "derived", "The JSON pointers the operations write, in order."),
+        _c("reason", "string", "envelopes", "The rationale given."),
+        _c("intent_preserved", "boolean", "envelopes", "Whether the reviewer said the original intent survived the correction."),
+        _c("tags", "list", "envelopes", "Tags naming the kind of correction."),
+        _c("evidence", "list", "envelopes", "What the replacement rests on: the call's evidence and policy_refs, and the fields of the result the spec names as evidence."),
+        _c("scope", "object", "envelopes", "The scope the correction proposes: who, when and what it applies to, where the call names it."),
+        _c("consent", "string", "envelopes", "A consent basis for the corrector."),
+        _certainty("task_kind"),
+        *_flags(
+            attributable="Who corrected and in which role are recorded with who proposed the version replaced, and where an agent proposed it its assisted_by is recorded too.",
+            timed=_TIMED,
+            linked="The digests of the version replaced and of its replacement are both known.",
+            reasoned="A rationale is recorded, with whether the intent survived.",
+            grounded="The correction names what it rests on, or the replacement cites it.",
+            consented="The corrector acted in a recorded role under the review rule in force, or a consent basis is recorded for them.",
+            scoped="The correction proposes a scope, or applies to the one item it corrects: the task's kind and the version replaced are named.",
+            comparable="The correction carries tags, each drawn from the spec's vocabulary where one is set.",
+        ),
+    ),
+)
+
+OUTCOME_LEDGER = Table(
+    name="outcome",
+    grain="one row per outcome",
+    doc=(
+        "What happened after a decision, linked to the decision it tests: a "
+        "task of an outcome kind, whose input names the task it tests under "
+        "tests, the verdict, confirms or overturns, and what was seen. The "
+        "spec names the outcome kinds. Outcomes often arrive late, and they "
+        "test the judgements before them."
+    ),
+    columns=(
+        *_ledger_head("outcome", "outcome"),
+        _c("task_id", "string", "envelopes", "The outcome task."),
+        _c("kind", "string", "envelopes", "What was seen, as the input names it: a label that moved, a reader's correction, an appeal upheld."),
+        _c("verdict", "string", "envelopes", "confirms or overturns, as the input says."),
+        _c("seen_at", "datetime64[ns, UTC]", "envelopes", "When the outcome was seen, where the input gives an ISO 8601 time; else when it was recorded."),
+        _c("tests_task", "string", "envelopes", "The task whose decision the outcome tests."),
+        _c("tests_seq", "Int64", "derived", "The decision it tests: the last decision on that task that settled a pass before the outcome was recorded. Null where none had."),
+        _c("tests_row", "string", "derived", "That decision's row_id in the decision ledger."),
+        _c("tests_choice", "string", "derived", "What that decision chose."),
+        _c("task_kind", "string", "derived", "The kind of the task tested."),
+        _c("lag_days", "float64", "derived", "Days from the decision to the outcome being seen."),
+        _c("reason", "string", "envelopes", "What the input says about it."),
+        _c("tags", "list", "envelopes", "Tags on the outcome."),
+        _c("evidence", "list", "envelopes", "Where the outcome was seen: the input's source and the fields the spec names as evidence."),
+        _c("consent", "string", "envelopes", "A consent basis for whoever recorded it."),
+        _certainty("the outcome task's id and the kind of the task tested"),
+        *_flags(
+            attributable="Who recorded the outcome and in which role are recorded.",
+            timed=_TIMED,
+            linked="The decision it tests is found in the record.",
+            reasoned="What was seen is described.",
+            grounded="The outcome names where it was seen.",
+            consented="A person who recorded it has a consent basis recorded. An agent or a service records under its operator.",
+            scoped="The kind of the work tested is known.",
+            comparable="The outcome's kind and verdict are both recorded.",
+        ),
+    ),
+)
+
+FAILURE_LEDGER = Table(
+    name="failure",
+    grain="one row per failure",
+    doc=(
+        "Errors, rework, workarounds and complaints the record holds: a task "
+        "of a failure kind, whose input says what failed, where, and under "
+        "held_up the task whose change it held up; and each refused call the "
+        "coordinator recorded. The spec names the failure kinds. Many failures "
+        "never reach a reviewer, and a workspace that records them as tasks "
+        "keeps them beside the decisions they affect."
+    ),
+    columns=(
+        *_ledger_head("failure", "failure"),
+        _c("source", "string", "derived", "task, for a failure task; refusal, for a refused call."),
+        _c("task_id", "string", "envelopes", "The failure task, or the task the refused call named."),
+        _c("category", "string", "envelopes", "The kind of failure: the category in the input, or refused:<code> for a refusal."),
+        _c("what", "string", "envelopes", "What failed, as the input says; for a refusal, the method refused."),
+        _c("where", "string", "envelopes", "Where it failed, as the input says; for a refusal, the coordinator."),
+        _c("held_up", "string", "envelopes", "The task whose change it held up."),
+        _c("held_up_kind", "string", "derived", "The kind of that task."),
+        _c("code", "Int64", "envelopes", "A refusal's error code."),
+        _c("reason", "string", "envelopes", "What the input says about it, or a refusal's message where the log records one."),
+        _c("tags", "list", "envelopes", "Tags on the failure."),
+        _c("evidence", "list", "envelopes", "Where the failure was seen: the fields of the input the spec names as evidence."),
+        _c("consent", "string", "envelopes", "A consent basis for whoever recorded it."),
+        _certainty("the failure task's id and the kind of the task held up"),
+        *_flags(
+            attributable="Who recorded the failure or made the refused call and in which role are recorded.",
+            timed=_TIMED,
+            linked="The change it held up is named and found in the record.",
+            reasoned="A reason is recorded.",
+            grounded="Where it failed is named, or the evidence of it.",
+            consented="A person who recorded it has a consent basis recorded. An agent or a service records under its operator.",
+            scoped="The kind of what it held up is known.",
+            comparable="A category is recorded.",
+        ),
+    ),
+)
+
+LEDGERS: tuple[Table, ...] = (
+    DECISION_LEDGER, JUDGEMENT_LEDGER, OVERRIDE_LEDGER, OUTCOME_LEDGER, FAILURE_LEDGER,
+)
+
+LEDGER_BY_NAME: dict[str, Table] = {t.name: t for t in LEDGERS}
+
+
+def describe(tables: tuple[Table, ...] = TABLES) -> str:
+    """A readable rendering of the contract, for a notebook or a README.
+
+    The tables by default; ``describe(LEDGERS)`` renders the ledgers.
+    """
     out: list[str] = []
-    for t in TABLES:
+    for t in tables:
         out.append(f"{t.name}  ({t.grain})")
         out.append(f"  {t.doc}")
         width = max(len(c.name) for c in t.columns)

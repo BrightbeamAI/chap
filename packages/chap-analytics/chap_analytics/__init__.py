@@ -36,6 +36,8 @@ The layers, bottom up:
 * ``watch``: a live workspace polled incrementally, with drift alarms.
 * ``export``: evaluation cases, prompt-revision candidates and routing
   thresholds in the shapes other tools take.
+* ``ledgers``: one ledger per kind of signal, one row per signal, each row
+  linked back to its entry in the hash chain.
 * ``models``: reviewer severity separated from agent quality.
 * ``sample``: a sample week and a synthetic generator with known truth.
 """
@@ -43,7 +45,7 @@ from __future__ import annotations
 
 __version__ = "0.2.6"
 
-from . import briefs, charts, export, graph, models, sample, stats, watch  # noqa: E402
+from . import briefs, charts, export, graph, ledgers, models, sample, stats, watch  # noqa: E402
 from .frames import Frames, frames  # noqa: E402
 from .load import (
     Chain,
@@ -60,5 +62,5 @@ __all__ = [
     "Chain", "Column", "Frames", "Table", "TABLES", "BY_NAME",
     "describe", "frames", "from_coordinator", "from_json", "from_sqlite",
     "from_url", "redact_artefacts", "sample", "stats", "graph", "charts",
-    "briefs", "report", "watch", "export", "models", "__version__",
+    "briefs", "report", "watch", "export", "models", "ledgers", "__version__",
 ]

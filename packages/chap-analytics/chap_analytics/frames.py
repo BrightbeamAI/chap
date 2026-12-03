@@ -326,9 +326,12 @@ class _Task:
     #: request after it: (when, reviewers, rule, artefact) of the pass it
     #: opened, if a coordinator from 0.3.5 wrote the log.
     held_round: tuple | None = None
+    #: The log position of the creation attributed to this task.
+    created_pos: int | None = None
 
     def attribute(self, made: _Creation | None) -> None:
         """Take this creation's attributes as this task's own."""
+        self.created_pos = getattr(made, "pos", None)
         for f in _CREATION_FIELDS:
             setattr(self, f, getattr(made, f, None))
         if not self.assignee_moved:
@@ -1571,6 +1574,10 @@ class Frames:
     handoffs: pd.DataFrame
     routing: pd.DataFrame
     refusals: pd.DataFrame
+    #: The seq of the entry that created each task, as the replay paired them.
+    #: A creation names no id, so the pairing is as certain as ``id_certain``
+    #: in tasks says. The ledgers read a task's input from its creation here.
+    created: dict[str, int] = field(default_factory=dict, repr=False)
 
     def __getitem__(self, name: str) -> pd.DataFrame:
         if name not in schema.BY_NAME:
@@ -1838,7 +1845,15 @@ def frames(chain: Chain) -> Frames:
             "id_certain": h.id_certain,
         })
 
+    created: dict[str, int] = {}
+    for tid, t in tasks_by_id.items():
+        if t.created_pos is not None and 0 <= t.created_pos < len(chain.events):
+            seq = chain.events[t.created_pos].get("seq")
+            if isinstance(seq, int):
+                created[tid] = seq
+
     return Frames(
+        created=created,
         chain=chain,
         events=_enforce(schema.EVENTS, ix.events),
         tasks=_enforce(schema.TASKS, task_rows),
