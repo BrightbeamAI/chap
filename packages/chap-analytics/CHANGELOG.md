@@ -4,7 +4,7 @@
 so a protocol release moves the coordinator packages together and leaves this
 one where it is until the tables or the analyses change.
 
-## Unreleased
+## 0.3.0
 
 Reads the logs of `chap-coordinator` 0.3.5.
 
