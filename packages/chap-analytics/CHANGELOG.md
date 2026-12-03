@@ -4,6 +4,102 @@
 so a protocol release moves the coordinator packages together and leaves this
 one where it is until the tables or the analyses change.
 
+## Unreleased
+
+Reads the logs of `chap-coordinator` 0.3.5.
+
+### Added
+
+- **Ledgers.** `ledgers.extract` reads the CHAP record into five ledgers
+  with one row for each signal:
+  - decisions: approve, changes, decline, edit and abstain;
+  - judgements: ratings, agents' advice and votes;
+  - overrides;
+  - outcomes linked to the decisions they test;
+  - failures and the calls the coordinator refused.
+
+  Every row names the entry it reads and carries that entry's chain link.
+  It closes with eight properties as flags: attributable, timed, linked,
+  reasoned, grounded, consented, scoped and comparable. The ledgers are
+  declared in `schema.py` beside the tables, and `describe(LEDGERS)` renders
+  them.
+- **Checking a ledger against the record.** `Ledgers.verify()` recomputes
+  every row's chain link from its entry, checks every link in the chain, and
+  reads the row again from the record. It uses a mirror of the coordinator's
+  canonical form, which needs pandas alone. A changed entry and the rows after
+  it, an edited row and a missing row are reported, and so is a link the
+  record cannot vouch for. A later copy of the log can check ledgers read
+  earlier.
+- **Files and a daily run.** `Ledgers.write()` writes CSV, JSON Lines or
+  Parquet. Parquet needs the new `parquet` extra. Beside the files goes a
+  manifest that names the record by its last seq and chain head, and gives
+  the SHA-256 of each ledger and of each file written.
+  - `extract(since=...)` reads what arrived after the last run.
+  - It reads again any decision whose follow-up answer arrived after the last
+    run.
+- **Conventions.** `LedgerSpec` names:
+  - the task kinds that record a judgement, an outcome, a failure and a
+    proposed change;
+  - the fields that hold evidence;
+  - a consent basis;
+  - the vocabulary of tags and assessments.
+
+  `ledgers.RADAR` holds the conventions of The Intelligence Radar.
+- **Reading the ledgers.** These functions read the ledgers:
+  - `coverage`;
+  - `volume`;
+  - `choices`;
+  - `tag_shares`;
+  - `by_actor`;
+  - `by_assistant`;
+  - `judgements_against_decisions`;
+  - `outcomes_against_decisions`;
+  - `overturns`;
+  - `failures`.
+
+  They show which reasons recur, how each decider decides, what an
+  assistant's model does to the work, which judgements foretell decisions,
+  which decisions later outcomes overturn, and what fails. Shares come with
+  95% Wilson intervals.
+- **Charts of the ledgers.** `charts.ledger_charts` draws every ledger
+  analysis and can mark the dates that a trend is read against. It draws these
+  charts:
+  - `ledger_coverage`;
+  - `ledger_volume`;
+  - `decision_mix`;
+  - `tag_trend`;
+  - `choice_by_actor`;
+  - `assistant_trend`;
+  - `judgement_decisions`;
+  - `overturn_rates`;
+  - `failure_mix`.
+- **Pseudonymised copies.** `Ledgers.pseudonymised_copy(salt)` replaces
+  every participant with a salted pseudonym. The copy can be shared beyond
+  the people who may read the record.
+- **A synthetic sample of The Intelligence Radar's review.**
+  `sample.intelligence_radar()` generates six months of synthetic
+  contributions to the Radar and drives their review against a real
+  coordinator. It plants events for the ledgers to find. None of it
+  records real contributions or real people. It can write the workspace to a
+  SqliteStore file and the log to JSON Lines. `detailed=True` records more
+  about the same work.
+- **The ledgers notebook.** `examples/ledgers_walkthrough.ipynb` builds the
+  five ledgers from the synthetic sample, prints each, follows one
+  contribution through four of them, and reads and draws each one. The notebook
+  tests check every committed notebook was executed in order, and that the
+  ledgers notebook shows what a fresh run shows: its text, its tables and the
+  data in its charts.
+- **The ledgers story in pictures.** An animated walkthrough and two still
+  pictures open the ledgers in the README, `docs/ledgers.md` and the
+  notebook. They show how the work in one workspace lands in one record, how
+  five ledgers come from that record and the question each ledger answers,
+  the pattern each ledger shows in the synthetic sample, and the change to the
+  work that each pattern points to. `docs/build_ledger_story.py` draws them
+  from the sample. The notebook opens each ledger's section with the question
+  that ledger answers.
+- **Where a task was created.** `Frames.created` holds the seq of the entry
+  that created each task. The replay pairs each task with that entry.
+
 ## 0.2.6
 
 Reads the logs of `chap-coordinator` 0.3.5.

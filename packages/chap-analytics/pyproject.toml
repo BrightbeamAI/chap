@@ -44,7 +44,7 @@ graph       = ["networkx>=3"]
 # Ledgers.write(format="parquet") writes through pyarrow. CSV and JSON Lines
 # need the base install.
 parquet     = ["pyarrow>=14"]
-# Regenerating examples/chap_analytics_walkthrough.ipynb with its outputs.
+# Regenerating the example notebooks with their outputs.
 notebook    = ["nbformat>=5", "nbclient>=0.9", "ipykernel>=6"]
 dev         = ["pytest>=8", "chap-coordinator>=0.3.5", "nbformat>=5", "altair>=5", "networkx>=3", "pyarrow>=14"]
 
@@ -54,6 +54,7 @@ Repository    = "https://github.com/BrightbeamAI/chap"
 Bugs          = "https://github.com/BrightbeamAI/chap/issues"
 Changelog     = "https://github.com/BrightbeamAI/chap/blob/main/packages/chap-analytics/CHANGELOG.md"
 Walkthrough   = "https://github.com/BrightbeamAI/chap/blob/main/packages/chap-analytics/examples/chap_analytics_walkthrough.ipynb"
+Ledgers       = "https://github.com/BrightbeamAI/chap/blob/main/packages/chap-analytics/examples/ledgers_walkthrough.ipynb"
 Report        = "https://github.com/BrightbeamAI/chap/blob/main/packages/chap-analytics/docs/report.md"
 Specification = "https://github.com/BrightbeamAI/chap/blob/main/SPECIFICATION.md"
 Roadmap       = "https://github.com/BrightbeamAI/chap/blob/main/ANALYTICS_ROADMAP.md"

@@ -41,7 +41,8 @@ Python 3.10 or later; pandas and numpy are the dependencies. The extras:
 pip install 'chap-analytics[coordinator]'   # read a live coordinator in-process; generate the sample chains
 pip install 'chap-analytics[viz]'           # Altair objects; SVG and PNG without Node
 pip install 'chap-analytics[graph]'         # hand the graph to networkx
-pip install 'chap-analytics[notebook]'      # regenerate the walkthrough notebook with its outputs
+pip install 'chap-analytics[notebook]'      # regenerate the notebooks with their outputs
+pip install 'chap-analytics[parquet]'       # write ledgers as Parquet
 ```
 
 Charts render in Jupyter with the base install. Saving a chart as SVG uses
@@ -229,6 +230,63 @@ The task input is available where the chain was read with state (a SQLite
 file or an in-process coordinator); from `audit.read` alone it is null. The
 agent's output and the corrected output come from the envelopes themselves.
 
+## Ledgers
+
+![Animation: the work in a CHAP workspace lands in one record, five ledgers come from that record, and the ledgers show patterns that point to changes in the work](https://raw.githubusercontent.com/BrightbeamAI/chap/main/packages/chap-analytics/docs/images/ledgers-story.gif)
+
+*The animation is drawn from the synthetic sample of contributions to
+[TheIntelligenceRadar.com](https://theintelligenceradar.com) that
+`sample.intelligence_radar()` generates.*
+
+People, agents and services work on shared tasks in a CHAP workspace, and
+every decision, judgement and correction they make lands in one record. Five
+ledgers come from that record. Each ledger answers its own question: what we
+decide and why, what judgements foretell, what people change and where, which
+decisions held up later, and what fails and what is held up.
+When the ledgers are read across months of work, they show patterns that a
+single decision cannot show. Those patterns point to what to change in how the
+people, agents and services work together.
+
+```python
+from chap_analytics import charts, ledgers
+
+L = ledgers.extract(chain, ledgers.RADAR)        # the decision, judgement, override, outcome and failure ledgers
+L.decision.groupby("choice").size()              # approve, changes, decline, edit and abstain
+L.verify()                                       # checks every row against its entry and the record
+L.write("ledgers/2026-12-03", format="jsonl")    # writes one file per ledger and a manifest of digests
+ledgers.extract(chain, since=last_seq)           # reads what arrived since the last run
+L.pseudonymised_copy(salt)                       # replaces participants with salted pseudonyms
+
+ledgers.tag_shares(L, ["source-not-independent"])  # how often a reason recurs each week
+ledgers.by_actor(L, "changes")                   # how often each decider asks for changes
+ledgers.by_assistant(L, "source-misread")        # what an assistant's model does to the work
+ledgers.overturns(L, "decision_task_kind")       # which decisions later outcomes overturn
+charts.ledger_charts(L)                          # draws every ledger analysis
+```
+
+A ledger reads one kind of signal out of the record and holds one row for each
+signal. Together the five ledgers hold every decision, judgement, correction,
+outcome and failure. Every row names its entry and carries that entry's chain
+link, so any row can be checked against the record. Each row closes with eight
+properties held as flags: attributable, timed, linked, reasoned, grounded,
+consented, scoped and comparable. Decisions and
+edits come from the review profile's own calls. Judgements, outcomes and
+failures come from conventions a workspace adopts, which `LedgerSpec` names.
+
+![Five ledgers read from one record with example rows and the question each ledger answers](https://raw.githubusercontent.com/BrightbeamAI/chap/main/packages/chap-analytics/docs/images/ledgers-map.png)
+
+The analyses read the ledgers across many cases:
+
+- reasons that recur and whether a change to the work moved them;
+- deciders whose practice differs;
+- what an assistant's model does to the work it helps produce;
+- which judgements foretell the decisions after them;
+- which decisions later outcomes overturn;
+- what fails.
+
+[`docs/ledgers.md`](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-analytics/docs/ledgers.md)
+covers the columns, the conventions and the analyses.
+
 ## Models
 
 ```python
@@ -363,6 +421,18 @@ whisper and lapse rates, handoffs, a drift point, reviewer strictness and
 agent quality, and how the agent's confidence relates to its outcomes. The
 test suite checks every statistic against the truth that generated it.
 
+`sample.intelligence_radar()` generates six months of synthetic contributions
+to The Intelligence Radar and drives their review against a real coordinator.
+The sample holds about 2,600 contributions and some 15,000 entries. It records
+ratings, the advice of a triage agent, outcomes in later editions, failures,
+appeals and three proposed changes, and it plants events for the ledgers to
+find. The data is made up, and none of it records real contributions or real
+people. The sample can write the workspace to a SqliteStore file and the log
+to JSON Lines. The
+[ledgers notebook](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-analytics/examples/ledgers_walkthrough.ipynb)
+builds the five ledgers from it, prints each one, follows one contribution
+through four of them, and reads and draws each ledger.
+
 The [walkthrough notebook](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-analytics/examples/chap_analytics_walkthrough.ipynb)
 follows the sample week from the envelopes to the tables and on to every
 decision in the table, with the charts drawn inline, and
@@ -390,6 +460,7 @@ without it.
 
 - [`docs/methods.md`](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-analytics/docs/methods.md): every statistic, what it assumes, what it needs, how to read it.
 - [`docs/graph.md`](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-analytics/docs/graph.md): the ontology, the two views, the graph statistics and the exports.
+- [`docs/ledgers.md`](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-analytics/docs/ledgers.md): the five ledgers, the eight properties, the conventions a workspace records under, the analyses and the files.
 - [`docs/report.md`](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-analytics/docs/report.md): what is in the report and how it is built.
 - [`ANALYTICS_ROADMAP.md`](https://github.com/BrightbeamAI/chap/blob/main/ANALYTICS_ROADMAP.md): the plan this package follows.
 - [`CHANGELOG.md`](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-analytics/CHANGELOG.md).
