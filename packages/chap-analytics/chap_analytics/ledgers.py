@@ -44,8 +44,14 @@ since CHAP has no call of its own for them:
 
 :class:`LedgerSpec` names the kinds, the fields that hold evidence, a consent
 basis that covers every member, and the vocabulary tags and assessments draw
-on. :data:`RADAR` is the spec the sample workspace of The Intelligence
-Radar's review is recorded under.
+on. :data:`RADAR` is the spec that the synthetic sample workspace of The
+Intelligence Radar's review is recorded under.
+
+The functions after :func:`extract` read the ledgers: how far each property
+holds, how many rows each ledger gains, which choices decisions make, which
+tags recur, how each decider decides, what an assistant's model does to the
+work, what judgements foretell, which decisions later outcomes overturn, and
+what fails. ``charts`` draws each.
 """
 from __future__ import annotations
 
@@ -67,8 +73,11 @@ from .frames import Frames, _enforce
 from .frames import frames as _project
 from .load import Chain
 
-__all__ = ["DEFAULT", "LedgerSpec", "Ledgers", "NAMES", "RADAR", "RADAR_SCALE", "RADAR_TAGS",
-           "extract"]
+__all__ = [
+    "DEFAULT", "LedgerSpec", "Ledgers", "NAMES", "RADAR", "RADAR_SCALE", "RADAR_TAGS",
+    "extract", "coverage", "volume", "choices", "tag_shares", "by_actor", "by_assistant",
+    "judgements_against_decisions", "outcomes_against_decisions", "overturns", "failures",
+]
 
 #: The ledgers, in the order they are built and written.
 NAMES: tuple[str, ...] = tuple(t.name for t in schema.LEDGERS)
@@ -1206,3 +1215,250 @@ def _build(f: Frames, spec: LedgerSpec, since: int | None, links: dict, anchored
         rows.sort(key=lambda r: r["seq"])
         built[name] = _enforce(schema.LEDGER_BY_NAME[name], rows).reset_index(drop=True)
     return Ledgers(**built, chain=chain, spec=spec, since=since, _links=links, _anchored=anchored)
+
+
+# ------------------------------------------------- reading the ledgers
+
+_FREQS = {"D": "D", "W": "W", "M": "M", "MS": "M", "ME": "M"}
+
+
+def _period(ts: pd.Series, freq: str) -> pd.Series:
+    """
+    The start of each timestamp's period, in UTC: ``D`` a day, ``W`` a week
+    from Monday, ``M`` a month from the 1st.
+    """
+    unit = _FREQS.get(freq)
+    if unit is None:
+        raise ValueError("freq is D, W or M")
+    t = pd.to_datetime(ts, utc=True).dt.tz_convert("UTC").dt.tz_localize(None)
+    if unit == "W":
+        return (t.dt.normalize() - pd.to_timedelta(t.dt.weekday, unit="D")).dt.tz_localize("UTC")
+    return t.dt.to_period(unit).dt.start_time.dt.tz_localize("UTC")
+
+
+def _wilson(k: pd.Series, n: pd.Series) -> tuple[pd.Series, pd.Series]:
+    from .stats import wilson
+    low, high = wilson(k.to_numpy(dtype=float), n.to_numpy(dtype=float))
+    return pd.Series(low, index=k.index), pd.Series(high, index=k.index)
+
+
+def _in_the_work(L: Ledgers) -> pd.DataFrame:
+    d = L.decision
+    return d[~d["on_change"].fillna(False).astype(bool)]
+
+
+def coverage(L: Ledgers) -> pd.DataFrame:
+    """
+    How far each property holds, ledger by ledger.
+
+    One row per ledger and property: the rows the ledger holds, how many hold
+    the property, and the share. A share below one says what the record
+    leaves out for that kind of signal.
+    """
+    out = []
+    for name, df in L:
+        for prop in PROPERTIES:
+            values = df[prop].dropna().astype(bool) if prop in df else pd.Series(dtype=bool)
+            out.append({"ledger": name, "property": prop, "rows": int(len(df)),
+                        "holds": int(values.sum()),
+                        "share": float(values.mean()) if len(values) else float("nan")})
+    return pd.DataFrame(out, columns=["ledger", "property", "rows", "holds", "share"])
+
+
+def volume(L: Ledgers, freq: str = "W") -> pd.DataFrame:
+    """Rows each ledger gains per period: ``period``, ``ledger``, ``rows``."""
+    parts = []
+    for name, df in L:
+        if df.empty:
+            continue
+        g = df.assign(period=_period(df["ts"], freq)).groupby("period").size()
+        parts.append(pd.DataFrame({"period": g.index, "ledger": name, "rows": g.to_numpy()}))
+    if not parts:
+        return pd.DataFrame(columns=["period", "ledger", "rows"])
+    return pd.concat(parts, ignore_index=True).sort_values(["period", "ledger"]).reset_index(drop=True)
+
+
+def choices(L: Ledgers, freq: str = "W", *, in_the_work: bool = True) -> pd.DataFrame:
+    """
+    The choices decisions make per period, with each choice's share of the
+    period's decisions. ``in_the_work`` leaves out decisions on a change.
+    """
+    d = _in_the_work(L) if in_the_work else L.decision
+    cols = ["period", "choice", "n", "share"]
+    if d.empty:
+        return pd.DataFrame(columns=cols)
+    d = d.assign(period=_period(d["ts"], freq))
+    n = d.groupby(["period", "choice"]).size().rename("n").reset_index()
+    n["share"] = n["n"] / n.groupby("period")["n"].transform("sum")
+    return n[cols].sort_values(["period", "choice"]).reset_index(drop=True)
+
+
+def tag_shares(L: Ledgers, tags: Iterable[str] | None = None, freq: str = "W", *,
+               ledger: str = "decision", top: int = 5) -> pd.DataFrame:
+    """
+    How often each tag recurs: per period, the rows of a ledger that carry it
+    and their share of the period's rows. Without ``tags``, the ``top`` most
+    common. A reason that keeps recurring is a candidate for a change to how
+    the work is done. A share that falls after the change shows its effect.
+    """
+    df = _in_the_work(L) if ledger == "decision" else L[ledger]
+    cols = ["period", "tag", "rows", "tagged", "share", "low", "high"]
+    if df.empty:
+        return pd.DataFrame(columns=cols)
+    if tags is None:
+        counts = df["tags"].explode().dropna().value_counts()
+        tags = list(counts.index[:top])
+    tags = list(tags)
+    df = df.assign(period=_period(df["ts"], freq))
+    rows = df.groupby("period").size()
+    parts = []
+    for tag in tags:
+        has = df["tags"].apply(lambda t, tag=tag: tag in t)
+        k = has.groupby(df["period"]).sum().reindex(rows.index, fill_value=0)
+        low, high = _wilson(k, rows)
+        parts.append(pd.DataFrame({"period": rows.index, "tag": tag, "rows": rows.to_numpy(),
+                                   "tagged": k.to_numpy(), "share": (k / rows).to_numpy(),
+                                   "low": low.to_numpy(), "high": high.to_numpy()}))
+    if not parts:
+        return pd.DataFrame(columns=cols)
+    return pd.concat(parts, ignore_index=True)[cols]
+
+
+def by_actor(L: Ledgers, choice: str = "changes", *, role: str | None = None,
+             min_rows: int = 1) -> pd.DataFrame:
+    """
+    How each decider decides: per decider, the decisions in the work, how
+    many made ``choice``, the share and its 95% Wilson interval. ``role``
+    keeps one role. A decider whose interval sits apart from the rest decides
+    differently on the work they see.
+    """
+    d = _in_the_work(L)
+    if role is not None:
+        d = d[d["role"] == role]
+    cols = ["actor", "role", "n", "k", "share", "low", "high"]
+    if d.empty:
+        return pd.DataFrame(columns=cols)
+    g = d.groupby("actor")
+    out = pd.DataFrame({"role": g["role"].agg(lambda r: r.dropna().mode().iloc[0] if r.notna().any() else None),
+                        "n": g.size(), "k": g["choice"].apply(lambda c: int((c == choice).sum()))})
+    out = out[out["n"] >= min_rows]
+    out["share"] = out["k"] / out["n"]
+    out["low"], out["high"] = _wilson(out["k"], out["n"])
+    return out.reset_index()[cols].sort_values("share", ascending=False).reset_index(drop=True)
+
+
+def by_assistant(L: Ledgers, tag: str, *, field: str = "model", freq: str = "W") -> pd.DataFrame:
+    """
+    What an assistant does to the work: per period and per value of
+    ``assisted_by[field]``, the decisions on work it helped produce and the
+    share carrying ``tag``. Work with no assistant recorded is left out.
+    """
+    d = _in_the_work(L)
+    d = d[d["assisted_by"].apply(lambda a: isinstance(a, dict) and isinstance(a.get(field), str))]
+    cols = ["period", "assistant", "n", "k", "share", "low", "high"]
+    if d.empty:
+        return pd.DataFrame(columns=cols)
+    d = d.assign(period=_period(d["ts"], freq),
+                 assistant=d["assisted_by"].apply(lambda a: a[field]),
+                 hit=d["tags"].apply(lambda t: tag in t))
+    g = d.groupby(["period", "assistant"])
+    out = pd.DataFrame({"n": g.size(), "k": g["hit"].sum().astype(int)})
+    # A period with no work from an assistant between two with some is a gap
+    # in its line, so a chart does not join across it.
+    every = sorted(set(_period(_in_the_work(L)["ts"], freq)))
+    full = []
+    for name, rows in out.groupby(level="assistant"):
+        periods = rows.index.get_level_values("period")
+        span = [q for q in every if periods.min() <= q <= periods.max()]
+        full.append(rows.reindex(pd.MultiIndex.from_product([span, [name]], names=["period", "assistant"])))
+    out = pd.concat(full).reset_index()
+    out["n"] = out["n"].fillna(0).astype(int)
+    out["k"] = out["k"].fillna(0).astype(int)
+    out["share"] = (out["k"] / out["n"]).where(out["n"] > 0)
+    out["low"], out["high"] = _wilson(out["k"], out["n"])
+    return out[cols].sort_values(["assistant", "period"]).reset_index(drop=True)
+
+
+def judgements_against_decisions(L: Ledgers) -> pd.DataFrame:
+    """
+    Each judgement beside the decision that followed it: the first decision
+    in the work on the task judged, after the judgement in the log. Judgements
+    with no decision after them are left out.
+    """
+    j = L.judgement[L.judgement["object_task"].notna()]
+    d = _in_the_work(L)
+    cols = ["row_id", "source", "actor", "actor_kind", "assessment", "object_task",
+            "decision_row", "choice", "days_before"]
+    if j.empty or d.empty:
+        return pd.DataFrame(columns=cols)
+    by_task = {t: g.sort_values("seq") for t, g in d.groupby("task_id")}
+    out = []
+    for r in j.itertuples(index=False):
+        g = by_task.get(r.object_task)
+        if g is None:
+            continue
+        after = g[g["seq"] > r.seq]
+        if after.empty:
+            continue
+        nxt = after.iloc[0]
+        out.append({"row_id": r.row_id, "source": r.source, "actor": r.actor,
+                    "actor_kind": r.actor_kind, "assessment": r.assessment,
+                    "object_task": r.object_task, "decision_row": nxt["row_id"],
+                    "choice": nxt["choice"],
+                    "days_before": (nxt["ts"] - r.ts).total_seconds() / 86400})
+    return pd.DataFrame(out, columns=cols)
+
+
+def outcomes_against_decisions(L: Ledgers) -> pd.DataFrame:
+    """
+    Each outcome that found the decision it tests, beside that decision. The
+    frame holds the outcome's columns and the decision's columns, which are
+    prefixed ``decision_``, and it keeps the outcome ledger's own index. The decision is looked up in the same
+    ledgers, so for ledgers read with ``since`` an outcome testing an earlier
+    decision has its columns null.
+    """
+    o = L.outcome.dropna(subset=["tests_seq"])
+    if o.empty:
+        return o.assign(**{f"decision_{c}": pd.Series(dtype="object") for c in L.decision.columns})
+    d = L.decision.add_prefix("decision_").set_index("decision_seq", drop=False)
+    joined = d.reindex(o["tests_seq"].astype(int).to_numpy())
+    joined.index = o.index
+    return pd.concat([o, joined], axis=1)
+
+
+def overturns(L: Ledgers, by: str | pd.Series = "decision_task_kind") -> pd.DataFrame:
+    """
+    How often later outcomes overturn the decisions they test, per group:
+    ``by`` is a column of :func:`outcomes_against_decisions`, or a Series on
+    the outcome ledger's index, such as one computed from ``L.outcome``. The
+    share comes with its 95% Wilson interval.
+    """
+    joined = outcomes_against_decisions(L)
+    cols = ["group", "n", "overturned", "share", "low", "high"]
+    if joined.empty:
+        return pd.DataFrame(columns=cols)
+    if isinstance(by, pd.Series):
+        if not joined.index.isin(by.index).all():
+            raise ValueError("by needs a value for every row of outcomes_against_decisions, on its index")
+        group = by.reindex(joined.index)
+    else:
+        group = joined[by]
+    group = group.astype("string").fillna("unknown")
+    g = joined.assign(group=group, over=joined["verdict"] == "overturns").groupby("group")
+    out = pd.DataFrame({"n": g.size(), "overturned": g["over"].sum().astype(int)}).reset_index()
+    out["share"] = out["overturned"] / out["n"]
+    out["low"], out["high"] = _wilson(out["overturned"], out["n"])
+    return out[cols].sort_values("share", ascending=False).reset_index(drop=True)
+
+
+def failures(L: Ledgers, freq: str = "M") -> pd.DataFrame:
+    """Failures per period and category, and the kind of work each held up."""
+    fl = L.failure
+    cols = ["period", "category", "held_up_kind", "n"]
+    if fl.empty:
+        return pd.DataFrame(columns=cols)
+    fl = fl.assign(period=_period(fl["ts"], freq),
+                   category=fl["category"].astype("string").fillna("none"),
+                   held_up_kind=fl["held_up_kind"].astype("string").fillna("none"))
+    out = fl.groupby(["period", "category", "held_up_kind"]).size().rename("n").reset_index()
+    return out[cols]

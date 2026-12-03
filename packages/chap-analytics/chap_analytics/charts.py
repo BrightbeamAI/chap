@@ -34,6 +34,8 @@ __all__ = [
     "reliability", "survival", "latency_by", "promotion", "sequential",
     "agreement", "whispers", "handoffs", "assurance", "cusum", "collaboration",
     "lineage", "everything", "render_svg", "node_available",
+    "ledger_coverage", "ledger_volume", "decision_mix", "tag_trend", "choice_by_actor",
+    "assistant_trend", "judgement_decisions", "overturn_rates", "failure_mix", "ledger_charts",
 ]
 
 SCHEMA = "https://vega.github.io/schema/vega-lite/v5.json"
@@ -923,3 +925,341 @@ def everything(f: Frames, *, threshold: float = 0.10, freq: str = "W") -> dict[s
         tid = (settled if not settled.empty else f.tasks.sort_values("created_at"))["task_id"].iloc[-1]
         charts["lineage"] = lineage(_graph.layout_lanes(_graph.lineage_table(f, tid)), tid)
     return charts
+
+
+# ============================================================================
+#   The ledgers
+# ============================================================================
+
+#: The five choices in one order and one set of colours, so every decision
+#: chart reads the same way.
+CHOICE_COLOURS = {"approve": "#2e7d32", "edit": "#1f4e79", "changes": "#e0a100",
+                  "decline": "#c0392b", "abstain": "#8a8f98"}
+
+
+def _time_frame(periods: Any, markers: Any = None, width: int = 620) -> tuple[dict, list[dict], int]:
+    """
+    The x encoding of a chart over periods, the markers that fall within it,
+    and a bar width.
+
+    The axis runs half a period either side of the data, so the first and last
+    bars sit inside it. A marker outside that range is left off the chart, so
+    the axis keeps to the data.
+    """
+    times = pd.to_datetime(pd.Series(periods).dropna(), utc=True).drop_duplicates().sort_values()
+    if times.empty:
+        return _period_x(), [], 10
+    gaps = times.diff().dropna()
+    step = gaps.median() if len(gaps) else pd.Timedelta(days=7)
+    lo, hi = times.iloc[0] - step / 2, times.iloc[-1] + step / 2
+    x = _period_x()
+    x["scale"] = {"domain": [_plain(lo), _plain(hi)]}
+    kept: list[dict] = []
+    if markers is not None:
+        items = list(markers.items()) if hasattr(markers, "items") else list(markers)
+        for label, at in items:
+            when = pd.Timestamp(at)
+            when = when.tz_localize("UTC") if when.tzinfo is None else when.tz_convert("UTC")
+            if lo <= when <= hi:
+                kept.append({"label": str(label), "at": when})
+    slots = max(1.0, (hi - lo) / step)
+    return x, kept, max(2, min(40, int(width / slots * 0.75)))
+
+
+def _marker_layers(markers: list[dict]) -> list[dict]:
+    """Vertical rules, labelled, at the dates of events a chart should be read against."""
+    if not markers:
+        return []
+    # Labels step down the chart, so markers close in time stay readable.
+    values = [{"at": _plain(m["at"]), "label": m["label"], "y": 2 + 15 * (i % 3)}
+              for i, m in enumerate(markers)]
+    data = {"values": values}
+    return [
+        {"data": data, "mark": {"type": "rule", "color": "#555555", "strokeDash": [4, 3]},
+         "encoding": {"x": {"field": "at", "type": "temporal"}}},
+        {"data": data, "mark": {"type": "text", "align": "left", "dx": 4, "baseline": "top",
+                                "fontSize": 11, "color": "#555555"},
+         "encoding": {"x": {"field": "at", "type": "temporal"},
+                      "y": {"field": "y", "type": "quantitative", "scale": None},
+                      "text": {"field": "label"}}},
+    ]
+
+
+def _period_x() -> dict:
+    return {"field": "period", "type": "temporal", "title": None,
+            "axis": {"format": "%-d %b", "labelOverlap": True, "labelAngle": 0}}
+
+
+def _segments(df: pd.DataFrame, by: str, value: str) -> pd.DataFrame:
+    """Rows with a value, numbered by unbroken run per group, so a line breaks at a gap."""
+    out = []
+    for _, rows in df.sort_values([by, "period"]).groupby(by, sort=False):
+        run = rows[value].isna().cumsum()
+        out.append(rows.assign(segment=rows[by].astype(str) + ":" + run.astype(str)))
+    if not out:
+        return df.assign(segment=pd.Series(dtype="object"))
+    joined = pd.concat(out)
+    return joined[joined[value].notna()]
+
+
+def ledger_coverage(cov: pd.DataFrame) -> Chart:
+    """How far each property holds, ledger by ledger. Takes :func:`ledgers.coverage`."""
+    from .ledgers import NAMES, PROPERTIES
+    name = "ledger_coverage"
+    q = "What does the record supply for each kind of signal and what does it leave out?"
+    d = ("A pale cell marks a property that the record lacks for that kind of signal. Record the property on "
+         "the call, or read the rows that lack it with care.")
+    if cov.empty or cov["rows"].sum() == 0:
+        return _empty(name, "What each ledger's rows carry", q, d, "No ledger rows in this chain yet.")
+    data = _records(cov, ["ledger", "property", "rows", "holds", "share"])
+    spec = _base(name, "What each ledger's rows carry",
+                 "Share of each ledger's rows that hold each property", data,
+                 width={"step": 64}, height={"step": 34},
+                 encoding={"x": {"field": "property", "type": "nominal", "sort": list(PROPERTIES),
+                                 "title": None, "axis": {"labelAngle": -30}},
+                           "y": {"field": "ledger", "type": "nominal", "sort": list(NAMES), "title": None}},
+                 layer=[
+                     {"mark": {"type": "rect"},
+                      "encoding": {"color": {"field": "share", "type": "quantitative",
+                                             "scale": {"domain": [0, 1], "scheme": "blues"},
+                                             "legend": {"format": ".0%", "title": "share"}},
+                                   "tooltip": [{"field": "ledger"}, {"field": "property"},
+                                               {"field": "holds"}, {"field": "rows"},
+                                               {"field": "share", "format": ".1%"}]}},
+                     {"mark": {"type": "text", "fontSize": 11},
+                      "encoding": {"text": {"field": "share", "type": "quantitative", "format": ".0%"},
+                                   "color": {"condition": {"test": "datum.share > 0.6", "value": "white"},
+                                             "value": "#222222"}}},
+                 ])
+    return Chart(spec, name, q, d, cov)
+
+
+def ledger_volume(vol: pd.DataFrame, markers: Any = None) -> Chart:
+    """Rows each ledger gains per period. Takes :func:`ledgers.volume`."""
+    from .ledgers import NAMES
+    name = "ledger_volume"
+    q = "How many signals does each period add to each ledger?"
+    d = ("A ledger that stops growing shows that the work stopped recording that kind of signal. A sudden jump "
+         "is worth reading against what changed in the work at that time.")
+    if vol.empty:
+        return _empty(name, "Signals per period", q, d, "No ledger rows in this chain yet.")
+    x, marks, size = _time_frame(vol["period"], markers)
+    spec = _base(name, "Signals per period", "Rows each ledger gains, stacked",
+                 _records(vol, ["period", "ledger", "rows"]), width=620, height=260,
+                 layer=[{"mark": {"type": "bar", "size": size},
+                         "encoding": {"x": x,
+                                      "y": {"field": "rows", "type": "quantitative", "stack": True,
+                                            "title": "rows"},
+                                      "color": {"field": "ledger", "type": "nominal",
+                                                "sort": list(NAMES), "title": None},
+                                      "tooltip": [{"field": "period", "type": "temporal"},
+                                                  {"field": "ledger"}, {"field": "rows"}]}},
+                        *_marker_layers(marks)])
+    return Chart(spec, name, q, d, vol)
+
+
+def decision_mix(mix: pd.DataFrame, markers: Any = None) -> Chart:
+    """The share of each choice that decisions make in each period. Takes :func:`ledgers.choices`."""
+    name = "decision_mix"
+    q = "What do decisions choose and is that changing?"
+    d = ("A growing share of changes or edits shows work that arrives less ready. A falling share shows the "
+         "work or the guidance improving.")
+    if mix.empty:
+        return _empty(name, "What decisions choose", q, d, "No decisions in this chain yet.")
+    order = [c for c in CHOICE_COLOURS if c in set(mix["choice"])]
+    x, marks, size = _time_frame(mix["period"], markers)
+    data = mix.assign(rank=mix["choice"].map({c: i for i, c in enumerate(order)}))
+    spec = _base(name, "What decisions choose", "Share of each period's decisions in the work",
+                 _records(data, ["period", "choice", "rank", "n", "share"]), width=620, height=260,
+                 layer=[{"mark": {"type": "bar", "size": size},
+                         "encoding": {"x": x,
+                                      "y": {"field": "share", "type": "quantitative", "stack": "normalize",
+                                            "axis": _pct(), "title": "share of decisions"},
+                                      "color": {"field": "choice", "type": "nominal", "sort": order,
+                                                "scale": {"domain": order,
+                                                          "range": [CHOICE_COLOURS[c] for c in order]},
+                                                "title": None},
+                                      "order": {"field": "rank", "type": "quantitative", "sort": "descending"},
+                                      "tooltip": [{"field": "period", "type": "temporal"}, {"field": "choice"},
+                                                  {"field": "n"}, {"field": "share", "format": ".1%"}]}},
+                        *_marker_layers(marks)])
+    return Chart(spec, name, q, d, mix)
+
+
+def tag_trend(shares: pd.DataFrame, markers: Any = None, *, title: str | None = None) -> Chart:
+    """How often each tag recurs in each period and the interval around each share. Takes :func:`ledgers.tag_shares`."""
+    name = "tag_trend"
+    q = "Which reasons keep recurring and did a change to the work move them?"
+    d = ("A reason that keeps recurring is a candidate for a single change to the guidance or the tools. A share "
+         "that falls after the change shows its effect.")
+    if shares.empty:
+        return _empty(name, title or "Reasons that recur", q, d, "No tagged decisions in this chain yet.")
+    data = _records(shares, ["period", "tag", "rows", "tagged", "share", "low", "high"])
+    x, marks, _ = _time_frame(shares["period"], markers)
+    spec = _base(name, title or "Reasons that recur", "Share of each period's decisions carrying each tag", data,
+                 width=620, height=280,
+                 layer=[{"mark": {"type": "line", "point": True, "interpolate": "monotone"},
+                         "encoding": {"x": x,
+                                      "y": {"field": "share", "type": "quantitative", "axis": _pct(),
+                                            "title": "share of decisions"},
+                                      "color": {"field": "tag", "type": "nominal", "title": None},
+                                      "tooltip": [{"field": "period", "type": "temporal"}, {"field": "tag"},
+                                                  {"field": "tagged"}, {"field": "rows", "title": "decisions"},
+                                                  {"field": "share", "format": ".1%"},
+                                                  {"field": "low", "format": ".1%"},
+                                                  {"field": "high", "format": ".1%"}]}},
+                        *_marker_layers(marks)])
+    return Chart(spec, name, q, d, shares)
+
+
+def choice_by_actor(by: pd.DataFrame, choice: str = "changes") -> Chart:
+    """Each decider's share of one choice and the interval around that share. Takes :func:`ledgers.by_actor`."""
+    name = f"{choice}_by_actor"
+    q = f"Does one decider choose {choice} more often than the rest?"
+    d = ("A decider whose interval sits apart from the rest decides differently on the work they see. Compare "
+         "the work they see first, and then talk about the guidance.")
+    if by.empty:
+        return _empty(name, f"Who chooses {choice}", q, d, "No decisions in this chain yet.")
+    spec = _base(name, f"Who chooses {choice}",
+                 f"Share of each decider's decisions that were {choice}, with a 95% Wilson interval",
+                 _records(by, ["actor", "role", "n", "k", "share", "low", "high"]),
+                 width=520, height={"step": 28},
+                 encoding={"y": {"field": "actor", "type": "nominal", "sort": "-x", "title": None}},
+                 layer=[{"mark": {"type": "bar"},
+                         "encoding": {"x": {"field": "share", "type": "quantitative",
+                                            "axis": {"format": ".0%", "labelOverlap": True, "tickCount": 5},
+                                            "title": f"share {choice}"},
+                                      "color": {"field": "role", "type": "nominal", "title": None},
+                                      "tooltip": [{"field": "actor"}, {"field": "role"}, {"field": "n", "title": "decisions"},
+                                                  {"field": "k", "title": choice},
+                                                  {"field": "share", "format": ".1%"},
+                                                  {"field": "low", "format": ".1%"},
+                                                  {"field": "high", "format": ".1%"}]}},
+                        {"mark": {"type": "rule", "color": "#333333"},
+                         "encoding": {"x": {"field": "low", "type": "quantitative"}, "x2": {"field": "high"}}}])
+    return Chart(spec, name, q, d, by)
+
+
+def assistant_trend(df: pd.DataFrame, tag: str, markers: Any = None) -> Chart:
+    """A tag's share in each period on the work each assistant helped produce. Takes :func:`ledgers.by_assistant`."""
+    name = "assistant_trend"
+    q = f"Does the work an assistant helps produce draw {tag} more often?"
+    d = ("A model whose line rises after it comes in is a change to test before it reaches everyone. Withdraw "
+         "it if the rise holds.")
+    if df.empty:
+        return _empty(name, f"{tag} by assistant", q, d, "No assisted work in this chain yet.")
+    x, marks, _ = _time_frame(df["period"], markers)
+    runs = _segments(df, "assistant", "share")
+    spec = _base(name, f"{tag} by assistant",
+                 f"Share of decisions on assisted work tagged {tag}, by the assistant's model",
+                 _records(runs, ["period", "assistant", "segment", "n", "k", "share", "low", "high"]),
+                 width=620, height=260,
+                 layer=[{"mark": {"type": "line", "point": True},
+                         "encoding": {"x": x, "detail": {"field": "segment", "type": "nominal"},
+                                      "y": {"field": "share", "type": "quantitative", "axis": _pct(),
+                                            "title": f"share tagged {tag}"},
+                                      "color": {"field": "assistant", "type": "nominal", "title": None},
+                                      "tooltip": [{"field": "period", "type": "temporal"}, {"field": "assistant"},
+                                                  {"field": "n", "title": "decisions"}, {"field": "k", "title": tag},
+                                                  {"field": "share", "format": ".1%"}]}},
+                        *_marker_layers(marks)])
+    return Chart(spec, name, q, d, df)
+
+
+def judgement_decisions(paired: pd.DataFrame) -> Chart:
+    """What each assessment was followed by. Takes :func:`ledgers.judgements_against_decisions`."""
+    name = "judgement_decisions"
+    q = "Do judgements foretell the decisions that follow them?"
+    d = ("An assessment followed mostly by one choice is a judgement worth asking for earlier. An assessment "
+         "followed by every kind of choice adds little to the decision.")
+    if paired.empty:
+        return _empty(name, "Judgements and the decisions after them", q, d, "No judgement has a decision after it yet.")
+    counts = paired.groupby(["assessment", "choice"]).size().rename("n").reset_index()
+    counts["share"] = counts["n"] / counts.groupby("assessment")["n"].transform("sum")
+    order = [c for c in CHOICE_COLOURS if c in set(counts["choice"])]
+    spec = _base(name, "Judgements and the decisions after them",
+                 "For each assessment, the share followed by each choice", _records(counts),
+                 width={"step": 70}, height={"step": 32},
+                 encoding={"x": {"field": "choice", "type": "nominal", "sort": order, "title": "the decision that followed"},
+                           "y": {"field": "assessment", "type": "nominal", "title": None}},
+                 layer=[{"mark": {"type": "rect"},
+                         "encoding": {"color": {"field": "share", "type": "quantitative",
+                                                "scale": {"domain": [0, 1], "scheme": "oranges"},
+                                                "legend": {"format": ".0%", "title": "share"}},
+                                      "tooltip": [{"field": "assessment"}, {"field": "choice"},
+                                                  {"field": "n"}, {"field": "share", "format": ".1%"}]}},
+                        {"mark": {"type": "text", "fontSize": 11},
+                         "encoding": {"text": {"field": "share", "type": "quantitative", "format": ".0%"},
+                                      "color": {"condition": {"test": "datum.share > 0.6", "value": "white"},
+                                                "value": "#222222"}}}])
+    return Chart(spec, name, q, d, counts)
+
+
+def overturn_rates(df: pd.DataFrame, by: str = "group", *, title: str | None = None) -> Chart:
+    """How often later outcomes overturn the decisions in each group. Takes :func:`ledgers.overturns`."""
+    name = "overturn_rates"
+    q = "Which decisions do later outcomes overturn?"
+    d = "A group that outcomes overturn far more often than the rest shows where decisions rest on weak evidence."
+    if df.empty:
+        return _empty(name, title or "Decisions later overturned", q, d, "No outcome has found its decision yet.")
+    spec = _base(name, title or "Decisions later overturned",
+                 "Share of tested decisions a later outcome overturned, with a 95% Wilson interval",
+                 _records(df, ["group", "n", "overturned", "share", "low", "high"]),
+                 width=520, height={"step": 34},
+                 encoding={"y": {"field": "group", "type": "nominal", "sort": "-x", "title": by}},
+                 layer=[{"mark": {"type": "bar", "color": COLOURS["accent"]},
+                         "encoding": {"x": {"field": "share", "type": "quantitative", "axis": _pct(),
+                                            "title": "share overturned"},
+                                      "tooltip": [{"field": "group"}, {"field": "n", "title": "tested"},
+                                                  {"field": "overturned"}, {"field": "share", "format": ".1%"},
+                                                  {"field": "low", "format": ".1%"}, {"field": "high", "format": ".1%"}]}},
+                        {"mark": {"type": "rule", "color": "#333333"},
+                         "encoding": {"x": {"field": "low", "type": "quantitative"}, "x2": {"field": "high"}}}])
+    return Chart(spec, name, q, d, df)
+
+
+def failure_mix(df: pd.DataFrame, markers: Any = None) -> Chart:
+    """Failures per period and category. Takes :func:`ledgers.failures`."""
+    name = "failure_mix"
+    q = "What fails and how often?"
+    d = ("A category that grows is rework to remove at its source, such as what the desk asks for or what the "
+         "publisher meets.")
+    if df.empty:
+        return _empty(name, "What fails", q, d, "No failures in this chain yet.")
+    agg = df.groupby(["period", "category"])["n"].sum().reset_index()
+    x, marks, size = _time_frame(agg["period"], markers)
+    spec = _base(name, "What fails", "Failures per period, by category", _records(agg),
+                 width=620, height=240,
+                 layer=[{"mark": {"type": "bar", "size": size},
+                         "encoding": {"x": x,
+                                      "y": {"field": "n", "type": "quantitative", "stack": True, "title": "failures"},
+                                      "color": {"field": "category", "type": "nominal", "title": None},
+                                      "tooltip": [{"field": "period", "type": "temporal"}, {"field": "category"},
+                                                  {"field": "n"}]}},
+                        *_marker_layers(marks)])
+    return Chart(spec, name, q, d, agg)
+
+
+def ledger_charts(L: Any, *, freq: str = "W", markers: Any = None, tags: Any = None,
+                  assistant_tag: str | None = None) -> dict[str, Chart]:
+    """
+    Every ledger chart drawn from one ``Ledgers``. ``markers`` labels the dates
+    to read the trend lines against, as ``{label: date}``. ``tags`` picks the
+    tags to follow, and by default it follows the most common. ``assistant_tag``
+    adds the chart of that tag by assistant.
+    """
+    from . import ledgers as _ledgers
+    out = {
+        "ledger_coverage": ledger_coverage(_ledgers.coverage(L)),
+        "ledger_volume": ledger_volume(_ledgers.volume(L, freq)),
+        "decision_mix": decision_mix(_ledgers.choices(L, freq)),
+        "tag_trend": tag_trend(_ledgers.tag_shares(L, tags, freq), markers),
+        "changes_by_actor": choice_by_actor(_ledgers.by_actor(L, "changes"), "changes"),
+        "judgement_decisions": judgement_decisions(_ledgers.judgements_against_decisions(L)),
+        "overturn_rates": overturn_rates(_ledgers.overturns(L, "decision_task_kind"), "task kind"),
+        "failure_mix": failure_mix(_ledgers.failures(L, "M" if freq == "W" else freq)),
+    }
+    if assistant_tag:
+        out["assistant_trend"] = assistant_trend(_ledgers.by_assistant(L, assistant_tag, freq=freq),
+                                                 assistant_tag, markers)
+    return out
