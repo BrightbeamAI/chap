@@ -1,5 +1,5 @@
 """
-A realistic chain to try the package on.
+Realistic chains to try the package on.
 
 ``support_desk()`` drives a week at a support desk against a real coordinator
 and returns the result as a :class:`~chap_analytics.load.Chain`. An agent
@@ -15,9 +15,13 @@ ticket is escalated to legal. Every one of those actions is a CHAP envelope.
     f = frames(support_desk())
     f.overrides.groupby("top_path").size()
 
-The chain is generated on each call, on a simulated clock stamped into every
+``intelligence_radar()`` drives six months of synthetic contributions to The
+Intelligence Radar through its review, and returns the chain the ledgers are
+read from.
+
+Each chain is generated on each call, on a simulated clock stamped into every
 envelope, so it reflects the coordinator that is installed and is the same
-for the same seed. Generating it needs ``chap-coordinator``, which is the
+for the same seed, apart from the ids the coordinator mints. Generating it needs ``chap-coordinator``, which is the
 ``coordinator`` extra; reading the result needs pandas alone.
 """
 from __future__ import annotations
@@ -29,8 +33,8 @@ from typing import Any
 
 from .load import Chain, from_coordinator
 
-__all__ = ["support_desk", "support_desk_coordinator", "synthetic", "WORKSPACE",
-           "SYNTHETIC_WORKSPACE"]
+__all__ = ["support_desk", "support_desk_coordinator", "synthetic", "intelligence_radar",
+           "WORKSPACE", "SYNTHETIC_WORKSPACE", "RADAR_WORKSPACE", "RADAR_TIMELINE"]
 
 WORKSPACE = "wsp_support"
 PROFILES = ["core/1.0", "review/1.0", "whisper/1.0", "deliberation/1.0",
@@ -551,3 +555,124 @@ class _Synthetic:
                 self.call("handoff.accept", {"handoff_id": hid}, b)
             else:
                 self.call("handoff.decline", {"handoff_id": hid, "reason": "Full."}, b)
+
+
+#: The workspace id of the synthetic Intelligence Radar sample.
+RADAR_WORKSPACE = "wsp_intelligence_radar_demo"
+
+
+def _radar_timeline() -> dict:
+    from ._radar import TIMELINE
+    return dict(TIMELINE)
+
+
+#: When each planted event in the Radar sample happens, and who the strict
+#: reviewer is: ``guidance_proposed``, ``guidance_release``, ``model_change``,
+#: ``model_withdrawn``, ``strict_reviewer`` and ``models``. A shorter run
+#: ends before the later events, and they do not happen.
+RADAR_TIMELINE: dict = _radar_timeline()
+
+
+def _discard(path: str) -> None:
+    import os
+
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        try:
+            os.remove(path + suffix)
+        except FileNotFoundError:
+            pass
+
+
+def intelligence_radar(seed: int = 7, *, months: int = 6, detailed: bool = False,
+                       db: str | None = None, jsonl: str | None = None,
+                       envelopes_only: bool = False) -> Chain:
+    """
+    The Intelligence Radar's contribution review, as a chain of synthetic data.
+
+    Every contribution, contributor, reviewer and decision in it is synthetic:
+    generated to represent contributions to The Intelligence Radar, so the
+    ledgers have a realistic record to read. None of it records real
+    contributions or real people.
+
+    A run lasts six months by default. It holds about 2,600 contributions
+    from forty contributors and some 15,000 entries. Six reviewers and three
+    editors decide the contributions, and a monthly edition publishes them.
+    The run also records ratings, a triage agent's advice from August,
+    outcomes in later editions, the failures that the review desk and the
+    publisher record, two appeals heard by the Board, and three proposed
+    changes decided by the editors. Everything is recorded under the
+    conventions ``ledgers.RADAR`` reads, and ``RADAR_TIMELINE`` names the
+    planted events.
+
+    ``seed`` picks the run. The same seed gives the same work, decisions and
+    times. The ids that the coordinator mints differ from run to run, and so
+    do the chain links. ``months`` is how long the run lasts, from 1 June
+    2026.
+
+    ``detailed`` records more about the same work: a reason on every
+    decision, the evidence a decision rests on, a scope on every edit, a
+    consent basis for every person who joins, and a follow-up question after
+    most requests for changes.
+
+    ``db`` also writes the workspace to a new SqliteStore file at that path,
+    which a desk server or ``from_sqlite`` can read, and ``jsonl`` writes the
+    log as JSON Lines, which hold one entry on each line. Each refuses a path
+    that exists, the two paths must differ, and neither is left behind if the
+    run fails.
+
+    ``envelopes_only`` returns the log as ``audit.read`` gives it, and that
+    log carries no server state. Its work interleaves, so from the log alone most tasks'
+    kinds rest on a guessed pairing of creation and id; ``id_certain`` on
+    the tables and the ledgers says so.
+
+    Generating it needs ``chap-coordinator``.
+    """
+    import json
+    import os
+
+    from . import _radar
+
+    if db is not None and jsonl is not None and os.path.abspath(db) == os.path.abspath(jsonl):
+        raise ValueError("db and jsonl name the same file")
+    for path in (db, jsonl):
+        if path is not None and os.path.exists(path):
+            raise FileExistsError(f"{path} exists; the sample writes a new file")
+    tag = f".partial-{os.getpid()}"
+    staged_db = f"{db}{tag}" if db is not None else None
+    staged_jsonl = f"{jsonl}{tag}" if jsonl is not None else None
+    placed: list[str] = []
+    store = None
+    try:
+        if staged_db is not None:
+            from chap_coordinator.storage.sqlite import SqliteStore
+            _discard(staged_db)
+            store = SqliteStore(staged_db)
+        radar = _radar.Radar(seed, months, detailed, store)
+        radar.run()
+        entries = radar.call("audit.read", {}, _radar.DESK)["entries"]
+        chain = (Chain(workspace=RADAR_WORKSPACE, events=entries, state=None, source="audit.read")
+                 if envelopes_only else from_coordinator(radar.coord, workspace=RADAR_WORKSPACE))
+        if store is not None:
+            store.close()
+            store = None
+        if staged_jsonl is not None:
+            with open(staged_jsonl, "w", encoding="utf-8", newline="\n") as fh:
+                for entry in entries:
+                    fh.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
+        # A link refuses a path that came to exist during the run; the staged
+        # file goes once its name is in place.
+        for staged, path in ((staged_db, db), (staged_jsonl, jsonl)):
+            if staged is not None:
+                os.link(staged, path)
+                placed.append(path)
+                os.remove(staged)
+    except BaseException:
+        if store is not None:
+            store.close()
+        for path in placed:
+            _discard(path)
+        for staged in (staged_db, staged_jsonl):
+            if staged is not None:
+                _discard(staged)
+        raise
+    return chain
