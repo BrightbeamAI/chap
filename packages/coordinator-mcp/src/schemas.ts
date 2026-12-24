@@ -386,8 +386,7 @@ export const SCHEMAS: Record<string, JsonSchema> = {
       reason:   { type: "string", description: "Why this reviewer is standing aside. Recorded in the audit entry." },
       category: {
         type: "string",
-        enum: ["conflict_of_interest", "insufficient_context", "out_of_scope", "other"],
-        description: "The kind of abstention. Recorded in the audit entry.",
+        description: "The kind of abstention. The standard values are 'out_of_authority', 'out_of_scope', 'conflict_of_interest', 'insufficient_context' and 'other', and a deployment may add its own. Recorded in the audit entry. Without one the abstention counts as 'other'.",
       },
     },
     required: ["workspace", "from", "task_id", "reason"],
@@ -583,7 +582,7 @@ export const SCHEMAS: Record<string, JsonSchema> = {
       participant_uri: { ...PARTICIPANT_URI, description: "Whose work to pause, when scope is 'participant'. Must be a workspace member." },
       in_flight_policy: {
         type: "string",
-        enum: ["allow_to_complete", "interrupt"],
+        enum: ["allow_to_complete", "cancel"],
         description: "Recorded with the request, and echoed back when scope is 'participant'. The coordinator does not act on it: under either value, work already under way is left alone.",
       },
       reason: { type: "string", description: "Why the pause was applied. Recorded in the audit entry." },

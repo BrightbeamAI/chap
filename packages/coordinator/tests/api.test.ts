@@ -143,6 +143,71 @@ describe("typed facade - error handling", () => {
   });
 });
 
+describe("typed facade - the profiles", () => {
+  // Compiled with the types and then run, so a parameter that the types name
+  // and the coordinator refuses fails one or the other.
+  const LEAD = "human:lead@example.org", REVIEWER = "human:reviewer@example.org", BOT = "agent:bot#v1";
+  const w = "wsp_profiles";
+  const open = () => {
+    const c = new Coordinator();
+    c.api.workspace.create({ workspace: w, mode: "production", profiles: [
+      "core/1.0", "review/1.0", "whisper/1.0", "deliberation/1.0", "handoff/1.0", "control/1.0", "routing/1.0"] });
+    c.api.participant.join({ workspace: w, from: LEAD, type: "human" });
+    c.api.participant.join({ workspace: w, from: REVIEWER, type: "human" });
+    c.api.participant.join({ workspace: w, from: BOT, type: "agent" });
+    const { task_id } = c.api.task.create({ workspace: w, from: LEAD, assignee: BOT, kind: "draft", input: {} });
+    return { c, task_id };
+  };
+
+  test("a review a reviewer cannot decide is escalated", () => {
+    const { c, task_id } = open();
+    c.api.review.request({ workspace: w, from: BOT, task_id, to: REVIEWER, artefact: { amount: "450.00" } });
+    assert.ok(c.api.review.acknowledge({ workspace: w, from: REVIEWER, task_id }).acknowledged);
+    assert.equal(c.api.abstain.declare({ workspace: w, from: REVIEWER, task_id, reason: "Above my limit.", category: "out_of_authority" }).state, "abstained");
+    const next = c.api.escalate.raise({ workspace: w, from: REVIEWER, original_task_id: task_id, new_task: { assignee: LEAD } });
+    assert.equal(next.escalated_from, task_id);
+  });
+
+  test("a question, a vote and a handoff", () => {
+    const { c, task_id } = open();
+    const asked = c.api.whisper.ask({ workspace: w, from: BOT, to: [LEAD], task_id, question: "Which?",
+      options: [{ id: "a" }, { id: "b" }], deadline_ms: 60_000, default_if_lapsed: "a" });
+    assert.equal(c.api.whisper.answer({ workspace: w, from: LEAD, whisper_id: asked.whisper_id, answer_option: "b" }).task_id, task_id);
+
+    const { deliberation_id } = c.api.deliberate.open({ workspace: w, from: LEAD, to: [LEAD, REVIEWER], rule: "all_approve", question: "Ship it?" });
+    c.api.deliberate.comment({ workspace: w, from: LEAD, deliberation_id, comment: "Ready." });
+    for (const from of [LEAD, REVIEWER]) c.api.deliberate.vote({ workspace: w, from, deliberation_id, vote: "yea" });
+    assert.equal(c.api.deliberate.close({ workspace: w, from: LEAD, deliberation_id }).outcome, "approved");
+
+    const { handoff_id } = c.api.handoff.propose({ workspace: w, from: BOT, to: LEAD, tasks: [{ task_id, next_action: "Finish it." }] });
+    assert.equal(c.api.handoff.accept({ workspace: w, from: LEAD, handoff_id }).assignee, LEAD);
+  });
+
+  test("control and routing", () => {
+    const { c, task_id } = open();
+    assert.equal(c.api.task.route({ workspace: w, from: LEAD, task_id, candidates: [BOT] }).selected, BOT);
+    assert.ok(c.api.review.depth({ workspace: w, from: LEAD, task_id, artefact_routing_hints: { confidence: "0.9" } }).depth);
+    assert.equal(c.api.escalate.auto({ workspace: w, from: LEAD, task_id }).escalate, false);
+
+    const paused = c.api.control.pause({ workspace: w, from: LEAD, scope: "participant", participant_uri: BOT });
+    assert.equal(paused.scope, "participant");
+    c.api.control.resume({ workspace: w, from: LEAD, scope: "participant", participant_uri: BOT });
+    const { snapshot_artefact_id } = c.api.control.snapshot({ workspace: w, from: LEAD, include: ["mode_ceiling"] });
+    assert.equal(c.api.control.set_mode_ceiling({ workspace: w, from: LEAD, new_ceiling: "trial" }).mode_ceiling, "trial");
+    assert.deepEqual(c.api.control.rollback({ workspace: w, from: LEAD, to_snapshot_artefact_id: snapshot_artefact_id }).restored, ["mode_ceiling"]);
+    const { new_task_id } = c.api.control.supersede({ workspace: w, from: LEAD, task_id, successor_task: { kind: "draft", assignee: BOT } });
+    assert.equal(c.api.control.cancel({ workspace: w, from: LEAD, task_id: new_task_id }).state, "cancelled");
+  });
+
+  test("the descriptor and the log", () => {
+    const { c } = open();
+    const d = c.api.workspace.describe({ workspace: w });
+    assert.deepEqual([d.id, d.members.length, d.task_count], [w, 3, 1]);
+    const { entries, next_seq } = c.api.audit.read({ workspace: w, range: { from_seq: 1 }, filter: { method: "participant.join" } });
+    assert.deepEqual([entries.length, next_seq], [3, d.audit_count]);
+  });
+});
+
 describe("typed facade - standalone call() helper", () => {
   test("call() works without the namespace facade", () => {
     const c = new Coordinator();

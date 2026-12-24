@@ -3,56 +3,97 @@
  *
  * Every CHAP method that ships in either reference implementation
  * gets a typed `Params` and `Result` shape here. The Coordinator's
- * typed facade (`coord.workspace.create`, `coord.task.complete`, …)
+ * typed facade (`coord.api.workspace.create`, `coord.api.task.complete`, …)
  * uses these types so callers get autocomplete and compile-time
  * checking without having to remember field names.
  *
- * These types are hand-maintained against the canonical JSON Schemas
- * under `schemas/`. A future revision will generate this file from
- * the schemas automatically; for now the source of truth remains
- * the running tests under `tests/`.
+ * The params match the parameter tables the MCP server publishes
+ * (packages/coordinator-mcp/src/schemas.ts), and a test in that package
+ * compares the two. A field that is on one side alone is named there with
+ * the reason. The Coordinator keeps a field it does not know in the log
+ * entry; to send one, use `dispatch()`.
  *
- * Scope: 40 method handlers shipped by both reference
- * implementations (Core + every shipped profile). Spec-only methods
- * are excluded - they would mislead callers into thinking the local
+ * Methods the specification describes and neither implementation has are
+ * excluded - they would mislead callers into thinking the local
  * Coordinator can dispatch them.
  */
 
 import type {
-  ArtefactId, JoinPolicy, JsonPatchOp, ParticipantType, ParticipantUri, SignaturePolicy, TaskId,
-  Workspace, WorkspaceId,
+  ArtefactId, AuditEntry, JoinPolicy, JsonPatchOp, Mode, ParticipantType, ParticipantUri, PauseScope,
+  SignaturePolicy, TaskId, TaskState, WorkspaceId, WorkspaceState,
 } from "./types.js";
 
 // ---- shared building blocks ---------------------------------------
 
-export interface WorkspaceParam { workspace: WorkspaceId }
+export interface WorkspaceParam {
+  workspace: WorkspaceId;
+  /** Who the call is for. core/SPEC.md 2.2 requires it, and this Coordinator accepts a call without it. */
+  to?: ParticipantUri | ParticipantUri[];
+  /** The sender's time, RFC 3339. As `to`: required by the specification, and accepted without. */
+  ts?: string;
+}
 export interface ActorParam     { from: ParticipantUri }
 export interface TaskParam      { task_id: TaskId }
-
-export interface OkResult { ok: true }
 
 // ============================================================
 //   workspace.*
 // ============================================================
 
-export interface WorkspaceCreateParams extends Partial<WorkspaceParam> {
+export interface WorkspaceCreateParams extends Partial<WorkspaceParam>, Partial<ActorParam> {
   profiles?:           string[];
   routing_policy_uri?: string;
-  mode?:               "shadow" | "trial" | "production";
-  mode_ceiling?:       "shadow" | "trial" | "production";
+  mode?:               Mode;
+  mode_ceiling?:       Mode;
   signature_policy?:   SignaturePolicy;
   join_policy?:        JoinPolicy;
   review_rule?:        string;
+  step_up_window_sec?: number;
+  min_acr?:            string;
 }
-export interface WorkspaceCreateResult { workspace: WorkspaceId }
+export interface WorkspaceCreateResult { workspace: WorkspaceId; created: string }
 
-export interface WorkspaceDescribeParams extends WorkspaceParam {}
-export interface WorkspaceDescribeResult { workspace: Workspace }
+export interface WorkspaceDescribeParams extends WorkspaceParam, Partial<ActorParam> {}
+/** The workspace's descriptor (SPECIFICATION 6.2). */
+export interface WorkspaceDescribeResult {
+  id:                  WorkspaceId;
+  created:             string;
+  state:               WorkspaceState;
+  mode:                Mode;
+  mode_ceiling:        Mode;
+  max_envelope_bytes:  number;
+  step_up_window_sec:  number;
+  signature_policy:    SignaturePolicy;
+  join_policy:         JoinPolicy;
+  review_rule:         string;
+  profiles:            string[];
+  members:             MemberDescriptor[];
+  audit_count:         number;
+  task_count:          number;
+  override_count:      number;
+  /** Present where the workspace has a hash chain. */
+  evidence_head?:      string;
+  routing_policy_uri?: string;
+}
+export interface MemberDescriptor {
+  uri:           ParticipantUri;
+  type:          ParticipantType;
+  role:          string;
+  joined:        string;
+  display_name?: string;
+  capabilities?: Record<string, unknown>;
+  scopes?:       string[];
+  /** The keys in force. */
+  jwks?:         { keys: Array<Record<string, unknown>> };
+  key_history?:  unknown[];
+  paused?:       true;
+  oidc_sub?:     string;
+  vc_holder?:    string;
+}
 
 export interface WorkspaceSetProfilesParams extends WorkspaceParam, ActorParam {
   profiles: string[];
 }
-export type WorkspaceSetProfilesResult = OkResult;
+export interface WorkspaceSetProfilesResult { profiles: string[] }
 
 export interface WorkspaceInviteParams extends WorkspaceParam, ActorParam {
   uri:       ParticipantUri;
@@ -73,60 +114,71 @@ export interface WorkspaceInviteResult {
 // ============================================================
 
 export interface ParticipantJoinParams extends WorkspaceParam, ActorParam {
-  type: "human" | "agent" | "service" | "group" | "workspace";
-  role?:        string;
-  scopes?:      string[];
-  capabilities?: Record<string, unknown>;
-  oidc_token?:  unknown;
-  vc?:          unknown;
-  pubkey?:      unknown;
+  type:             "human" | "agent" | "service";
+  role?:            string;
+  display_name?:    string;
+  scopes?:          string[];
+  capabilities?:    Record<string, unknown>;
+  jwks?:            { keys: Array<Record<string, unknown>> };
+  /** identity-oidc/1.0 */
+  oidc_token?:      string;
+  /** identity-vc/1.0 */
+  vc_presentation?: Record<string, unknown>;
 }
-export type ParticipantJoinResult = OkResult;
+export interface ParticipantJoinResult { joined: true; as: ParticipantUri }
 
 export interface ParticipantLeaveParams extends WorkspaceParam, ActorParam {
   reason?: string;
 }
-export type ParticipantLeaveResult = OkResult;
+export interface ParticipantLeaveResult { left: true }
 
 export interface ParticipantRotateKeyParams extends WorkspaceParam, ActorParam {
-  pubkey: unknown;
-  reason?: string;
+  old_kid: string;
+  new_jwk: Record<string, unknown>;
 }
-export type ParticipantRotateKeyResult = OkResult;
+export interface ParticipantRotateKeyResult { rotated: true; old_kid: string; new_kid: string; valid_from: string }
 
 export interface ParticipantRevokeKeyParams extends WorkspaceParam, ActorParam {
-  kid:    string;
-  reason?: string;
+  target_uri: ParticipantUri;
+  kid:        string;
+  reason?:    string;
 }
-export type ParticipantRevokeKeyResult = OkResult;
+export interface ParticipantRevokeKeyResult { revoked: true; kid: string; revoked_at: string; reason?: string }
 
 // ============================================================
 //   task.*
 // ============================================================
 
 export interface TaskCreateParams extends WorkspaceParam, ActorParam {
-  kind:           string;
-  input:          unknown;
-  assignee?:      ParticipantUri;
-  to?:            ParticipantUri;   // alias for assignee
-  routing_hints?: Record<string, unknown>;
-  deadline?:      string;
+  kind:             string;
+  input:            Record<string, unknown>;
+  /** Who does the work. Where it is left out, `to` names them. */
+  assignee?:        ParticipantUri;
+  to?:              ParticipantUri;
+  mode?:            Mode;
+  review_required?: boolean;
+  routing_hints?:   Record<string, unknown>;
+  deadline?:        string;
   idempotency_key?: string;
 }
-export interface TaskCreateResult { task_id: TaskId }
+export interface TaskCreateResult { task_id: TaskId; state: TaskState }
 
 export interface TaskUpdateParams extends WorkspaceParam, ActorParam, TaskParam {
-  state?:    string;
-  output?:   unknown;
-  progress?: Record<string, unknown>;
+  state:          "in_progress" | "declined" | "cancelled" | "completed";
+  progress_note?: string;
 }
-export type TaskUpdateResult = OkResult;
+export interface TaskUpdateResult { state: TaskState }
 
 export interface TaskCompleteParams extends WorkspaceParam, ActorParam, TaskParam {
-  output?:     unknown;
-  confidence?: number | string;
+  output?:        unknown;
+  /** A decimal string such as "0.86": CHAP hashes whole numbers only. */
+  confidence?:    string;
+  routing_hints?: Record<string, unknown>;
 }
-export type TaskCompleteResult = OkResult;
+/** Completed, or in review where the task requires one or holds one. */
+export type TaskCompleteResult =
+  | { state: "completed" }
+  | { state: "review_requested"; review_id: TaskId };
 
 // ============================================================
 //   review.* and decide.*
@@ -138,32 +190,45 @@ export interface ReviewRequestParams extends WorkspaceParam, ActorParam, TaskPar
   rule?:     string;
   deadline?: string;
 }
-export interface ReviewRequestResult { state: string; review_id: TaskId }
+export interface ReviewRequestResult {
+  state:         "review_requested";
+  review_id:     TaskId;
+  /** Present where the call added reviewers to a review already open. */
+  amended?:      true;
+  requested_to?: ParticipantUri[];
+}
 
 export interface ReviewAcknowledgeParams extends WorkspaceParam, ActorParam, TaskParam {}
 /** `requested_at` is when the round acknowledged opened, and names it. */
 export interface ReviewAcknowledgeResult { acknowledged: true; requested_at: string }
 
-export interface DecideApproveParams extends WorkspaceParam, ActorParam, TaskParam {
-  rationale?: string;
+/** What every decision may carry. */
+export interface DecisionParams extends WorkspaceParam, ActorParam, TaskParam {
+  /** SHA-256 over the JCS form of the artefact the reviewer saw, as `sha256:<hex>`. A mismatch is refused. */
+  approved_artefact_digest?: string;
+  comment?: string;
+  tags?:    string[];
 }
-export type DecideApproveResult = OkResult;
 
-export interface DecideRejectParams extends WorkspaceParam, ActorParam, TaskParam {
-  rationale: string;
-  category?: string;
+export interface DecideApproveParams extends DecisionParams {}
+/** `review_requested` where the review's rule needs more approvals. */
+export interface DecideApproveResult { state: "completed" | "review_requested" }
+
+export interface DecideRejectParams extends DecisionParams {
+  /** Send the work back to its author to revise. Without it, the task is declined. */
+  request_revision?: boolean;
 }
-export type DecideRejectResult = OkResult;
+export interface DecideRejectResult { state: "declined" | "in_progress" }
 
 export interface DecideOverrideParams extends WorkspaceParam, ActorParam, TaskParam {
-  diff:             JsonPatchOp[];
-  rationale:        string;
-  tags?:            string[];
-  policy_refs?:     string[];
-  logical_id?:      string;
-  instance_id?:     string;
-  intent_preserved?: boolean;
-  based_on_artefact?: unknown;
+  diff:                      JsonPatchOp[];
+  rationale:                 string;
+  approved_artefact_digest?: string;
+  tags?:                     string[];
+  policy_refs?:              string[];
+  logical_id?:               string;
+  instance_id?:              string;
+  intent_preserved?:         boolean;
 }
 export interface DecideOverrideResult {
   state:                "completed";
@@ -172,131 +237,198 @@ export interface DecideOverrideResult {
 }
 
 export interface AbstainDeclareParams extends WorkspaceParam, ActorParam, TaskParam {
-  category:   string;
-  rationale?: string;
+  reason:    string;
+  /** A standard category (profiles/review.md 3.4) or one your deployment adds. "other" where it is left out. */
+  category?: string;
 }
-export type AbstainDeclareResult = OkResult;
+export interface AbstainDeclareResult { state: "abstained" }
 
-export interface EscalateRaiseParams extends WorkspaceParam, ActorParam, TaskParam {
-  to?:        ParticipantUri;
-  rationale?: string;
+export interface EscalateRaiseParams extends WorkspaceParam, ActorParam {
+  original_task_id: TaskId;
+  new_task: {
+    assignee: ParticipantUri;
+    kind?:    string;
+    input?:   Record<string, unknown>;
+    mode?:    Mode;
+  };
 }
-export interface EscalateRaiseResult { ok: true; to?: ParticipantUri }
+export interface EscalateRaiseResult { new_task_id: TaskId; escalated_from: TaskId }
 
 // ============================================================
 //   whisper.* (whisper/1.0)
 // ============================================================
 
 export interface WhisperAskParams extends WorkspaceParam, ActorParam, TaskParam {
-  to:                ParticipantUri;
+  to:                ParticipantUri | ParticipantUri[];
   question:          string;
-  options?:          string[];
-  default_on_lapse?: string;
-  lapse_ms?:         number;
+  options?:          Array<{ id: string; label?: string }>;
+  deadline_ms:       number;
+  default_if_lapsed: unknown;
+  urgency?:          "low" | "medium" | "high";
 }
-export interface WhisperAskResult { whisper_id: string }
+export interface WhisperAskResult { whisper_id: string; deadline_ms: number }
 
 export interface WhisperAnswerParams extends WorkspaceParam, ActorParam {
-  whisper_id: string;
-  answer:     string;
+  whisper_id:     string;
+  /** The id of the option chosen, where the whisper offered options. */
+  answer_option?: string;
+  answer?:        string;
+  comment?:       string;
 }
-export type WhisperAnswerResult = OkResult;
+export interface WhisperAnswerResult { answered: true; whisper_id: string; task_id: TaskId }
 
 // ============================================================
 //   deliberate.* (deliberation/1.0)
 // ============================================================
 
-export interface DeliberateOpenParams extends WorkspaceParam, ActorParam, TaskParam {
-  rule:        Record<string, unknown>;
-  proposition: unknown;
-  voters:      ParticipantUri[];
+export interface DeliberateOpenParams extends WorkspaceParam, ActorParam {
+  /** The participants who may vote. */
+  to:               ParticipantUri | ParticipantUri[];
+  rule:             string;
+  question?:        string;
+  task_id?:         TaskId;
+  weights?:         Record<ParticipantUri, number>;
+  veto?:            Record<ParticipantUri, boolean>;
+  deadline?:        string;
+  deliberation_id?: string;
 }
-export interface DeliberateOpenResult { deliberation_id: string }
+export interface DeliberateOpenResult { deliberation_id: string; state: "open" }
 
 export interface DeliberateCommentParams extends WorkspaceParam, ActorParam {
   deliberation_id: string;
-  text:            string;
+  comment:         string;
 }
-export type DeliberateCommentResult = OkResult;
+export interface DeliberateCommentResult { accepted: true }
 
 export interface DeliberateVoteParams extends WorkspaceParam, ActorParam {
   deliberation_id: string;
   vote:            "yea" | "nay" | "abstain";
+  /** Recorded. The tally uses the weights given at deliberate.open. */
   weight?:         number;
-  rationale?:      string;
+  comment?:        string;
+  veto_invoked?:   boolean;
 }
-export type DeliberateVoteResult = OkResult;
+export interface DeliberateVoteResult { recorded: true }
 
 export interface DeliberateCloseParams extends WorkspaceParam, ActorParam {
   deliberation_id: string;
 }
-export interface DeliberateCloseResult { outcome: "approved" | "rejected" | "no_quorum" }
+export interface DeliberateCloseResult {
+  outcome: "approved" | "rejected" | "error";
+  rule:    string;
+  tally?:  Record<string, number>;
+  vetoes?: ParticipantUri[];
+  /** Why, where the votes alone do not say, such as "quorum not met". */
+  reason?: string;
+}
 
 // ============================================================
 //   handoff.* (handoff/1.0)
 // ============================================================
 
 export interface HandoffProposeParams extends WorkspaceParam, ActorParam {
-  to:                ParticipantUri;
-  task_ids:          TaskId[];
-  summary:           string;
-  active_constraints?: Record<string, unknown>;
+  /** A participant, or a `group:` URI whose first acceptor takes the work. */
+  to:             ParticipantUri;
+  tasks:          Array<{
+    task_id:         TaskId;
+    title?:          string;
+    status_summary?: string;
+    next_action?:    string;
+    blockers?:       string[];
+  }>;
+  summary?:       string;
+  context_links?: string[];
+  handoff_id?:    string;
 }
-export interface HandoffProposeResult { handoff_id: string }
+export interface HandoffProposeResult { handoff_id: string; state: "proposed"; task_ids: TaskId[] }
 
 export interface HandoffAcceptParams extends WorkspaceParam, ActorParam {
-  handoff_id: string;
+  handoff_id:         string;
+  /** Which of the tasks to take. All of them where it is left out. */
+  accepted_task_ids?: TaskId[];
+  comment?:           string;
 }
-export type HandoffAcceptResult = OkResult;
+export interface HandoffAcceptResult { accepted: true; task_ids: TaskId[]; assignee: ParticipantUri }
 
 export interface HandoffDeclineParams extends WorkspaceParam, ActorParam {
-  handoff_id: string;
-  reason?:    string;
+  handoff_id:        string;
+  reason?:           string;
+  suggested_target?: ParticipantUri;
 }
-export type HandoffDeclineResult = OkResult;
+export interface HandoffDeclineResult { recorded: true; state: "declined" | "proposed" }
 
 // ============================================================
 //   control.* (control/1.0)
 // ============================================================
 
 export interface ControlPauseParams extends WorkspaceParam, ActorParam {
-  reason?: string;
+  /** "task" where it is left out. */
+  scope?:            PauseScope;
+  task_id?:          TaskId;
+  participant_uri?:  ParticipantUri;
+  in_flight_policy?: "allow_to_complete" | "cancel";
+  reason?:           string;
 }
-export type ControlPauseResult = OkResult;
+export type ControlPauseResult =
+  | { scope: "task"; task_id: TaskId; state: "paused" }
+  | { scope: "participant"; participant_uri: ParticipantUri; paused: true; in_flight_policy: string }
+  | { scope: "workspace"; workspace: WorkspaceId; state: "paused" };
 
 export interface ControlResumeParams extends WorkspaceParam, ActorParam {
-  reason?: string;
+  /** "task" where it is left out. */
+  scope?:           PauseScope;
+  task_id?:         TaskId;
+  participant_uri?: ParticipantUri;
 }
-export type ControlResumeResult = OkResult;
+export type ControlResumeResult =
+  | { scope: "task"; task_id: TaskId; state: TaskState }
+  | { scope: "participant"; participant_uri: ParticipantUri; paused: false }
+  | { scope: "workspace"; workspace: WorkspaceId; state: "active" };
 
 export interface ControlCancelParams extends WorkspaceParam, ActorParam, TaskParam {
   reason?: string;
 }
-export type ControlCancelResult = OkResult;
+export interface ControlCancelResult { state: "cancelled" }
 
 export interface ControlSupersedeParams extends WorkspaceParam, ActorParam, TaskParam {
-  replacement:        unknown;
-  logical_id?:        string;
-  intent_preserved?:  boolean;
-  reason?:            string;
+  successor_task: {
+    kind:             string;
+    assignee?:        ParticipantUri;
+    input?:           Record<string, unknown>;
+    mode?:            Mode;
+    review_required?: boolean;
+  };
+  reason?: string;
 }
-export interface ControlSupersedeResult { artefact_id: ArtefactId }
+export interface ControlSupersedeResult { superseded_task_id: TaskId; new_task_id: TaskId; reason?: string }
 
 export interface ControlSnapshotParams extends WorkspaceParam, ActorParam {
-  label?: string;
+  label?:   string;
+  include?: string[];
 }
-export interface ControlSnapshotResult { snapshot_id: string }
+export interface ControlSnapshotResult {
+  snapshot_artefact_id: ArtefactId;
+  audit_seq:            number;
+  artefact:             Record<string, unknown>;
+}
 
 export interface ControlRollbackParams extends WorkspaceParam, ActorParam {
-  snapshot_id: string;
-  reason?:     string;
+  to_snapshot_artefact_id: ArtefactId;
+  what_to_restore?:        string[];
+  reason?:                 string;
 }
-export type ControlRollbackResult = OkResult;
+export interface ControlRollbackResult {
+  rolled_back_to: ArtefactId;
+  audit_seq:      number;
+  restored:       string[];
+  reason?:        string;
+}
 
 export interface ControlSetModeCeilingParams extends WorkspaceParam, ActorParam {
-  ceiling: "shadow" | "trial" | "production";
+  new_ceiling: Mode;
+  reason?:     string;
 }
-export type ControlSetModeCeilingResult = OkResult;
+export interface ControlSetModeCeilingResult { mode_ceiling: Mode; reason?: string }
 
 // ============================================================
 //   routing.* (routing/1.0)
@@ -306,51 +438,64 @@ export interface TaskRouteParams extends WorkspaceParam, ActorParam, TaskParam {
   candidates: ParticipantUri[];
 }
 export interface TaskRouteResult {
-  selected:  ParticipantUri;
-  rationale: Record<string, unknown>;
+  selected:          ParticipantUri;
+  decision_artefact: ArtefactId;
+  rationale:         Record<string, unknown>;
 }
 
 export interface ReviewDepthParams extends WorkspaceParam, ActorParam, TaskParam {
-  artefact?: unknown;
-  hints?:    Record<string, unknown>;
+  artefact_routing_hints?: Record<string, unknown>;
 }
 export interface ReviewDepthResult {
-  depth: "skip" | "spot_check" | "full" | "escalated";
+  depth:                 "skip" | "spot_check" | "full" | "escalated";
+  decision_artefact:     ArtefactId;
   sampling_probability?: number;
-  rationale: Record<string, unknown>;
+  rationale:             Record<string, unknown>;
 }
 
 export interface EscalateAutoParams extends WorkspaceParam, ActorParam, TaskParam {
-  hints?: Record<string, unknown>;
+  default_escalation_target?: ParticipantUri;
 }
 export interface EscalateAutoResult {
-  escalated:        boolean;
-  to?:              ParticipantUri;
-  triggered_rule?:  Record<string, unknown>;
+  escalate:          boolean;
+  to?:               ParticipantUri;
+  decision_artefact: ArtefactId;
+  triggered_rule?:   Record<string, unknown>;
 }
 
 // ============================================================
 //   audit.* (Core + audit-scitt/1.0)
 // ============================================================
 
-export interface AuditReadParams extends WorkspaceParam {
-  from_seq?: number;
-  limit?:    number;
-}
-export interface AuditReadResult { entries: unknown[] }
+/** A window of the log: from_seq is in it, to_seq is not. */
+export interface SeqRange { from_seq?: number; to_seq?: number }
 
-export interface AuditSubmitToScittParams extends WorkspaceParam, ActorParam {
-  seq:        number;
-  statement?: Record<string, unknown>;
+export interface AuditReadParams extends WorkspaceParam, Partial<ActorParam> {
+  range?: SeqRange;
+  filter?: {
+    method?:  string;
+    from?:    ParticipantUri;
+    task_id?: TaskId;
+    outcome?: "accepted" | "refused";
+  };
 }
-export interface AuditSubmitToScittResult { receipt: Record<string, unknown> }
+export interface AuditReadResult { entries: AuditEntry[]; next_seq: number }
 
-export interface AuditVerifyReceiptParams extends WorkspaceParam {
+export interface AuditSubmitToScittParams extends WorkspaceParam, Partial<ActorParam> {
+  range?:  SeqRange;
+  issuer?: string;
+}
+/** The receipts of the configured submitter, or the statements to submit where there is none. */
+export type AuditSubmitToScittResult =
+  | { receipts: Array<{ seq: number; receipt: Record<string, unknown> }> }
+  | { statements: Array<Record<string, unknown>>; note: string };
+
+export interface AuditVerifyReceiptParams extends Partial<WorkspaceParam>, Partial<ActorParam> {
   receipt: Record<string, unknown>;
 }
-export interface AuditVerifyReceiptResult { valid: boolean }
+export interface AuditVerifyReceiptResult { verified: true }
 
-export interface AuditVerifyChainParams extends WorkspaceParam {
+export interface AuditVerifyChainParams extends WorkspaceParam, Partial<ActorParam> {
   /** Not implemented. Supplying either is refused; see SPECIFICATION.md 10.2. */
   from_seq?: number;
   /** Not implemented. Supplying either is refused; see SPECIFICATION.md 10.2. */

@@ -750,13 +750,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
             },
             "category": {
                 "type": "string",
-                "enum": [
-                    "conflict_of_interest",
-                    "insufficient_context",
-                    "out_of_scope",
-                    "other",
-                ],
-                "description": "The kind of abstention. Recorded in the audit entry.",
+                "description": "The kind of abstention. The standard values are 'out_of_authority', 'out_of_scope', 'conflict_of_interest', 'insufficient_context' and 'other', and a deployment may add its own. Recorded in the audit entry. Without one the abstention counts as 'other'.",
             },
         },
         "required": [
@@ -1256,7 +1250,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
                 "type": "string",
                 "enum": [
                     "allow_to_complete",
-                    "interrupt",
+                    "cancel",
                 ],
                 "description": "Recorded with the request, and echoed back when scope is 'participant'. The coordinator does not act on it: under either value, work already under way is left alone.",
             },
