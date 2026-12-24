@@ -26,7 +26,7 @@ review node: wait_for_decision     the decision, read back from the task
 pip install chap-langgraph
 ```
 
-The package depends on `chap-coordinator>=0.3.5`. The bridge imports neither
+The package depends on `chap-coordinator>=0.3.6`. The bridge imports neither
 LangGraph nor LangChain, since it takes dict-shaped state and returns
 LangGraph-shaped values. To run the example and the graph tests, install the
 extra:
@@ -294,7 +294,7 @@ approve. The script then verifies the chain and prints it.
 
 ## Compatibility
 
-- `chap-coordinator` 0.3.5 and later
+- `chap-coordinator` 0.3.6 and later
 - `langgraph` 1.x (optional, tested with langgraph 1.0.0 and 1.2.25, and
   langchain-core 1.7.6)
 - Python 3.10, 3.11, 3.12, 3.13

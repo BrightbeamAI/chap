@@ -116,7 +116,7 @@ The override envelope records a reviewer's change to an agent's output. The figu
 
 ## Status
 
-CHAP 0.3.5 is a public draft, made up of a small Core and optional profiles ([`SPECIFICATION.md`](./SPECIFICATION.md)). A fuzzer checks that its two reference coordinators, in TypeScript and Python, answer and log alike. Before 1.0 a minor release may break things, and its changelog lists each break with a migration. [`ABOUT.md`](./ABOUT.md#status) says what is built so far, and [`ROADMAP.md`](./ROADMAP.md) sets out the milestones to 1.0.
+CHAP 0.3.6 is a public draft, made up of a small Core and optional profiles ([`SPECIFICATION.md`](./SPECIFICATION.md)). A fuzzer checks that its two reference coordinators, in TypeScript and Python, answer and log alike. Before 1.0 a minor release may break things, and its changelog lists each break with a migration. [`ABOUT.md`](./ABOUT.md#status) says what is built so far, and [`ROADMAP.md`](./ROADMAP.md) sets out the milestones to 1.0.
 
 ## Read this next
 

@@ -6,6 +6,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadReleased } from "../lib/released.mjs";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const generators = new Map();
@@ -37,4 +38,4 @@ export async function releasedProject(version, template, dir, args = []) {
 }
 
 /** The releases that wrote templates, oldest first. */
-export const RELEASES = ["0.3.1", "0.3.2", "0.3.3", "0.3.4"];
+export const RELEASES = loadReleased().versions;

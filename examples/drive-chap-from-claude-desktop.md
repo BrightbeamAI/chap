@@ -84,7 +84,7 @@ the decision tools too, and the coordinator refuses them on the assistant's
 work. No tool joins a participant or chooses who reviews.
 
 To run the same version every time, pin the package to a release you have
-tested, 0.3.5 or later, as in `@brightbeamai/chap-coordinator-mcp@0.3.5`.
+tested, 0.3.5 or later, as in `@brightbeamai/chap-coordinator-mcp@0.3.6`.
 
 The project also serves MCP at `http://127.0.0.1:8792/mcp`, as the
 assistant and with the same tools. Claude Code and Cursor connect to that
@@ -170,7 +170,7 @@ the participant that made it.
   provider, and their token is checked when they join.
 - Nobody is told that a review is waiting unless you set `notify` in
   `chap.config.json`. The desk lists the review while it is open.
-- CHAP 0.3.5 is a public draft. Pin versions, and read the release notes
+- CHAP 0.3.6 is a public draft. Pin versions, and read the release notes
   before you rely on it in durable workflows.
 
 ## Troubleshooting

@@ -21,27 +21,119 @@ Several 0.2 patch releases changed behaviour. Their entries say so.
 
 ---
 
-## Unreleased
+## 0.3.6: kinds of workspace, examples that run and two security fixes
+
+Every package moves to 0.3.6. The message format and the methods are as they
+were in 0.3.5. The specification gains one requirement, which comes with the
+first security fix below. Security fixes ship in a patch release, as
+[SECURITY.md](./SECURITY.md) says. `chap-analytics`, which was at 0.3.0, takes
+the same number from this release on and has
+[its changelog](./packages/chap-analytics/CHANGELOG.md).
 
 ### Security
 
-- **An invitation from before a verifier.** Where a token or credential
-  verifier is configured, a person's join no longer takes up keys an
-  invitation pinned before the verifier was configured; it is refused
-  with `-32602`, and an admin invites the person again without keys.
-  0.3.5 already refused such an invitation when it was made.
-- **A desk server serves its own workspace.** A call to `/chap` naming a
-  workspace other than the one `chap.config.json` names is refused with
-  `-32602` before the coordinator sees it, so a caller cannot create a
-  workspace of its own on the server and join it under any name.
+- Where a token or presentation verifier is configured, a person's first join
+  is refused with `-32602` if their invitation pinned keys before the verifier
+  was there (SPECIFICATION.md §6.3.3). An admin invites them again without
+  keys. 0.3.5 refused such an invitation only at the moment it was made.
+- A desk server refuses a call to `/chap` that names a workspace other than its
+  own, with `-32602`. In 0.3.5 a caller could create a workspace on the server
+  and join it under any name.
+
+### Added
+
+- [`workspaces/`](./workspaces/README.md) is a guide to eight kinds of
+  workspace, with a design for each that you can run and copy.
+  `python workspaces/run.py council` runs one and prints what goes on the log.
+  Both coordinators leave the same log for every design.
+- Examples 01 to 10 hold calls that a coordinator accepts, and
+  `python examples/run.py 05` sends the calls on a page and prints each answer.
+  The pages used to show a message format that neither coordinator takes.
+- `tools/audit-viewer.html` checks the hash chain of the log you drop on it and
+  names the entry where the log was changed. In earlier releases it said that
+  every chain held together. It also reads the answer of `audit.read`, so you
+  can use it with the Python coordinator.
+
+### Fixed
+
+- A coordinator that cannot read its store stops with a `StoreLoadError`. It
+  used to start with no workspaces and report nothing, and answered calls about
+  stored work with "Unknown workspace". The commands and the desk servers name
+  the store and the cause in one line. With an asynchronous store in
+  TypeScript, `start()` rejects.
+- The TypeScript types of the calls name what the coordinator reads. The types
+  of `escalate.raise`, `deliberate.open`, `whisper.ask`, `handoff.propose`, the
+  `control.*` calls and most results named other fields, so a call that
+  followed them was refused.
+- The MCP tools take every `category` of abstention that `review/1.0` allows,
+  `out_of_authority` among them, and `cancel` as an `in_flight_policy`.
+- The desk marks every invisible character, wherever its text comes from. It
+  used to mark those in the work under review, and now also marks those in a
+  task's title and input, in names, comments, notices and tooltips. When
+  someone edits work that holds one, the desk says so, because a text box
+  cannot show the marker.
+- A link in the desk's notices opens the review it names. It used to open the
+  review that had waited longest.
+- The small Core server in `reference/core/` follows the rules Core sets for
+  workspaces, membership and joins, and records refusals. It passes the Core
+  vectors of the conformance harness, which `npm run conformance:core` and the
+  build now run against it. The ids that it and `reference/core-plus-review/`
+  make are ULIDs, as the schemas require.
+- The Node desk server starts when a person or the agent in `chap.config.json`
+  has no `display_name`.
+- The code gate's `propose` command, run again on a change under review,
+  reports the model the review holds. It used to repeat the one given with
+  `--model`.
+- The decision buttons and the guided tour in the playground work. They sent a
+  field the coordinator does not take. A reset clears the workspace, where it
+  used to draft every ticket a second time beside the old ones, and the tour's
+  panel stays hidden until the tour starts. The playground's log now has a hash
+  chain, and its small labels are dark enough to read.
+- The demo page shows its text where its script does not run.
+- The conformance harness's vector `rv-12` has a second agent of the workspace
+  decide. The agent it used before had left. The harness also runs against the
+  TypeScript coordinator now, with `npm run conformance:ts-package`, and both
+  coordinators pass.
+
+### Documentation
+
+- Every document is rewritten in plainer language. Each requirement of the
+  specification keeps its meaning.
+- The README opens with a new animation, which follows one job from the call
+  that opens it to the record it leaves, and shows two films about CHAP. Every
+  other figure in the README, the tour, the roadmap, the workspaces guide and
+  the demo page is redrawn in the same style, and the tour has a new clip.
+- The [roadmap](./ROADMAP.md) shows what has shipped since 0.3.0, and has a
+  section on what workspaces may still need from the protocol, which is open
+  for anyone to take up.
+- SPECIFICATION.md §8.1 shows that `review.request` cannot open a review a task
+  requires, as `profiles/review.md` already said, and §5.6 lists
+  `workspace.invite` among the methods that ask for step-up.
+- SECURITY.md says that advertising `security-signed/1.0` turns the signature
+  checks on, and that a signed copy of an accepted call is refused.
+- SPECIFICATION.md §9.2.1 and the task schema say in words that an artefact's
+  `instance_id` may equal its `id`, which the text already allowed. The sample
+  attestation in the conformance checklist has the fields the harness writes.
+- The envelope and evidence schemas say that they describe the message format of
+  SPECIFICATION.md §4.1, and where to read what the coordinators send and keep.
+- The `diagrams` folder is gone. It held early drafts of the diagrams in
+  ARCHITECTURE.md, with methods that CHAP does not have. The diagrams on that
+  page can now be read on a dark background.
+- The packages' home page is <https://brightbeam.works/chap/>.
+- `scripts/check-versions.mjs` checks the version of every package in the
+  repository, `chap-analytics` and the reference servers included, and the
+  release that the documents name.
 
 ### Upgrading
 
-- **Joins.** A person's first join under an invitation that pins keys,
-  where a token or credential verifier is configured: invite them again
-  without keys.
-- **Desk servers.** A call to a desk server's `/chap` for another
-  workspace: run a server for each workspace.
+- A person invited with pinned keys before a token or presentation verifier was
+  configured, and who has not joined yet, needs a new invitation without keys.
+- A desk server serves one workspace. Run a separate server for each other
+  workspace that a client reached through it.
+- A coordinator that started in spite of a damaged store now stops. Repair the
+  store or restore a copy, then start it again.
+- TypeScript code that uses the types of the calls may need fields renamed
+  before it compiles. The old names were refused at run time.
 
 ## 0.3.5: who decides, who joins, and CHAP you can run
 

@@ -1,6 +1,6 @@
 {
   "name": "@brightbeamai/conformance-harness",
-  "version": "1.0.0",
+  "version": "0.3.6",
   "description": "The CHAP conformance harness, which runs the test vectors against any CHAP endpoint.",
   "license": "Apache-2.0",
   "type": "module",

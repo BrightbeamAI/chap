@@ -21,7 +21,7 @@ shows what changed and why.
 pip install chap-pydantic-ai
 ```
 
-The package depends on `chap-coordinator>=0.3.5`. To run a live agent,
+The package depends on `chap-coordinator>=0.3.6`. To run a live agent,
 install the extra. It brings the Pydantic AI, 1.41 or later, that
 `request_results` needs to build the results it returns:
 
@@ -259,7 +259,7 @@ agent, against an in-process desk and a desk server where people sign.
 
 ## Compatibility
 
-- `chap-coordinator` 0.3.5 and later
+- `chap-coordinator` 0.3.6 and later
 - `pydantic-ai` 1.41 and later (optional, tested with pydantic-ai-slim
   1.41.0 and pydantic-ai 2.54.0)
 - Python 3.10, 3.11, 3.12, 3.13

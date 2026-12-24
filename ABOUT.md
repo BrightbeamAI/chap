@@ -116,7 +116,7 @@ What CHAP does define is a small set of verbs that teams otherwise rebuild in ea
 
 ## Status
 
-CHAP 0.3.5 is a public draft.
+CHAP 0.3.6 is a public draft.
 
 - Two reference coordinators, in TypeScript at [`packages/coordinator/`](./packages/coordinator/) and Python at [`packages/coordinator-py/`](./packages/coordinator-py/), implement the same methods, and a differential fuzzer checks that they answer and log alike. The conformance harness covers Core and `review/1.0`, and runs against both coordinators and a standalone TypeScript server.
 - CHAP is stable enough for experiments and early production pilots, after you have read the known limitations in [`SECURITY.md`](./SECURITY.md) §8. A deployment that needs strict guarantees of stability should wait for 1.0.

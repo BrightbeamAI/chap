@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A CHAP code gate: every change a coding agent makes is reviewed as a diff, signed, and committed only once approved, with the evidence beside the commit",
+  "description": "A CHAP code gate, where every change a coding agent makes is reviewed as a diff, signed, and committed once approved, with the evidence beside the commit",
   "engines": {
     "node": ">=22"
   },
@@ -26,7 +26,7 @@
     "push-notes": "node push-notes.mjs"
   },
   "dependencies": {
-    "@brightbeamai/chap-code-gate": "^0.3.5",
-    "@brightbeamai/chap-server": "^0.3.5"
+    "@brightbeamai/chap-code-gate": "^0.3.6",
+    "@brightbeamai/chap-server": "^0.3.6"
   }
 }

@@ -34,7 +34,7 @@ all capitals.
 [RFC 2119]: https://www.rfc-editor.org/rfc/rfc2119
 [RFC 8174]: https://www.rfc-editor.org/rfc/rfc8174
 
-CHAP 0.3.5 is a public Draft. The protocol surface, schemas and reference
+CHAP 0.3.6 is a public Draft. The protocol surface, schemas and reference
 implementations are stable enough for experimentation and early production
 pilots, and not yet for a normative conformance claim. One team wrote both
 reference implementations, the TypeScript and Python coordinators in this

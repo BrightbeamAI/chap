@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A CHAP coordinator with the production profile set: signed calls, OIDC at join, the chain on, SQLite on a volume",
+  "description": "A CHAP coordinator with the production profiles, which are signed calls, OIDC at join and the hash chain, on SQLite in a volume",
   "engines": {
     "node": ">=22"
   },
@@ -17,6 +17,6 @@
     "analytics": "python3 analytics.py"
   },
   "dependencies": {
-    "@brightbeamai/chap-server": "^0.3.5"
+    "@brightbeamai/chap-server": "^0.3.6"
   }
 }

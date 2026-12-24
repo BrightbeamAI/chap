@@ -1,6 +1,6 @@
 {
   "name": "@brightbeamai/playground",
-  "version": "1.0.0",
+  "version": "0.3.6",
   "description": "The CHAP playground, where two people review the replies an agent drafts, with a local model, a hosted one or a scripted agent.",
   "license": "Apache-2.0",
   "type": "module",

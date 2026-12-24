@@ -1,6 +1,6 @@
 {
   "name": "chap-monorepo",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "private": true,
   "description": "Root of the CHAP monorepo. It is not published, and manages the builds, tests and conformance checks of every package.",
   "license": "Apache-2.0",

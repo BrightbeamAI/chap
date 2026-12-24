@@ -109,7 +109,7 @@ or a promise of it. These are the options:
 | `envelopeIdFactory` | The id of each envelope a tool call sends. |
 
 Without `participant` or `toolFilter`,
-`makeChapMcpServer(coord, { name: "chap", version: "0.3.5" })` serves every
+`makeChapMcpServer(coord, { name: "chap", version: "0.3.6" })` serves every
 tool, and each call names its sender in `from`. That suits a connection that
 stands for no one member, such as a service that authenticates its callers
 and checks the `from` they send.

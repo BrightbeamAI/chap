@@ -43,7 +43,7 @@ The layers, bottom up:
 """
 from __future__ import annotations
 
-__version__ = "0.3.0"
+__version__ = "0.3.6"
 
 from . import briefs, charts, export, graph, ledgers, models, sample, stats, watch  # noqa: E402
 from .frames import Frames, frames  # noqa: E402

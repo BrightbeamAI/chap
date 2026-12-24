@@ -42,7 +42,6 @@ test("the copies of the release this clone records are the ones its tags hold", 
   if (!RELEASES.every((v) => tags.includes(`v${v}`))) return t.skip("this clone has not got the release tags; git fetch --tags brings them");
   const script = fileURLToPath(new URL("../scripts/released-copies.mjs", import.meta.url));
   assert.match(execFileSync(process.execPath, [script, "--check"], { encoding: "utf8" }), /matches the release tags/);
-  assert.deepEqual(loadReleased().versions, RELEASES);
 });
 
 test("a 0.3.4 code gate comes up to this release, and what its owner changed stays", async () => {

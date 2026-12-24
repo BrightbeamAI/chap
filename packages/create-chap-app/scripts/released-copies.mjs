@@ -11,8 +11,9 @@
 // which differs from project to project, is left out, and so is
 // template.json. The scripts of the template's package.json are recorded
 // as their commands. lib/released.json holds the result, which upgrade
-// reads. Run it after tagging a release; --check fails when the file and
-// the tags disagree.
+// reads. It holds the releases before the version in package.json, so run
+// this when you raise that version. --check fails when the file and the tags
+// disagree.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -23,6 +24,7 @@ import { PLACEHOLDER, byVersion, contentHash } from "../lib/released.mjs";
 const OUT = fileURLToPath(new URL("../lib/released.json", import.meta.url));
 const ROOT = "packages/create-chap-app/templates";
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
+const { version: CURRENT } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const git = (args, encoding = "utf8") => execFileSync("git", args, { cwd: repo, encoding, maxBuffer: 64 * 1024 * 1024 });
 
 function filesAt(tag, dir) {
@@ -31,7 +33,8 @@ function filesAt(tag, dir) {
 }
 
 export function releasedCopies() {
-  const tags = git(["tag", "-l", "v*"]).split("\n").filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
+  const tags = git(["tag", "-l", "v*"]).split("\n")
+    .filter((t) => /^v\d+\.\d+\.\d+$/.test(t) && byVersion(t.slice(1), CURRENT) < 0);
   const result = { versions: [], templates: {} };
   for (const tag of tags.sort((a, b) => byVersion(a.slice(1), b.slice(1)))) {
     const all = filesAt(tag, ROOT);

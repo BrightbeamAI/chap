@@ -23,7 +23,7 @@ goes on the log as an RFC 6902 patch, so the log shows what changed and why.
 pip install chap-llama-index
 ```
 
-The package depends on `chap-coordinator>=0.3.5`. To run a live workflow,
+The package depends on `chap-coordinator>=0.3.6`. To run a live workflow,
 install the extra, which `request_response` needs to build the event it
 returns:
 
@@ -257,7 +257,7 @@ server where people sign.
 
 ## Compatibility
 
-- `chap-coordinator` 0.3.5 and later
+- `chap-coordinator` 0.3.6 and later
 - `llama-index-workflows` 1.x and 2.x (optional, tested with
   llama-index-workflows 1.0.0 and 2.26.1)
 - Python 3.10, 3.11, 3.12, 3.13

@@ -1,8 +1,34 @@
 # Changelog
 
-`chap-analytics` versions on its own track. It is a reader of the protocol,
-so a protocol release moves the coordinator packages together and leaves this
-one where it is until the tables or the analyses change.
+`chap-analytics` reads the logs that CHAP coordinators keep. Up to 0.3.0 its
+version moved apart from the other CHAP packages, and from 0.3.6 it is the same
+as theirs.
+
+## 0.3.6
+
+From this release `chap-analytics` carries the same version as the other CHAP
+packages, so it goes from 0.3.0 to 0.3.6. It reads the logs of
+`chap-coordinator` 0.3.6 as it read those of 0.3.5.
+
+### Fixed
+
+- The agreement brief says that every decision was the same where it used to
+  print "kappa is nan". With no variation between the reviewers, kappa has no
+  value.
+- The report's figures and charts on time to a decision leave out the
+  decisions a framework bridge recorded, as `stats.latency_by` and
+  `stats.survival` do. Such a decision was made outside CHAP, so its time on
+  the log measures no review.
+- `graph.build` makes no review node for a task that was completed without a
+  review. It used to make one, which read as a review nobody had decided.
+
+### Documentation
+
+- The README, the guides in `docs` and both notebooks are rewritten in plainer
+  language. The walkthrough notebook says where each question is answered now
+  that the statistics, the charts and the report are part of the package.
+- `docs/example_report.html` is made by this release, and `docs/report.md` links
+  to it.
 
 ## 0.3.0
 

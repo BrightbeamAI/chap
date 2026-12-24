@@ -1,7 +1,7 @@
 {
   "name": "@brightbeamai/chap-code-gate",
-  "version": "0.3.5",
-  "description": "The CHAP code gate: every change a coding agent makes is proposed as a patch, reviewed as a diff, signed by a person and committed only once approved, with the evidence beside the commit, git hooks, and a verifier for CI.",
+  "version": "0.3.6",
+  "description": "The CHAP code gate. Every change a coding agent makes is proposed as a patch, reviewed as a diff, signed by a person and committed once approved, with the evidence beside the commit, git hooks and a verifier for CI.",
   "license": "Apache-2.0",
   "author": "Brightbeam AI <oss@brightbeam.com>",
   "homepage": "https://github.com/BrightbeamAI/chap/tree/main/packages/chap-code-gate",
@@ -45,7 +45,7 @@
     "prepublishOnly": "npm test"
   },
   "dependencies": {
-    "@brightbeamai/chap-server": "^0.3.5"
+    "@brightbeamai/chap-server": "^0.3.6"
   },
   "publishConfig": {
     "access": "public"

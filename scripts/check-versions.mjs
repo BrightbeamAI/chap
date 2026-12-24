@@ -1,11 +1,11 @@
 /**
  * One release version, checked everywhere it is written down.
  *
- * The release version appears in around sixty places: nine package manifests,
- * their cross-dependency pins, the MCP registry manifest, the default
- * `version` a server reports to its client, the reference servers, and the
- * documentation tables. Bumping them by hand is how `cli.ts` came to report a
- * version of its own, unrelated to the package it ships in.
+ * Every package in this repository carries the same version. It appears in
+ * around eighty places: the package manifests, their cross-dependency pins,
+ * the MCP registry manifest, the default `version` a server reports to its
+ * client, the reference servers, and the documents. Bumping them by hand is
+ * how `cli.ts` came to report a version unrelated to the package it ships in.
  *
  * The root package.json holds the version. Everything else is checked against
  * it here.
@@ -18,14 +18,8 @@
  *
  * Not covered, deliberately: the CHANGELOG, the release notes, and comments
  * that name the version which introduced a behaviour. Those are history and
- * must not move.
- *
- * Also not covered, and also deliberately: packages/chap-analytics. The nine
- * protocol packages move in lockstep because they implement one specification
- * and a version skew between them is a bug. chap-analytics implements no part
- * of the specification, emits no envelopes and constrains no implementation,
- * so it versions on its own track. Adding it here would force a release of
- * the analysis layer every time the protocol moves, which is backwards.
+ * must not move. The version a message carries is not covered either. It is
+ * the specification's, "0.3", and it changes with a minor release.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -73,6 +67,9 @@ const SITES = [
     [`packages/chap-${a}/pyproject.toml`, /^version *= *"([^"]+)"/m, "PyPI package version"],
     [`packages/chap-${a}/pyproject.toml`, /"chap-coordinator>=([^"]+)"/, "cross-dependency floor"],
   ]),
+  ["packages/chap-analytics/pyproject.toml", /^version *= *"([^"]+)"/m, "PyPI package version"],
+  ["packages/chap-analytics/pyproject.toml", /"chap-coordinator>=([^"]+)"/g, "optional dependency floor", "all"],
+  ["packages/chap-analytics/chap_analytics/__init__.py", /^__version__ = "([^"]+)"/m, "version the library reports"],
 
   // -- MCP registry --------------------------------------------------------
   ["server.json", /"version": "([^"]+)",\n  "websiteUrl"/, "registry server version"],
@@ -91,6 +88,12 @@ const SITES = [
   ["packages/coordinator-a2a/src/card.ts", /version: *options\.version *\?\? *"([^"]+)"/, "default agent-card version"],
   ["packages/coordinator-py/chap_coordinator/transports/mcp_server.py", /^ {4}version: str = "([^"]+)",/m, "default serverInfo.version"],
   ["packages/coordinator-py/chap_coordinator/transports/a2a_server.py", /^ {4}version: str = "([^"]+)",/m, "default agent-card version"],
+
+  // -- packages that are not published ---------------------------------------
+  ["conformance/harness/package.json", /"version": "([^"]+)"/, "harness version"],
+  ["reference/core/package.json", /"version": "([^"]+)"/, "reference server version"],
+  ["reference/core-plus-review/package.json", /"version": "([^"]+)"/, "reference server version"],
+  ["reference/playground/package.json", /"version": "([^"]+)"/, "playground version"],
 
   // -- reference servers ---------------------------------------------------
   ["reference/mcp-server-ts/package.json", /"version": "([^"]+)"/, "reference server version"],
@@ -118,8 +121,13 @@ const SITES = [
   ["packages/create-chap-app/templates/support-desk/requirements.txt", /^chap-coordinator\[crypto\]>=([^,\s]+)/m, "template dependency floor"],
   ["packages/create-chap-app/templates/outbound-approval/requirements.txt", /^chap-coordinator\[crypto\]>=([^,\s]+)/m, "template dependency floor"],
 
-  // -- documentation tables ------------------------------------------------
-  ["IMPLEMENTATIONS.md", /\| ([0-9]+\.[0-9]+\.[0-9]+) +\|/g, "implementations table", "all"],
+  // -- documents -----------------------------------------------------------
+  ["README.md", /^CHAP ([0-9][^\s]*) is a public draft/m, "status"],
+  ["ABOUT.md", /^CHAP ([0-9][^\s]*) is a public draft/m, "status"],
+  ["SPECIFICATION.md", /^CHAP ([0-9][^\s]*) is a public Draft/m, "status"],
+  ["ROADMAP.md", /^The current release is ([0-9]+\.[0-9]+\.[0-9]+)\./m, "status"],
+  ["examples/drive-chap-from-claude-desktop.md", /^- CHAP ([0-9][^\s]*) is a public draft/m, "status"],
+  ["IMPLEMENTATIONS.md", /\| ([0-9]+\.[0-9]+\.[0-9]+)(?= +\|)/g, "implementations table", "all"],
   ...["ag2", "google-adk", "langgraph", "llama-index", "pydantic-ai"].flatMap(a => [
     [`packages/chap-${a}/README.md`, /`chap-coordinator>=([^`]+)`/, "dependency floor"],
     [`packages/chap-${a}/README.md`, /^- `chap-coordinator` ([0-9][^\s]*)(?: and later)?$/m, "dependency table"],
@@ -128,6 +136,19 @@ const SITES = [
 
 const problems = [];
 const edits = new Map();
+
+/** The roadmap's first picture shows the release as outlines, one for each letter (docs/casts/pictures.py). */
+const PICTURE = "docs/img/roadmap-road-to-1.0.svg";
+const drawn = (version) => [...version].map((c, k) => `<use href="#v${{ ".": "dot", "-": "dash" }[c] ?? c}" x="${600 * k}"/>`).join("");
+{
+  const text = read(PICTURE);
+  const [found, before, letters] = text.match(/(<g id="release"[^>]*>)(.*?)<\/g>/) ?? [];
+  if (!found) problems.push(`${PICTURE}: the picture shows no release. Draw it again with docs/casts/pictures.py.`);
+  else if (letters !== drawn(VERSION)) {
+    if (WRITE) edits.set(PICTURE, text.replace(found, () => `${before}${drawn(VERSION)}</g>`));
+    else problems.push(`${PICTURE}: the picture shows another release, expected ${VERSION}`);
+  }
+}
 
 for (const [file, pattern, note, all] of SITES) {
   let text = edits.get(file) ?? read(file);

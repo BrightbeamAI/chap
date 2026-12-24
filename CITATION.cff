@@ -2,7 +2,7 @@ cff-version: 1.2.0
 title: Collaborative Human-Agent Protocol (CHAP)
 message: >-
   If you use CHAP in academic or technical work, please cite the technical
-  report rather than this repository.
+  report.
 type: software
 authors:
   - given-names: Arsalan
@@ -16,11 +16,11 @@ authors:
     family-names: Black
     affiliation: Brightbeam AI
 repository-code: https://github.com/BrightbeamAI/chap
-url: https://github.com/BrightbeamAI/chap
+url: https://brightbeam.works/chap/
 abstract: >-
-  An open protocol for recording human decisions over AI agent work.
-  Approvals, edits, overrides and escalations become queryable records in
-  one log per workspace, which can be signed and hash-chained. CHAP has a
+  An open protocol for recording what people decide about the work of AI
+  agents. Approvals, edits, rejections and escalations become records in one
+  log per workspace, which can be searched, signed and hash-chained. CHAP has a
   small Core over JSON-RPC 2.0 and optional profiles, with two reference
   implementations and MCP and A2A transports.
 keywords:
@@ -34,8 +34,8 @@ keywords:
 license:
   - Apache-2.0
   - CC-BY-4.0
-version: 0.3.5
-date-released: '2026-10-29'
+version: 0.3.6
+date-released: '2026-12-24'
 preferred-citation:
   type: report
   title: >-

@@ -1,7 +1,7 @@
 {
   "name": "create-chap-app",
-  "version": "0.3.5",
-  "description": "Generate a CHAP project that runs against your own agent and data, with a review desk, one profile setting and a diff-profiles command.",
+  "version": "0.3.6",
+  "description": "Generates a CHAP project for your agent and your data, with a review desk, one setting for its profiles and a diff-profiles command.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -27,7 +27,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/BrightbeamAI/chap.git",
+    "url": "git+https://github.com/BrightbeamAI/chap.git",
     "directory": "packages/create-chap-app"
   },
   "homepage": "https://github.com/BrightbeamAI/chap/tree/main/packages/create-chap-app",

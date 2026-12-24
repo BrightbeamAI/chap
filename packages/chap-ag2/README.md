@@ -18,7 +18,7 @@ desk, the page where their work waits.
 pip install chap-ag2
 ```
 
-The package depends on `chap-coordinator>=0.3.5`. AG2 is optional, since the
+The package depends on `chap-coordinator>=0.3.6`. AG2 is optional, since the
 bridge reads messages and replies as plain values. To run a live
 conversation, install the extra:
 
@@ -301,7 +301,7 @@ conversations, tool calls included, and `tests/test_tool_approval.py` runs
 
 ## Compatibility
 
-- `chap-coordinator` 0.3.5 and later
+- `chap-coordinator` 0.3.6 and later
 - `ag2` 0.9 to 0.x for `request_reply` and `record_turn`, through
   `get_human_input` (optional, tested with ag2 0.9 and 0.14.0)
 - `ag2` 1.2 and later 1.x for `tool_approval` (tested with ag2 1.2.0 and

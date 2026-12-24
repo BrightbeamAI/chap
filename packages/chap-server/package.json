@@ -1,7 +1,7 @@
 {
   "name": "@brightbeamai/chap-server",
-  "version": "0.3.5",
-  "description": "The server a CHAP project runs: the review desk, CHAP calls at POST /chap, the read API, the analytics pages and an MCP endpoint for the agent, over the coordinator and its store. Runs on its own or mounts in a Node http, Express or Fastify server.",
+  "version": "0.3.6",
+  "description": "The server a CHAP project runs. It serves the review desk, CHAP calls at POST /chap, the read API, the analytics pages and an MCP endpoint for the agent, by itself or mounted in a Node http, Express or Fastify server.",
   "license": "Apache-2.0",
   "author": "Brightbeam AI <oss@brightbeam.com>",
   "homepage": "https://github.com/BrightbeamAI/chap/tree/main/packages/chap-server",
@@ -52,8 +52,8 @@
     "prepublishOnly": "npm test"
   },
   "dependencies": {
-    "@brightbeamai/chap-coordinator": "^0.3.5",
-    "@brightbeamai/chap-coordinator-mcp": "^0.3.5"
+    "@brightbeamai/chap-coordinator": "^0.3.6",
+    "@brightbeamai/chap-coordinator-mcp": "^0.3.6"
   },
   "devDependencies": {
     "express": "^5.2.1",

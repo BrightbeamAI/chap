@@ -1,6 +1,6 @@
 {
   "name": "@brightbeamai/reference-core-plus-review",
-  "version": "1.0.0",
+  "version": "0.3.6",
   "description": "CHAP Core + Review profile reference implementation.",
   "license": "Apache-2.0",
   "type": "module",

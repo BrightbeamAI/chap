@@ -2,9 +2,9 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.BrightbeamAI/chap",
   "title": "CHAP Coordinator",
-  "description": "Auditable records of human decisions over AI agent work. Approvals, edits, overrides, escalations.",
-  "version": "0.3.5",
-  "websiteUrl": "https://github.com/BrightbeamAI/chap",
+  "description": "Keeps an auditable record of what people approve, edit, reject and escalate in AI agents' work.",
+  "version": "0.3.6",
+  "websiteUrl": "https://brightbeam.works/chap/",
   "repository": {
     "url": "https://github.com/BrightbeamAI/chap",
     "source": "github",
@@ -15,7 +15,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@brightbeamai/chap-coordinator-mcp",
-      "version": "0.3.5",
+      "version": "0.3.6",
       "transport": {
         "type": "stdio"
       },
@@ -40,7 +40,7 @@
         },
         {
           "name": "CHAP_DB_PATH",
-          "description": "Path to a SQLite file; a leading ~ is the home directory. Without it, and without --url, the coordinator runs in memory and workspaces are lost when the client restarts.",
+          "description": "Path to a SQLite file. A leading ~ is the home directory. Without it, and without --url, the coordinator runs in memory and workspaces are lost when the client restarts.",
           "format": "filepath",
           "isRequired": false,
           "isSecret": false,

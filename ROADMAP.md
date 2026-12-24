@@ -31,7 +31,7 @@ discussion and decision behind a change to the protocol. The
 
 ## Where CHAP stands today
 
-The current release is 0.3.5. CHAP has two reference coordinators, one in
+The current release is 0.3.6. CHAP has two reference coordinators, one in
 TypeScript and one in Python. A coordinator is the service that runs
 workspaces. It checks each call and keeps the log. A fuzzer sends both the
 same generated calls, and the build fails if their answers or their logs
