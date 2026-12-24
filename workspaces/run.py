@@ -15,6 +15,9 @@ import json
 import sys
 from pathlib import Path
 
+if sys.version_info < (3, 10):
+    raise SystemExit(f"CHAP needs Python 3.10 or newer. This is {sys.version_info.major}.{sys.version_info.minor}.")
+
 HERE = Path(__file__).resolve().parent
 sys.path.append(str(HERE.parent / "packages" / "coordinator-py"))
 

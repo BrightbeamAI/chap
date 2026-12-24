@@ -13,13 +13,20 @@ Before 1.0:
 - A patch release brings an implementation into line with the
   specification, or corrects documentation. A change to what the
   specification requires is a minor release.
-- The protocol packages take the specification's minor version: packages
-  0.3.x implement specification 0.3. `chap-analytics` implements no part
-  of the specification and has its own version numbers.
+- Every package carries the same version. It starts with the specification's
+  minor version, so packages 0.3.x implement specification 0.3. Before 0.3.6
+  `chap-analytics` had separate version numbers.
 
 Several 0.2 patch releases changed behaviour. Their entries say so.
 
 ---
+
+## Unreleased
+
+### Fixed
+
+- `workspaces/run.py` and `examples/run.py` say that they need Python 3.10 when
+  an older Python runs them. They used to stop with a type error.
 
 ## 0.3.6: kinds of workspace, examples that run and two security fixes
 
