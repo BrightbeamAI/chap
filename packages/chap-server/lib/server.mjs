@@ -320,7 +320,7 @@ export async function bootstrap(coord, config, { enrol = [], log = console.log }
   const members = [...(config.humans ?? []).map((h) => ({ ...h, type: "human" })), ...(config.agent ? [{ ...config.agent, type: "agent" }] : [])];
   for (const m of members) {
     if (ws.members.has(m.uri)) continue;
-    const r = send("participant.join", { from: m.uri, type: m.type, role: m.role ?? (m.type === "human" ? "reviewer" : "drafter"), display_name: m.display_name });
+    const r = send("participant.join", { from: m.uri, type: m.type, role: m.role ?? (m.type === "human" ? "reviewer" : "drafter"), ...(m.display_name ? { display_name: m.display_name } : {}) });
     if (r.error) throw new Error(`participant.join ${m.uri}: ${r.error.message}`);
   }
 }

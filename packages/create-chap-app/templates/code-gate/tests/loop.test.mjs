@@ -106,6 +106,24 @@ test("a branch with a context note waits for the reviewer, comes back with their
   await git(repo, ["checkout", "-q", "main"]);
 });
 
+test("a change proposed again is reported as the review holds it", async () => {
+  await git(repo, ["checkout", "-q", "-b", "agent/again", base]);
+  await appendTo(repo, "lib/calc.mjs", "\n// Whole numbers only.\n");
+  const proposeAgain = (...args) => sh(process.execPath, [join(projectDir, "propose.mjs"), "Say what it takes", "--by", "Claude Code", ...args], { CHAP_MODEL: "" });
+  const first = await proposeAgain();
+  assert.match(first.stdout, /No model is named/);
+  assert.doesNotMatch(first.stdout, /written by/);
+  // The task is the one the change already has, and its artefact names no model.
+  const second = await proposeAgain("--model", "Claude Opus 5.6");
+  const id = /Proposed as (tsk_\w+)/.exec(first.stdout)[1];
+  assert.match(second.stdout, new RegExp(`Proposed as ${id} \\(review_requested\\)`));
+  assert.match(second.stdout, /The review holds this change as it was first proposed, with no model named; --model and --summary apply to a new proposal\./);
+  assert.doesNotMatch(second.stdout, /written by/);
+  assert.equal(/digest (\S+)/.exec(second.stdout)[1], /digest (\S+)/.exec(first.stdout)[1]);
+  await git(repo, ["checkout", "-q", "--", "lib/calc.mjs"]);
+  await git(repo, ["checkout", "-q", "main"]);
+});
+
 test("a desk that is open is shown the review, and the browser is opened only when none is", async () => {
   const shown = await showReview(g.gate, "tsk_Z");
   assert.equal(shown.how, "none", "with CHAP_NO_BROWSER=1 and no desk open, the address is given");

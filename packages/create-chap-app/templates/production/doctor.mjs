@@ -18,7 +18,7 @@
 //              garbage token, are each refused with -32403
 //   nonce      with the development issuer, which hands a token to anyone, a token for the
 //              reviewer whose nonce names another key than the join brings binds nothing:
-//              the join is refused with -32011 and the reviewer's keys stay as they were.
+//              the join is refused with -32404 and the reviewer's keys stay as they were.
 //              Skipped before the reviewer has signed in at the desk, and with a provider
 //              that asks a person to sign in, which doctor cannot do.
 //

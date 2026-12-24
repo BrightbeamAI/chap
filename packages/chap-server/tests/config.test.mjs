@@ -49,6 +49,17 @@ test("with no port configured the server takes 8792, clear of Cursor's OAuth cal
   assert.equal(await withEnv({ PORT: undefined }, async () => (await loadConfig(configPath)).port), 8792);
 });
 
+test("a server starts when its people and its agent have no display_name", async () => {
+  const { configPath } = await project({
+    require_signatures: false,
+    humans: [{ uri: "human:you@local" }],
+    agent: { uri: "agent:drafter@local" },
+  });
+  const { coord } = await createChapServer({ config: await loadConfig(configPath) });
+  const members = [...coord.getWorkspace((await loadConfig(configPath)).workspace).members.values()];
+  assert.deepEqual(members.map(({ uri, role }) => [uri, role]), [["human:you@local", "reviewer"], ["agent:drafter@local", "drafter"]]);
+});
+
 test("require_signatures \"humans\" asks for signatures with the humans policy, and true for every call", async () => {
   const humans = await project({ require_signatures: "humans" });
   const config = await loadConfig(humans.configPath);

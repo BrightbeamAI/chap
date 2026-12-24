@@ -32,6 +32,7 @@
 // 4 still waiting when --timeout ran out.
 
 import { join } from "node:path";
+import { contentHash } from "@brightbeamai/chap-server/client";
 import { submittedArtefact } from "@brightbeamai/chap-server/desk/followup.js";
 import { agentClient, deskLink, changeSince, commitSigning, describeChange, ensureGate, gateEnv, lastDecision, loadGate, propose, reviewersReady, reviewRule, reviewUrl, revisionTarget, task } from "./gate.mjs";
 import { announce, commandAgain, printPrompt, promptAfter, readContext, reviewerName, waitWithin, withNote } from "./loop.mjs";
@@ -109,10 +110,17 @@ export async function main(argv, { log = console.log, gateDir } = {}) {
     while (!(ready = await reviewersReady(client, review)).ok) await new Promise((r) => setTimeout(r, args.poll));
   }
   const { task_id, state, revised, digest } = await propose(client, artefact, { gate, taskId: args.task, review });
-  const files = artefact.files.map((f) => `${f.path} (+${f.added ?? "bin"} -${f.removed ?? "bin"})`).join(", ");
-  log(`${revised ? "Revised" : "Proposed as"} ${task_id} (${state}): ${artefact.summary}`);
-  log(`  ${artefact.files.length} file${artefact.files.length === 1 ? "" : "s"}: ${files}${artefact.model ? `, written by ${artefact.model}${MODEL_SOURCES[artefact.model_source] ? ` (${MODEL_SOURCES[artefact.model_source]})` : ""}` : ""}`);
-  log(`  digest ${digest}`);
+  // The review may hold this change as an earlier run proposed it.
+  let held = artefact;
+  if (!revised) {
+    const view = await task(gate, task_id);
+    held = view?.artefact ?? view?.output ?? artefact;
+    if ((await contentHash(held)) !== digest) log(`The review holds this change as it was first proposed${held.model ? `, written by ${held.model}` : ", with no model named"}; --model and --summary apply to a new proposal.`);
+  }
+  const files = held.files.map((f) => `${f.path} (+${f.added ?? "bin"} -${f.removed ?? "bin"})`).join(", ");
+  log(`${revised ? "Revised" : "Proposed as"} ${task_id} (${state}): ${held.summary}`);
+  log(`  ${held.files.length} file${held.files.length === 1 ? "" : "s"}: ${files}${held.model ? `, written by ${held.model}${MODEL_SOURCES[held.model_source] ? ` (${MODEL_SOURCES[held.model_source]})` : ""}` : ""}`);
+  log(`  digest ${await contentHash(held)}`);
   if (state === "review_requested") await announce(gate, task_id, { open: args.open, log });
   else log(`  review at ${reviewUrl(gate, task_id)}`);
   if (!args.wait) return 0;
