@@ -290,11 +290,14 @@ answered from its idempotency key, and `audit.submit_to_scitt` (0.3.0). It
 also records a member's refused attempt at a governed action (0.3.0), as
 [Refused calls](#refused-calls) describes.
 
-An accepted entry holds the call under `envelope`:
+An accepted entry holds the call under `envelope`. Where the call made
+something that the coordinator gave an id, the entry names it under `made`
+(0.3.7):
 
 ```json
 { "seq": 7, "arrived": "2026-09-30T10:00:00.000Z",
   "envelope": { "...": "the accepted call" },
+  "made": { "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N" },
   "prev_hash": "sha256:..." }
 ```
 
@@ -329,9 +332,11 @@ by 64 lowercase hex characters, and the first chained entry's `prev_hash` is
 descriptor publishes the head as `evidence_head` and the number of entries as
 `audit_count`.
 
-The hash covers `record` and nothing else. `seq` and `arrived` sit outside it,
-and so does the workspace state the coordinator keeps beside the log, such as
-members, roles and keys.
+The hash covers `record` and nothing else. `seq`, `arrived` and `made` sit
+outside it, and so does the workspace state the coordinator keeps beside the
+log, such as members, roles and keys. Someone who can write to the store could
+therefore change the id in `made` and the chain would still verify. The plan
+for milestone 0.4 is a hash that covers the whole entry.
 
 The chain is optional. It is on for a workspace created with `audit-scitt/1.0`
 in its profiles, for every workspace on a coordinator with `enableChain` set,
@@ -741,8 +746,8 @@ tracks each one with the milestone that closes it.
   artefact (SPECIFICATION.md §15.3). Encrypted log content is planned as a
   Draft profile after 1.0.
 - The chain is optional, and its hash leaves out part of an entry. It is off
-  until it is switched on, and `seq`, `arrived` and the workspace state sit
-  outside the hash. Where it is on, it shows that the entries agree with a
+  until it is switched on, and `seq`, `arrived`, `made` and the workspace state
+  sit outside the hash. Where it is on, it shows that the entries agree with a
   head. It does not show that the log is complete, and it needs a single
   writer for each workspace.
 - Unsigned accepted calls can be replayed where the method allows it. An

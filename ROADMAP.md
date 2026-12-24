@@ -74,8 +74,7 @@ fixes and integration notes.
 | The governance documents describe bodies that have not formed | GOVERNANCE.md gives decisions to a steering committee and working groups that do not exist yet, and lets only that committee amend the document. | 0.3 |
 | Two descriptions of the messages | core/SPEC.md describes the JSON-RPC messages both coordinators send. Parts of SPECIFICATION.md describe a different message shape. | 0.4 |
 | No protocol version on requests | A client cannot ask which revision a coordinator speaks, and the log does not say which rules applied to an entry. | 0.4 |
-| The chain is optional and covers part of an entry | A profile or an option switches the chain on. An entry's sequence number and arrival time sit outside the hash. | 0.4 |
-| The log does not name the task a call made | An entry for `task.create` holds the call that was sent. The id the coordinator gave the task appears in later entries only, so a reader has to work out which task each call made. ([#202](https://github.com/BrightbeamAI/chap/issues/202)) | 0.4 |
+| The chain is optional and covers part of an entry | A profile or an option switches the chain on. An entry's sequence number and arrival time sit outside the hash, and so does the id of what its call made, which entries hold from 0.3.7 ([#202](https://github.com/BrightbeamAI/chap/issues/202)). | 0.4 |
 | Conformance levels that nobody can meet | The levels in SPECIFICATION.md §17 require methods that are specified and still unbuilt. | 0.4 |
 | The format of participant names is unsettled | CHAP names participants with URIs such as `human:alice@example.org`. The `service` prefix is registered as a URI scheme for another purpose, and [RFC 7595](https://www.rfc-editor.org/rfc/rfc7595) discourages general-purpose names. | 0.4 |
 | Two lists of Core methods | core/SPEC.md and the catalogue list different methods as Core. | 0.5 |
@@ -113,7 +112,7 @@ If your work shows that one needs more than this, say so on an issue labelled
 | To say who may do what | The owner records a charter as a task of kind `charter`. | The coordinator could check each decision against the roles a charter names. This belongs with the rules on who may join and act. | 0.6 |
 | To let an agent work with fewer checks as its record grows | A reviewed task of kind `licence`, which the program that hands out the work reads. | A mode ceiling for one agent and one kind of task, in the `modes` profile, so the coordinator enforces what people agreed. | 0.5 |
 | To carry a decision out in another system once | An approval that names the exact content, a task under an idempotency key, and a result that reports what the other system shows. | An approval that expires, in the `review` profile. | 0.5 |
-| To learn later whether a decision was right | A task of kind `outcome` that names the task it tests. | One standard way for an entry to refer to another, and the task's id in the entry that made it. | 0.4 |
+| To learn later whether a decision was right | A task of kind `outcome` that names the task it tests. | One standard way for an entry to refer to another. | 0.4 |
 | To keep what has been judged | A task of kind `judgement`, a vote, or the reason given with a decision. | Nothing so far. A store of judgements is a program that reads the log. | |
 | To try a change on past work | A workspace with a `shadow` ceiling, whose tasks name the entries they replay. | A workspace opened from an exported log, once 0.6 gives logs a format for export. | 0.7 |
 | To show another organisation part of a log | The `audit-scitt` profile, with a receipt for each entry. | Checkpoints that prove a chosen entry is in the log without showing the rest. This belongs with the export format. | 0.6 |
@@ -198,12 +197,12 @@ covers a whole entry.
   them. Until 1.0 a request with no declaration is served under the
   workspace's version. From 1.0 the declaration is required.
 - A CEP decides whether every workspace keeps a chain from its first entry as
-  part of Core, and what the hash covers. The entry gains the ids that the
-  coordinator gave to what the call made
-  ([#202](https://github.com/BrightbeamAI/chap/issues/202)), and a standard
-  way to refer to another entry. If the formula changes, each entry records
-  which formula applies to it, so logs written under earlier versions keep
-  verifying.
+  part of Core, and what the hash covers. That includes the id of what a call
+  made, which entries name from 0.3.7
+  ([#202](https://github.com/BrightbeamAI/chap/issues/202)). The entry gains a
+  standard way to refer to another entry. If the formula changes, each entry
+  records which formula applies to it, so logs written under earlier versions
+  keep verifying.
 - The format of participant names is settled, because every stored log carries
   it.
 - SPECIFICATION.md §9.2.1 lets an artefact's `instance_id` come from its content
@@ -227,7 +226,7 @@ Finished when
       both.
 - [ ] Both coordinators record and check the version declaration, and the kit
       tests it.
-- [ ] The entry for a call names what the call made.
+- [x] The entry for a call names what the call made.
 - [ ] Logs stored under 0.2 and 0.3, refusal entries included, verify with the
       0.4 coordinators from their first chained entry.
 - [x] The harness runs against both coordinator packages.

@@ -64,7 +64,7 @@ interface Task {
  * log is kept under `request`, with its `outcome` (core/SPEC.md §3.2).
  */
 type AuditEntry = { seq: number; arrived: string } & (
-  | { envelope: Envelope }
+  | { envelope: Envelope; made?: { task_id: TaskId } }
   | { request: Envelope; outcome: { status: "refused"; code: number } }
 );
 
@@ -139,11 +139,13 @@ function ulid(): string {
   return [...time, ...Array.from(randomBytes(16), (byte) => letters[byte % 32])].join("");
 }
 
-function recordAudit(ws: Workspace, env: Envelope): void {
+/** Record an accepted call. A `task.create` cannot hold the id of the task it made, so its entry names it. */
+function recordAudit(ws: Workspace, env: Envelope, answer: unknown): void {
   ws.audit.push({
     seq: ws.audit.length,
     arrived: new Date().toISOString(),
     envelope: env,
+    ...(env.method === "task.create" ? { made: { task_id: (answer as { task_id: TaskId }).task_id } } : {}),
   });
 }
 
@@ -493,11 +495,11 @@ function dispatch(env: Envelope): Envelope {
     // Record every accepted call in its workspace, and a member's refused
     // attempt, except the reads. A log that grew when it was read would change
     // what the read reports (core/SPEC.md §3.2).
-    const made = (out.result as { workspace?: string } | undefined)?.workspace;
-    const ws = getWorkspace((params.workspace as string) || made || "");
+    const opened = (out.result as { workspace?: string } | undefined)?.workspace;
+    const ws = getWorkspace((params.workspace as string) || opened || "");
     if (ws && env.method !== "workspace.describe" && env.method !== "audit.read") {
       if (out.error) recordRefusal(ws, env, out.error.code);
-      else recordAudit(ws, env);
+      else recordAudit(ws, env, out.result);
     }
 
     if (out.error) {

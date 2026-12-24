@@ -47,8 +47,8 @@ number with a fractional part, such as `0.62`, is refused on arrival with
 Each method stores its decision, with the hints consulted, as a
 `route_decision` artefact in the workspace's state, and returns the
 artefact's id as `decision_artefact`. The audit log records the request
-only, and no method returns a stored decision, so callers keep the
-response.
+and, from 0.3.7, the artefact's id. No method returns a stored decision, so
+callers keep the response.
 
 The caller in `from` MUST be a workspace member, as for every method
 outside the exemptions in [SPECIFICATION.md §6.3.1](../SPECIFICATION.md#631-actor-membership-precondition).

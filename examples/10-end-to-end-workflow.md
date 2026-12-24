@@ -221,13 +221,14 @@ workspace up:
 ```
 
 The answer holds the fourteen calls whole. These parts say who did what, and
-when:
+when. The entry of each `task.create` also names the task it made:
 
 ```json
 {
   "result": {
     "entries": [
-      { "seq": 7, "envelope": { "method": "task.create", "params": { "from": "human:alice@example.org", "ts": "2026-05-17T09:05:00.000Z" } } },
+      { "seq": 7, "envelope": { "method": "task.create", "params": { "from": "human:alice@example.org", "ts": "2026-05-17T09:05:00.000Z" } },
+        "made": { "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N" } },
       { "seq": 8, "envelope": { "method": "task.update", "params": { "from": "agent:triage-bot#v3.2", "ts": "2026-05-17T09:05:01.200Z" } } },
       { "seq": 9, "envelope": { "method": "whisper.ask", "params": { "from": "agent:triage-bot#v3.2", "ts": "2026-05-17T09:05:06.000Z" } } },
       { "seq": 10, "envelope": { "method": "whisper.answer", "params": { "from": "human:alice@example.org", "ts": "2026-05-17T09:05:31.000Z" } } },
@@ -238,7 +239,8 @@ when:
       { "seq": 15, "envelope": { "method": "deliberate.vote", "params": { "from": "human:bob@example.org", "ts": "2026-05-17T09:14:52.000Z" } } },
       { "seq": 16, "envelope": { "method": "deliberate.vote", "params": { "from": "human:carol@example.org", "ts": "2026-05-17T09:20:05.000Z" } } },
       { "seq": 17, "envelope": { "method": "deliberate.close", "params": { "from": "service:support-policy@example.org", "ts": "2026-05-17T09:20:06.000Z" } } },
-      { "seq": 18, "envelope": { "method": "task.create", "params": { "from": "service:support-policy@example.org", "ts": "2026-05-17T09:20:07.000Z" } } },
+      { "seq": 18, "envelope": { "method": "task.create", "params": { "from": "service:support-policy@example.org", "ts": "2026-05-17T09:20:07.000Z" } },
+        "made": { "task_id": "tsk_01HF7YAT05001HE5B0KXY78V39" } },
       { "seq": 19, "envelope": { "method": "task.update", "params": { "from": "agent:credit-issuer#v1.1", "ts": "2026-05-17T09:20:08.000Z" } } },
       { "seq": 20, "envelope": { "method": "task.complete", "params": { "from": "agent:credit-issuer#v1.1", "ts": "2026-05-17T09:20:11.000Z" } } }
     ]

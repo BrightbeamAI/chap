@@ -718,7 +718,7 @@ TRACKS = (
         "Workspaces",
         (
             "A guide with a tested design for each kind",
-            "The log names what each call made",
+            "One way for an entry to refer to another",
             "A mode ceiling per agent and kind of task",
             "Charters that a coordinator can check",
             "Rehearsals on an exported log",

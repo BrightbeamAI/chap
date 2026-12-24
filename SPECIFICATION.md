@@ -1406,6 +1406,38 @@ every accepted state-changing CHAP message produces exactly one entry. The
 Coordinator also writes some entries itself. It records the lapse of a
 whisper, for example, as a `notify.message` from `service:coordinator`.
 
+An entry for an accepted call holds the call under `envelope`. Some calls make
+something that the Coordinator gives an id, such as the task a `task.create`
+makes, and the call cannot hold that id because it was sent before the id
+existed. A Coordinator MAY name what the call made under `made`, beside
+`envelope`:
+
+```json
+{
+  "seq":      6,
+  "arrived":  "2026-09-30T09:59:00.000Z",
+  "envelope": { /* the accepted task.create, as received */ },
+  "made":     { "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N" },
+  "prev_hash": "sha256:..."
+}
+```
+
+`made` holds one id, under a name that says what the call made:
+
+| Name | Methods whose entries hold it |
+|---|---|
+| `task_id` | `task.create`, `control.supersede` and `escalate.raise` |
+| `artefact_id` | `decide.override`, `control.snapshot`, `task.route`, `review.depth` and `escalate.auto` |
+| `deliberation_id` | `deliberate.open` |
+| `whisper_id` | `whisper.ask` |
+| `handoff_id` | `handoff.propose` |
+
+The reference coordinators write `made` from 0.3.7. An entry has none where
+the call made nothing with an id, or where the Coordinator that recorded it
+does not write the field, so a reader has to allow for entries without it.
+Like `seq` and `arrived`, `made` comes from the Coordinator and the hash below
+does not cover it. A chain verifies the same with it and without it.
+
 Five methods are not recorded. `workspace.describe`, `audit.read`,
 `audit.verify_chain` and `audit.verify_receipt` are read-only, and
 `audit.submit_to_scitt` reads the chain and sends it to a transparency
@@ -1528,10 +1560,11 @@ chain_head        = SHA-256( JCS(record_n) || entry_n.prev_hash )
 ```
 
 For an accepted call, `record_n` is the recorded envelope. For a refusal it
-is the object `{"outcome": outcome_n, "request": request_n}`. An entry with
-no outcome hashes exactly as it always has. Altering or removing either half
-of a refusal breaks the chain, and moving the record under `envelope` leaves
-an entry whose `envelope` is not a JSON-RPC call, which §10.2 reports as
+is the object `{"outcome": outcome_n, "request": request_n}`. The entry's
+`seq`, `arrived` and `made` are not part of the record. An entry with no
+outcome hashes exactly as it always has. Altering or removing either half of a
+refusal breaks the chain, and moving the record under `envelope` leaves an
+entry whose `envelope` is not a JSON-RPC call, which §10.2 reports as
 malformed.
 
 Every digest is the string `sha256:` followed by 64 lowercase hex

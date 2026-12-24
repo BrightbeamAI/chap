@@ -87,7 +87,8 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
   "chap.audit.read":
     "Read entries from a workspace's audit log, optionally within a sequence range and filtered by method, " +
     "sender, task or outcome. This is the query surface for everything the workspace has recorded, decisions " +
-    "and overrides included. An accepted call is under 'envelope'. A refused attempt the coordinator recorded, " +
+    "and overrides included. An accepted call is under 'envelope'. A call that made a task, or anything else " +
+    "with an id, has that id under 'made'. A refused attempt the coordinator recorded, " +
     "such as a decision by someone the review was not addressed to, is under 'request' with an 'outcome' " +
     "giving the error code, and it did not take effect. Reads only: it records nothing, so it never appears in " +
     "its own output. Entries come back as recorded, without aggregation, so grouping them, by tag for " +

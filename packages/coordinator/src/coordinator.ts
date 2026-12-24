@@ -29,7 +29,7 @@ import {
 import { IdFactory } from "./ids.js";
 import { E, isValidEnvelope, rpcError } from "./jsonrpc.js";
 import { paramsError } from "./params.js";
-import { entryCall, entryRecord, isSigned, linkHash, refusalIsRecorded, signedDigest } from "./audit.js";
+import { entryCall, entryRecord, isSigned, linkHash, madeBy, refusalIsRecorded, signedDigest } from "./audit.js";
 import { applyJsonPatch } from "./patch.js";
 import type { Store, StoreChange, WorkspaceRecord } from "./storage/store.js";
 import { COLLECTIONS, IDEMPOTENCY_KEYS, MemoryStore, StoreConflictError, StoreLoadError } from "./storage/store.js";
@@ -44,6 +44,7 @@ import type {
   Invitation,
   JoinPolicy,
   Jwk,
+  Made,
   Member,
   Mode,
   OverrideArtefact,
@@ -1679,15 +1680,15 @@ export class Coordinator {
       : params.workspace as string | undefined;
     if (typeof wsId === "string" && !READ_ONLY_METHODS.has(method)) {
       const ws = this.workspaces.get(wsId);
-      if (ws) this.recordAudit(ws, recordedForm(envelope));
+      if (ws) this.recordAudit(ws, recordedForm(envelope), madeBy(method, out.result));
     }
     return reply(envelope, { result: ownCopy(out.result) });
   }
 
   // -- audit ---------------------------------------------------------
 
-  recordAudit(ws: Workspace, envelope: Envelope): void {
-    this.appendEntry(ws, { envelope: JSON.parse(JSON.stringify(envelope)) as Envelope });
+  recordAudit(ws: Workspace, envelope: Envelope, made?: Made): void {
+    this.appendEntry(ws, { envelope: JSON.parse(JSON.stringify(envelope)) as Envelope, ...(made ? { made } : {}) });
   }
 
   /**
@@ -1734,7 +1735,7 @@ export class Coordinator {
     return index;
   }
 
-  private appendEntry(ws: Workspace, record: Pick<AuditEntry, "envelope" | "request" | "outcome">): void {
+  private appendEntry(ws: Workspace, record: Pick<AuditEntry, "envelope" | "request" | "outcome" | "made">): void {
     const entry: AuditEntry = { seq: ws.audit.length, arrived: this.now(), ...record };
     if (ws.chain_enabled || this.options.enableChain) {
       const prev = ws.chain_head ?? ZERO_HASH;
@@ -2819,6 +2820,7 @@ export class Coordinator {
         item.outcome = entry.outcome;
       } else {
         item.envelope = entry.envelope;
+        if (entry.made) item.made = entry.made;
       }
       if (entry.prev_hash) item.prev_hash = entry.prev_hash;
       out.push(item);

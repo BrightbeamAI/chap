@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from .audit import (
-    entry_call, entry_record, is_signed, link_hash, refusal_is_recorded, signed_digest,
+    entry_call, entry_record, is_signed, link_hash, made_by, refusal_is_recorded, signed_digest,
 )
 from .canonical import ZERO_HASH, canonicalize, content_hash, sha256_hex
 from .crypto import (
@@ -1325,14 +1325,14 @@ class Coordinator:
         if isinstance(ws_id, str) and method not in _READ_ONLY_METHODS:
             ws = self.workspaces.get(ws_id)
             if ws is not None:
-                self._record_audit(ws, _recorded_form(envelope))
+                self._record_audit(ws, _recorded_form(envelope), made_by(method, out["result"]))
 
         return make_response(env_id, result=copy.deepcopy(out.get("result")))
 
     # -- audit recording -----------------------------------------------
 
-    def _record_audit(self, ws: Workspace, envelope: dict) -> None:
-        self._append_entry(ws, envelope=copy.deepcopy(envelope))
+    def _record_audit(self, ws: Workspace, envelope: dict, made: dict | None = None) -> None:
+        self._append_entry(ws, envelope=copy.deepcopy(envelope), made=made)
 
     def _record_refusal(self, envelope: Any, error: dict) -> None:
         """SPECIFICATION 10.1: record a refused call when it is a governed attempt.
@@ -1388,9 +1388,10 @@ class Coordinator:
         return index
 
     def _append_entry(self, ws: Workspace, *, envelope: dict | None = None,
-                      request: dict | None = None, outcome: dict | None = None) -> None:
+                      request: dict | None = None, outcome: dict | None = None,
+                      made: dict | None = None) -> None:
         entry = AuditEntry(seq=len(ws.audit), arrived=self.now_iso(),
-                           envelope=envelope, request=request, outcome=outcome)
+                           envelope=envelope, request=request, outcome=outcome, made=made)
         if ws.chain_enabled or self.options.enable_chain:
             prev = ws.chain_head or ZERO_HASH
             entry.prev_hash = prev

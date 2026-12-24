@@ -106,6 +106,7 @@ classDiagram
       +seq
       +arrived
       +envelope
+      +made
       +request
       +outcome
       +prev_hash

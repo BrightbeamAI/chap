@@ -1030,7 +1030,7 @@ function renderActivity() {
     const call = e.envelope ?? e.request ?? {};
     if (refusedOnly && !e.outcome) return false;
     if (!needle) return true;
-    return [call.method, call.params?.from, call.params?.task_id, call.params?.workspace, e.outcome?.code].join(" ").toLowerCase().includes(needle);
+    return [call.method, call.params?.from, call.params?.task_id, e.made?.task_id, call.params?.workspace, e.outcome?.code].join(" ").toLowerCase().includes(needle);
   }).slice().reverse();
   const loaded = state.chain.entries.length;
   $("act-summary").textContent = loaded ? `${rows.length} of ${loaded} loaded, ${state.chain.total} on the chain` : "";
@@ -1042,7 +1042,7 @@ function renderActivity() {
       el("summary", {},
         el("span", { class: "seq", text: `#${e.seq}` }),
         el("span", { class: `method m-${String(call.method ?? "").split(".")[0]} m-${String(call.method ?? "").replace(".", "-")}` }, call.method ?? "?", e.outcome ? el("span", { class: "badge bad refusal", text: `refused ${e.outcome.code}` }) : null),
-        el("span", { class: "who", title: call.params?.task_id ?? "", text: call.params?.from ?? "" }),
+        el("span", { class: "who", title: call.params?.task_id ?? e.made?.task_id ?? "", text: call.params?.from ?? "" }),
         el("span", { class: "gist", title: gist(call), text: gist(call) }),
         el("span", { class: "when", title: e.arrived, text: e.arrived ? `${ago(e.arrived)} ago` : "" })));
     // An entry can carry a whole branch, so its JSON is written when it is opened.

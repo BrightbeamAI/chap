@@ -370,6 +370,10 @@ async function runCoreTests(client: HapClient, ws: string): Promise<void> {
     for (const e of result.entries) {
       assertEq((e.envelope ?? e.request)?.method, "task.create", "filter should restrict by method");
     }
+    // An entry may name what its call made (SPECIFICATION 10.1). Where the
+    // entry of cm-04's task.create does, it names the task cm-04 was given.
+    const made = result.entries.find((e: { envelope?: unknown; made?: unknown }) => e.envelope && e.made)?.made;
+    if (made !== undefined) assertEq((made as { task_id?: string }).task_id, createdTaskId, "made.task_id should be the task the call made");
   });
 
   await test("Core methods", "cm-12", "participant.leave removes member", async () => {

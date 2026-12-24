@@ -6,7 +6,9 @@ CHAP defines what is recorded and how the records link together. You still pick 
 
 The code samples call a coordinator in process, through the `@brightbeamai/chap-coordinator` package for Node.js or the `chap-coordinator` package for Python. The envelopes are the same over HTTP, and the reference servers send `application/json`, so any HTTP client works. The ids in the samples are short so that they are easy to read. A coordinator makes task ids such as `tsk_01HZ9YWQ7K3X8M2V4N6P8R0T2A`.
 
-`audit.read` filters on `method`, `from`, `task_id` and `outcome`, and your code filters on anything else. Every entry holds `seq` and `arrived`. An accepted call is under `envelope` and, from 0.3.0, a refused one is under `request` with its `outcome`. When the chain is on, the entry also holds `prev_hash`.
+`audit.read` filters on `method`, `from`, `task_id` and `outcome`, and your code filters on anything else. Every entry holds `seq` and `arrived`. An accepted call is under `envelope` and, from 0.3.0, a refused one is under `request` with its `outcome`. When the chain is on, the entry also holds `prev_hash`. From 0.3.7 the entry of a call that made a task, or anything else with an id, names it under `made`, as `{ "task_id": "tsk_..." }` for a `task.create`.
+
+In an older log the times often say which task a `task.create` made. The first ten characters after `tsk_` hold the millisecond the task was made in, as Crockford base32, and that millisecond falls between the `arrived` of the entry before the call and the `arrived` of the entry after it. Tasks made within the same millisecond cannot be told apart this way.
 
 ## Contents
 

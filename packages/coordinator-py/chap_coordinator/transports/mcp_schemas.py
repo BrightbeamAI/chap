@@ -455,7 +455,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
                     },
                     "task_id": {
                         "type": "string",
-                        "description": "Return only entries about this task.",
+                        "description": "Return only entries whose call names this task in task_id. The chap.task.create that made the task does not, and its entry names the task under 'made'.",
                     },
                     "outcome": {
                         "type": "string",

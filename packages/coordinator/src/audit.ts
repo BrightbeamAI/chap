@@ -12,10 +12,15 @@
  * half of a refusal breaks the chain, moving its record under `envelope` fails
  * the shape check, and an entry with no outcome hashes exactly as it always
  * has, so every existing chain still verifies.
+ *
+ * An accepted call can make something that the coordinator gives an id, and
+ * the entry names it under `made`. Like `seq` and `arrived`, it is the
+ * coordinator's and sits outside the hash, so a verifier from before 0.3.7
+ * still verifies the chain.
  */
 import { canonicalize, sha256Hex } from "./canonical.js";
 import { E } from "./jsonrpc.js";
-import type { AuditEntry, Envelope } from "./types.js";
+import type { AuditEntry, Envelope, Made } from "./types.js";
 
 /** The value an entry's chain link hashes. */
 export function entryRecord(entry: AuditEntry): unknown {
@@ -31,6 +36,29 @@ export function entryCall(entry: AuditEntry): Envelope | undefined {
 /** True when an entry records a refused call. */
 export function isRefusal(entry: AuditEntry): boolean {
   return entry.outcome != null;
+}
+
+/** Where the answer to a call names what the call made, and the name its entry gives it. */
+const MADE = new Map<string, readonly [inAnswer: string, inEntry: keyof Made]>([
+  ["task.create",       ["task_id",              "task_id"]],
+  ["control.supersede", ["new_task_id",          "task_id"]],
+  ["escalate.raise",    ["new_task_id",          "task_id"]],
+  ["decide.override",   ["override_artefact_id", "artefact_id"]],
+  ["control.snapshot",  ["snapshot_artefact_id", "artefact_id"]],
+  ["task.route",        ["decision_artefact",    "artefact_id"]],
+  ["review.depth",      ["decision_artefact",    "artefact_id"]],
+  ["escalate.auto",     ["decision_artefact",    "artefact_id"]],
+  ["deliberate.open",   ["deliberation_id",      "deliberation_id"]],
+  ["whisper.ask",       ["whisper_id",           "whisper_id"]],
+  ["handoff.propose",   ["handoff_id",           "handoff_id"]],
+]);
+
+/** What an accepted call made, read from its answer. Undefined where it made nothing with an id. */
+export function madeBy(method: string, answer: unknown): Made | undefined {
+  const names = MADE.get(method);
+  if (!names || answer === null || typeof answer !== "object") return undefined;
+  const id = (answer as Record<string, unknown>)[names[0]];
+  return typeof id === "string" ? { [names[1]]: id } : undefined;
 }
 
 /** A JSON-RPC call: an object with `jsonrpc` "2.0" and a string `method`. */

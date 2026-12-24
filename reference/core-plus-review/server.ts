@@ -132,6 +132,8 @@ interface AuditEntry {
   seq:       number;
   arrived:   string;
   envelope?: Envelope;
+  /** The id of what an accepted call made, which the call cannot hold (SPECIFICATION 10.1). */
+  made?:     { task_id?: string; artefact_id?: string };
   request?:  Envelope;
   outcome?:  { status: "refused"; code: number };
 }
@@ -333,12 +335,22 @@ function signedDigest(env: Envelope): string {
   return contentDigest(signed);
 }
 
-function recordAudit(ws: Workspace, env: Envelope): void {
+/** What an accepted call made, read from its answer. */
+function madeBy(method: string, answer: Record<string, unknown>): AuditEntry["made"] {
+  if (method === "task.create") return { task_id: answer.task_id as string };
+  if (method === "escalate.raise") return { task_id: answer.new_task_id as string };
+  if (method === "decide.override") return { artefact_id: answer.override_artefact_id as string };
+  return undefined;
+}
+
+function recordAudit(ws: Workspace, env: Envelope, answer: unknown): void {
   const seq = ws.audit.length;
+  const made = madeBy(env.method as string, answer as Record<string, unknown>);
   ws.audit.push({
     seq,
     arrived:  new Date().toISOString(),
     envelope: env,
+    ...(made ? { made } : {}),
   });
   if (isSigned(env)) ws.signed.accepted.set(signedDigest(env), seq);
 }
@@ -1064,7 +1076,7 @@ export function dispatch(env: Envelope): Envelope {
     const out = handler(params);
     if (wsId && !READ_ONLY.has(env.method)) {
       const ws = getWorkspace(wsId);
-      if (ws && !out.error) recordAudit(ws, env);
+      if (ws && !out.error) recordAudit(ws, env, out.result);
       else if (ws && out.error) recordRefusal(ws, env, out.error);
     }
     if (out.error) return { jsonrpc: "2.0", id: env.id ?? null as any, error: out.error };

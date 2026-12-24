@@ -643,6 +643,9 @@
       "review_required": true
      }
     },
+    "made": {
+     "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N"
+    },
     "prev_hash": "sha256:75bd5c586ca5ca8939dca810f70598d5070cfd649af5869af7471281bb6c0757"
    },
    {
@@ -711,6 +714,9 @@
       }
      }
     },
+    "made": {
+     "artefact_id": "art_01HF7YAT02000KRVQKEBZ99Y1A"
+    },
     "prev_hash": "sha256:8ded1f076e1e7dd7c6fb8d76bb10fc764330488e7478898661f10037f446a56b"
    },
    {
@@ -727,6 +733,9 @@
       "input": {},
       "assignee": "agent:b"
      }
+    },
+    "made": {
+     "task_id": "tsk_01HF7YAT03000XN9KD5HYXYX1Z"
     },
     "prev_hash": "sha256:5039f103c934bdb7edf9f84aab211255002346845593965e53c6617aaf845839"
    },
@@ -746,6 +755,9 @@
        "human:c"
       ]
      }
+    },
+    "made": {
+     "artefact_id": "art_01HF7YAT040017HQF6WQYJKW2M"
     },
     "prev_hash": "sha256:214da58052570606268d4df2e86405352eea29a3aa711ca176769be447df1080"
    },
@@ -769,6 +781,9 @@
       "summary": null
      }
     },
+    "made": {
+     "handoff_id": "hnd_01HF7YAT05001HE5B0KXY78V39"
+    },
     "prev_hash": "sha256:7b7dc676c25fc0af8bcd6d72a990b965ed7983d6696bf8fd959f22fb2c1a22c6"
    },
    {
@@ -787,6 +802,9 @@
       "deadline_ms": 60000,
       "default_if_lapsed": "first"
      }
+    },
+    "made": {
+     "whisper_id": "art_01HF7YAT06001VAK6TB3XVXT3Y"
     },
     "prev_hash": "sha256:d54efa172423795a59f9860a6fb4418f0ac255175643aea48db924124afaa1bd"
    },
@@ -808,6 +826,9 @@
       "options": null
      }
     },
+    "made": {
+     "whisper_id": "art_01HF7YAT070025712M29XGJS4K"
+    },
     "prev_hash": "sha256:2b4df7a97467d25a8f67340182cac5c30b1c3f377c2c2afb149aeddee858cc90"
    },
    {
@@ -827,6 +848,9 @@
       "question": "Ship?",
       "rule": "any_one_approves"
      }
+    },
+    "made": {
+     "deliberation_id": "dlb_01HF7YAT08002F3EYDSFX57R58"
     },
     "prev_hash": "sha256:0fa941ae4a67c29c57100924378239d679844fd889a8bc4df1a5a7231cd86e45"
    },
@@ -862,6 +886,9 @@
       "assignee": "agent:b",
       "deadline": null
      }
+    },
+    "made": {
+     "task_id": "tsk_01HF7YAT09002RZWT7GNWSWQ5X"
     },
     "prev_hash": "sha256:92be277ab8848c03362fdd2b7463dbe8aae999916ac40f1d46236c287c3f9e22"
    },
@@ -1397,6 +1424,9 @@
       "review_required": true
      }
     },
+    "made": {
+     "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N"
+    },
     "prev_hash": "sha256:75bd5c586ca5ca8939dca810f70598d5070cfd649af5869af7471281bb6c0757"
    },
    {
@@ -1465,6 +1495,9 @@
       }
      }
     },
+    "made": {
+     "artefact_id": "art_01HF7YAT02000KRVQKEBZ99Y1A"
+    },
     "prev_hash": "sha256:8ded1f076e1e7dd7c6fb8d76bb10fc764330488e7478898661f10037f446a56b"
    },
    {
@@ -1481,6 +1514,9 @@
       "input": {},
       "assignee": "agent:b"
      }
+    },
+    "made": {
+     "task_id": "tsk_01HF7YAT03000XN9KD5HYXYX1Z"
     },
     "prev_hash": "sha256:5039f103c934bdb7edf9f84aab211255002346845593965e53c6617aaf845839"
    },
@@ -1500,6 +1536,9 @@
        "human:c"
       ]
      }
+    },
+    "made": {
+     "artefact_id": "art_01HF7YAT040017HQF6WQYJKW2M"
     },
     "prev_hash": "sha256:214da58052570606268d4df2e86405352eea29a3aa711ca176769be447df1080"
    },
@@ -1523,6 +1562,9 @@
       "summary": null
      }
     },
+    "made": {
+     "handoff_id": "hnd_01HF7YAT05001HE5B0KXY78V39"
+    },
     "prev_hash": "sha256:7b7dc676c25fc0af8bcd6d72a990b965ed7983d6696bf8fd959f22fb2c1a22c6"
    },
    {
@@ -1541,6 +1583,9 @@
       "deadline_ms": 60000,
       "default_if_lapsed": "first"
      }
+    },
+    "made": {
+     "whisper_id": "art_01HF7YAT06001VAK6TB3XVXT3Y"
     },
     "prev_hash": "sha256:d54efa172423795a59f9860a6fb4418f0ac255175643aea48db924124afaa1bd"
    },
@@ -1562,6 +1607,9 @@
       "options": null
      }
     },
+    "made": {
+     "whisper_id": "art_01HF7YAT070025712M29XGJS4K"
+    },
     "prev_hash": "sha256:2b4df7a97467d25a8f67340182cac5c30b1c3f377c2c2afb149aeddee858cc90"
    },
    {
@@ -1581,6 +1629,9 @@
       "question": "Ship?",
       "rule": "any_one_approves"
      }
+    },
+    "made": {
+     "deliberation_id": "dlb_01HF7YAT08002F3EYDSFX57R58"
     },
     "prev_hash": "sha256:0fa941ae4a67c29c57100924378239d679844fd889a8bc4df1a5a7231cd86e45"
    },
@@ -1616,6 +1667,9 @@
       "assignee": "agent:b",
       "deadline": null
      }
+    },
+    "made": {
+     "task_id": "tsk_01HF7YAT09002RZWT7GNWSWQ5X"
     },
     "prev_hash": "sha256:92be277ab8848c03362fdd2b7463dbe8aae999916ac40f1d46236c287c3f9e22"
    },

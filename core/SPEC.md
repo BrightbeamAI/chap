@@ -219,6 +219,12 @@ change what the read reports. Each entry for an accepted call has at minimum:
 }
 ```
 
+A `task.create` was sent before its task had an id, so its envelope cannot say
+which task it made. The Coordinator MAY name the task in the entry, as
+`"made": { "task_id": "tsk_..." }`, and the reference coordinators do so from
+0.3.7. [`../SPECIFICATION.md`](../SPECIFICATION.md) §10.1 says what the entries
+of other methods name.
+
 A refused call that is a governed attempt MUST be appended too, as a refusal
 entry. [`../SPECIFICATION.md`](../SPECIFICATION.md) §10.1 says which refusals
 are recorded. The entry holds the call under `request`, with an `outcome`
@@ -518,7 +524,7 @@ Core supports these filters:
 |-------------|----------------------------------------------|
 | `method`    | Only entries whose call has this method.     |
 | `from`      | Only entries whose call has this `from`.     |
-| `task_id`   | Only entries whose call carries this `task_id` in `params`, and `whisper.answer` entries for a whisper raised on the task. The `task.create` that made the task, and calls that name it under another field, such as `escalate.raise`, are not returned. |
+| `task_id`   | Only entries whose call carries this `task_id` in `params`, and `whisper.answer` entries for a whisper raised on the task. The `task.create` that made the task, and calls that name it under another field, such as `escalate.raise`, are not returned. A filter on `method` returns every `task.create`, and `made` (§3.2) says which task each one made. |
 | `outcome`   | `accepted` for only accepted calls, or `refused` for only recorded refusals. When it is omitted or null, both are returned. Any other value is refused with `-32602`. |
 
 The other filters read an accepted call from its entry's `envelope` and a

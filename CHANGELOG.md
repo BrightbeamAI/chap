@@ -23,10 +23,32 @@ Several 0.2 patch releases changed behaviour. Their entries say so.
 
 ## Unreleased
 
+### Added
+
+- The audit entry of a call that made something with an id names that id under
+  `made`, as `"made": { "task_id": "tsk_..." }` for a `task.create`
+  ([#202](https://github.com/BrightbeamAI/chap/issues/202)). A reader had to
+  work out which task each call made from the entries after it. SPECIFICATION.md
+  §10.1 lists the eleven methods and what each entry names. Both coordinators
+  and the two small reference servers write the field, and a coordinator may
+  leave it out. The hash does not cover it, so every chain verifies as before,
+  with an earlier verifier too.
+- The desk's activity finds the call that made a task when you filter by the
+  task's id.
+
 ### Fixed
 
 - `workspaces/run.py` and `examples/run.py` say that they need Python 3.10 when
   an older Python runs them. They used to stop with a type error.
+
+### Upgrading
+
+- Where several Python coordinators share a store, upgrade all of them before
+  one of this release writes to it. An earlier one cannot load an entry that has
+  `made`. 0.3.5 and 0.3.6 then refuse every call to that workspace with
+  `-32603`, and releases before them answer that the workspace is unknown. The
+  store is intact, and an upgraded coordinator opens it. TypeScript coordinators
+  from 0.3.0 open such a store and leave the field out of what they return.
 
 ## 0.3.6: kinds of workspace, examples that run and two security fixes
 

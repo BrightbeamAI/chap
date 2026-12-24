@@ -602,6 +602,11 @@ class AuditEntry:
     SPECIFICATION 10.1 records is held under ``request``, with ``outcome``
     beside it, so a reader keyed on ``envelope`` passes the refusal by
     instead of replaying it.
+
+    ``made`` names what an accepted call made that the coordinator gave an
+    id, such as the task a ``task.create`` made, because the call cannot hold
+    that id. It is None where the call made nothing with an id, and on
+    entries from before 0.3.7. The chain link does not cover it.
     """
 
     seq: int
@@ -610,6 +615,7 @@ class AuditEntry:
     prev_hash: str | None = None  # set when chain linkage is enabled
     request: dict | None = None
     outcome: dict | None = None  # {"status": "refused", "code": <int>}
+    made: dict | None = None  # {"task_id": "tsk_…"}, or the id of what else it made
 
     def to_dict(self) -> dict:
         out: dict[str, Any] = {"seq": self.seq, "arrived": self.arrived}
@@ -618,6 +624,8 @@ class AuditEntry:
             out["outcome"] = self.outcome
         else:
             out["envelope"] = self.envelope
+            if self.made is not None:
+                out["made"] = self.made
         if self.prev_hash is not None:
             out["prev_hash"] = self.prev_hash
         return out

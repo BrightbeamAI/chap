@@ -246,7 +246,8 @@ and any top-level `sig` included, except that a `participant.join` holds
 the digest of any credential it carried (SPECIFICATION §5.4). For a recorded
 refusal (SPECIFICATION §10.1), it is the object
 `{"outcome": …, "request": …}`, and `refusal-record-vectors.json` pins
-worked examples. An entry's `seq` and `arrived` are not part of the record.
+worked examples. An entry's `seq`, `arrived` and `made` are not part of the
+record.
 
 Every digest is `sha256:` followed by 64 lowercase hex characters.
 `JCS(record[N])` is the canonical serialisation of the record, and

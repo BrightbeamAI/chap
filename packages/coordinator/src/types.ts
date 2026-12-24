@@ -380,7 +380,23 @@ export interface AuditEntry {
   request?:  Envelope;
   /** Present only on a refusal entry. */
   outcome?:  RefusalOutcome;
+  /**
+   * What an accepted call made that the coordinator gave an id, such as the
+   * task a `task.create` made. The call cannot hold that id, so the entry
+   * names it. Absent where the call made nothing with an id, and on entries
+   * from before 0.3.7. The chain link does not cover it (SPECIFICATION 10.1).
+   */
+  made?:     Made;
   prev_hash?: string;
+}
+
+/** The id of what an accepted call made. An entry has one of these. */
+export interface Made {
+  task_id?:         TaskId;
+  artefact_id?:     ArtefactId;
+  deliberation_id?: string;
+  whisper_id?:      string;
+  handoff_id?:      string;
 }
 
 /** Why a recorded call did not take effect. */
