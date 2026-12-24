@@ -85,6 +85,7 @@ client can too. Each entry has its position in the log (`seq`), the time the
 coordinator accepted it (`arrived`), and the envelope, with its method and the
 request parameters as the caller sent them. This coordinator chains its log,
 so each entry also has the hash that links it to the one before (`prev_hash`).
+The entry of a call that made something, such as a task, names its id (`made`).
 When the coordinator records a refused call, the entry holds it under
 `request`, with an `outcome` beside it. The code below reads the call from
 either key.
@@ -476,7 +477,7 @@ md("""
 ## 7. The same tables from `audit.read` alone
 
 An MCP client has the envelopes and no snapshot. Everything above works from
-them, with three exceptions that the tables mark.
+them, with two exceptions that the tables mark.
 
 The server computes the outcome of a deliberation and of a routing decision.
 Their provenance is `state`, and from envelopes alone they are null.
@@ -486,15 +487,9 @@ alone the task keeps the assignee it had before, and `assignee_certain` is
 false. The flag is also false where an acceptance moved a task and the offer
 it belongs to had to be inferred.
 
-A new id is returned in the result of the call that made it. From envelopes
-alone, the projection pairs each creation with the first unclaimed id it sees
-later. The pairing is certain when work proceeds one task at a time, and it is
-an inference when two tasks are created before either is touched. `id_certain`
-says which case a row is in. The protocol settles many cases by itself. A
-lapse concerns a whisper whose deadline had passed, an answer comes from
-someone the question was put to, a vote comes from an invited participant, and
-the named recipient accepts a handoff. `frames.summary()` reports how many
-rows remain inferred.
+The ids need no snapshot. From `chap-coordinator` 0.3.7 the entry of a call
+that made something with an id names it, so the tables know which task each
+`task.create` made.
 """)
 
 code("""
@@ -510,20 +505,40 @@ comparison = pd.DataFrame({
 comparison
 """)
 
+md("""
+An older log holds the call and leaves out the id, which the coordinator
+returned in its answer. The projection then works out which call made each id.
+The times settle most of them, because an id begins with the millisecond it was
+made in and the entries on either side of the call say when they arrived. The
+protocol settles others. A lapse concerns a whisper whose deadline had passed,
+an answer comes from someone the question was put to, a vote comes from an
+invited participant, and the named recipient accepts a handoff. What is left
+goes by the order of events, and `id_certain` is false wherever a second call
+could have made the id.
+
+The next cell reads this week as an older coordinator would have written it.
+The sample's clock is artificial, so here the times say nothing about the ids
+and the order of events settles about half of the tasks.
+""")
+
 code("""
+older = [{k: v for k, v in entry.items() if k != "made"} for entry in entries]
+h = frames(Chain(workspace=WORKSPACE, events=older, state=None, source="before 0.3.7"))
+
 pd.DataFrame({
-    name: {"rows": len(g[name]), "id_certain": int(g[name]["id_certain"].sum())}
+    name: {"rows": len(g[name]), "certain": int(g[name]["id_certain"].sum()),
+           "certain in an older log": int(h[name]["id_certain"].sum())}
     for name in ("tasks", "whispers", "deliberations", "handoffs")
 }).T
 """)
 
 md("""
-When you study single tasks, filter to the rows that are certain. The counts
-hold either way.
+When you study single tasks in an older log, filter to the rows that are
+certain. The counts hold either way.
 """)
 
 code("""
-sure = g.tasks[g.tasks["id_certain"]]
+sure = h.tasks[h.tasks["id_certain"]]
 sure[["task_id", "kind", "outcome", "confidence", "criticality"]].head()
 """)
 

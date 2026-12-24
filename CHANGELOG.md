@@ -35,9 +35,14 @@ Several 0.2 patch releases changed behaviour. Their entries say so.
   with an earlier verifier too.
 - The desk's activity finds the call that made a task when you filter by the
   task's id.
+- `chap-analytics` reads the ids from `made`, so a log read with `audit.read`
+  alone leaves none to guess. In an older log it settles most of them by their
+  times. [Its changelog](./packages/chap-analytics/CHANGELOG.md) has the rest.
 
 ### Fixed
 
+- `chap-analytics` marked some rows as certain that it had paired with the wrong
+  call. Its changelog says which.
 - `workspaces/run.py` and `examples/run.py` say that they need Python 3.10 when
   an older Python runs them. They used to stop with a type error.
 

@@ -282,14 +282,11 @@ assumes the decider saw what the chain says they saw. A decision can carry the
 digest of the artefact it settles ([CEP-001](./ceps/CEP-001.md)), which binds it
 to the content. Nothing on the chain says how that content was shown.
 
-The server returns the id of a task, whisper, deliberation or handoff in the
-result, and the audit log records envelopes. Anything acted on later is
-recoverable, because the acting envelope names it, and the protocol's
-constraints settle more. A lapse concerns a whisper whose deadline had passed, a
-vote comes from an invited participant, and an acceptance from the named
-recipient. Read from envelopes alone, a share of task, whisper, handoff and
-deliberation rows can only be identified by the order of events, and those rows
-are marked. Recording the minted id in the audit entry beside the envelope would
-make identification exact for all of them. The
-[CHAP roadmap](./ROADMAP.md#04-one-message-format-and-one-audit-chain) plans it
-for 0.4.
+The server returns the id of a task, whisper, deliberation or handoff in its
+answer, and the envelope on the log cannot hold it. This gap has closed. From
+chap-coordinator 0.3.7 the entry names the id beside the envelope, so every row
+read from envelopes alone is identified exactly. In an older log the millisecond
+an id was made in settles most rows, and the protocol's constraints settle more.
+A lapse concerns a whisper whose deadline had passed, a vote comes from an
+invited participant, and an acceptance from the named recipient. The rows that
+are left can only be identified by the order of events, and they are marked.

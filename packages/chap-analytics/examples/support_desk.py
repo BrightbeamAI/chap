@@ -127,7 +127,7 @@ def report(f: Frames) -> None:  # noqa: C901 - one block per section
 def compare_reads(state: Frames, envelopes: Frames) -> None:
     section("9. The same tables from audit.read alone",
             "An MCP client reads the envelopes and nothing else. Every section above works from them, "
-            "and a row whose id is inferred says so.")
+            "and a row whose id had to be worked out says how sure it is.")
     same = (state.tasks["outcome"].value_counts().to_dict()
             == envelopes.tasks["outcome"].value_counts().to_dict())
     print(f"  Outcome counts identical across the two reads: {same}")
@@ -135,8 +135,8 @@ def compare_reads(state: Frames, envelopes: Frames) -> None:
     for name in ("tasks", "whispers", "deliberations", "handoffs"):
         df = envelopes[name]
         print(f"  {name:14} {int(df['id_certain'].sum())}/{len(df)} rows identified beyond doubt from envelopes")
-    print("  With state the pairing is settled by what the two records agree on. "
-          "From envelopes it is settled where the order of events allows, and flagged elsewhere.")
+    print("  From chap-coordinator 0.3.7 the entry of a call names the id of what the call made. In an "
+          "older log the times and the order of the entries settle most ids, and the rest are flagged.")
 
 
 def show_redaction(coord, intact: Frames) -> None:

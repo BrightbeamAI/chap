@@ -447,18 +447,24 @@ def _answers(f: Frames) -> dict[int, tuple[str, int]]:
     in the order of the log. An answer given as an option reads as the
     option's label.
 
-    The log does not say which question an answer answers: the answer names
-    the question's id, and the question's own entry does not. Where the source
-    has state, the stored question says. From the log alone, an answer is
-    paired with a question only where one question open to the person
-    answering, addressed to them or to a whole workspace or group, was
-    waiting when they answered; otherwise it is left out. A question stays
-    open until it is answered or the coordinator's notice that it lapsed.
+    An answer names the question's id, and from chap-coordinator 0.3.7 the
+    question's own entry names it too. In an older log the times or the order
+    of the entries can settle which question had that id (``Frames.asked``),
+    and otherwise the stored question says, where the source has state. From
+    the log alone, an answer is then paired with a question only where one
+    question open to the person answering, addressed to them or to a whole
+    workspace or group, was waiting when they answered; otherwise it is left
+    out. A question stays open until it is answered or the coordinator's
+    notice that it lapsed.
     """
     chain = f.chain
     stored = ((chain.state or {}).get("whispers") or {}) if chain.has_state else {}
     asks: list[dict] = []
     by_key: dict[tuple, list] = {}
+
+    def settled_ask(whisper_id: Any) -> dict | None:
+        seq = f.asked.get(whisper_id)
+        return None if seq is None else next((a for a in asks if a["seq"] == seq and not a["closed"]), None)
 
     def stored_ask(record: dict) -> dict | None:
         when = _when(record.get("asked_at"))
@@ -490,17 +496,18 @@ def _answers(f: Frames) -> dict[int, tuple[str, int]]:
             # people it was put to; the earliest open question that fits lapsed.
             to = [t for t in (p.get("to") or []) if isinstance(t, str)]
             record = stored.get(p.get("whisper_id")) if isinstance(stored.get(p.get("whisper_id")), dict) else None
-            lapsed = stored_ask(record) if record is not None else next(
+            lapsed = settled_ask(p.get("whisper_id")) or (stored_ask(record) if record is not None else next(
                 (a for a in asks if not a["closed"] and a["task_id"] == _str(p.get("task_id"))
-                 and any(t in to for t in a["to"])), None)
+                 and any(t in to for t in a["to"])), None))
             if lapsed is not None:
                 lapsed["closed"] = True
         elif method == "whisper.answer" and isinstance(p.get("whisper_id"), str):
             by = _str(p.get("from"))
             record = stored.get(p["whisper_id"]) if isinstance(stored.get(p["whisper_id"]), dict) else None
-            if record is not None:
+            ask = settled_ask(p["whisper_id"])
+            if ask is None and record is not None:
                 ask = stored_ask(record)
-            else:
+            elif ask is None:
                 waiting = [a for a in asks if not a["closed"]
                            and (by in a["to"] or any(t.startswith(("workspace:", "group:")) for t in a["to"]))]
                 ask = waiting[0] if len(waiting) == 1 else None
@@ -578,8 +585,6 @@ def _creations(f: Frames, kinds: tuple[str, ...], ctx: dict) -> list[dict]:
         matches = stored.get(key, []) if key is not None else []
         if len(matches) == 1 and shared.get(key) == 1:
             tid, certain = matches[0], True
-        elif shared.get(key, 0) > 1:
-            certain = False
         out.append({"seq": seq, "ts": ctx["ts"].get(seq), "actor": _str(p.get("from")),
                     "task_id": tid, "input": copy.deepcopy(given), "certain": certain})
     return sorted(out, key=lambda c: c["seq"])

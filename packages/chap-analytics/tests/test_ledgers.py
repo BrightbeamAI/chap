@@ -29,6 +29,7 @@ from chap_coordinator.canonical import content_hash as coord_content_hash  # noq
 from chap_analytics import from_coordinator, frames, ledgers, sample, schema  # noqa: E402
 from chap_analytics._canonical import content_hash, entry_record, link_hash  # noqa: E402
 from chap_analytics.load import Chain  # noqa: E402
+from older_logs import before_made  # noqa: E402
 
 PROFILES = ["core/1.0", "review/1.0", "whisper/1.0", "deliberation/1.0",
             "control/1.0", "audit-scitt/1.0"]
@@ -813,11 +814,17 @@ def test_from_the_log_alone_an_answer_needs_one_open_question():
     assert list(with_state.set_index("task_id").loc[tasks, "answer"]) == ["About the first.", "About the second."]
     res = d.coord.dispatch({"jsonrpc": "2.0", "id": "r", "method": "audit.read",
                             "params": {"workspace": "wsp_answers", "from": "human:r1"}})
-    log = Chain(workspace="wsp_answers", events=res["result"]["entries"], state=None, source="audit.read")
-    alone = ledgers.extract(log).decision.set_index("task_id")["answer"]
-    # Both questions were open when each answer came, so the log alone cannot
-    # say which answer belongs to which decision, and neither is attached.
-    assert alone.loc[tasks].isna().all()
+    def alone(entries):
+        log = Chain(workspace="wsp_answers", events=entries, state=None, source="audit.read")
+        return ledgers.extract(log).decision.set_index("task_id")["answer"].loc[tasks]
+
+    entries = res["result"]["entries"]
+    if any("made" in entry for entry in entries):
+        assert list(alone(entries)) == ["About the first.", "About the second."]
+    # Both questions were open when each answer came. Where the entries do not
+    # name their questions and the times say nothing, the log alone cannot say
+    # which answer belongs to which decision, and neither is attached.
+    assert alone(before_made(entries, other_clock=True)).isna().all()
 
 
 def test_an_answer_given_as_an_option_reads_as_its_label():
@@ -859,12 +866,22 @@ def test_an_outcome_minted_by_an_escalation_without_a_kind_is_read():
     assert list(out["verdict"]) == ["confirms", "overturns"]
 
 
-def test_identical_outcomes_are_not_paired_with_certainty():
+def test_identical_outcomes_are_paired_with_certainty_only_where_the_log_settles_it():
     d = _small("wsp_twins")
-    for _ in range(2):
-        d("task.create", {"kind": "outcome", "assignee": "service:desk",
-                          "input": {"tests": "tsk_x", "verdict": "confirms", "kind": "held"}})
-    out = ledgers.extract(from_coordinator(d.coord, workspace="wsp_twins")).outcome
+    tested = d("task.create", {"kind": "k", "assignee": "service:desk", "input": {}})["task_id"]
+    ids = [d("task.create", {"kind": "outcome", "assignee": "service:desk",
+                             "input": {"tests": tested, "verdict": "confirms", "kind": "held"}})["task_id"]
+           for _ in range(2)]
+    chain = from_coordinator(d.coord, workspace="wsp_twins")
+    if any(entry.get("made") for entry in chain.events):
+        out = ledgers.extract(chain).outcome
+        assert list(out["task_id"]) == ids and out["id_certain"].all()
+    # Created in one millisecond as far as the log and the state can say.
+    for task in chain.state["tasks"].values():
+        task["created_at"] = "2020-01-01T00:00:00.000Z"
+    older = Chain(workspace="wsp_twins", events=before_made(chain.events, other_clock=True),
+                  state=chain.state, source="coordinator")
+    out = ledgers.extract(older).outcome
     assert len(out) == 2 and not out["id_certain"].any()
 
 

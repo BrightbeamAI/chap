@@ -4,6 +4,35 @@
 version moved apart from the other CHAP packages, and from 0.3.6 it is the same
 as theirs.
 
+## Unreleased
+
+### Added
+
+- The tables read the id of what each call made from its entry, where
+  `chap-coordinator` writes it from 0.3.7. `id_certain` is then true on every row
+  of a whole log, read with `audit.read` alone too, and a follow-up answer goes
+  to the decision it is about.
+- In a log from an earlier release, the times say which call made which id. An
+  id begins with the millisecond it was made in, and that falls between the
+  `arrived` of the entries on either side of its call. This was tried on random
+  work recorded by 0.2.13 and 0.3.6 of both coordinators, with calls up to 20
+  milliseconds apart and tasks picked up in any order. Later calls named 1,138
+  of the tasks. From the log alone, 0.3.6 found the right call for 240 of them,
+  and this release finds it for 1,124. Where a log was timed by another clock,
+  as simulated data is, the order of events decides as before.
+- With server state, tasks created in the same millisecond are told apart by
+  their input as well.
+
+### Fixed
+
+- `id_certain` was true on some rows paired with the wrong call. Where one of two
+  open whispers, deliberations or handoffs had been matched on a guess, the last
+  one left counted as certain, and so did the last of several like tasks created
+  in the same millisecond. A row is now certain only where no other call could
+  have made its id.
+- A task named in a log that begins part-way through was marked as certain when
+  the table held nothing about its creation.
+
 ## 0.3.6
 
 From this release `chap-analytics` carries the same version as the other CHAP

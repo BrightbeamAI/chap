@@ -17,10 +17,10 @@ computation rests on an assumption the chain fails to support, the column is
 left null.
 
 Where the replay is an inference rather than a reading, the table says so in a
-column. Server-minted identifiers are the case that matters: they are returned
-in the *result* and the log records envelopes, so pairing a creation to its id
-is sometimes forced by the ordering and sometimes a guess. ``id_certain``
-distinguishes the two.
+column. The ids a coordinator gives are the case that matters. An entry names
+the id its call made from chap-coordinator 0.3.7. In an older log the times and
+the order of the entries pair most calls with their ids and leave some to a
+guess (``_origins.py``). ``id_certain`` distinguishes the two.
 """
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ from typing import Any
 import pandas as pd
 
 from . import schema
+from ._origins import MAKERS, Openings, Origins
 from ._patch import PatchError, apply_json_patch
 from .load import Chain, is_refusal
 
@@ -152,67 +153,6 @@ def _rule_satisfied(rule: str | None, approvers: set[str], requested_to: list[st
     return len(approvers) >= 1
 
 
-def _forced_prefix(creations: list[int], sightings: list[int]) -> list[bool]:
-    """
-    Which of these pairings the log forces, one flag per pairing, in order.
-
-    An id is minted server-side and returned in the result, so it becomes
-    visible when a later envelope names it. Pairing the *i*-th creation with
-    the *i*-th id to appear is therefore an inference. It is forced when one
-    unclaimed creation alone could have produced that id: the creation
-    precedes the sighting, and the next creation follows it.
-
-    The property is inductive from the front. While every earlier pairing was
-    forced, the earliest unclaimed creation is the only candidate for the next
-    id; once one pairing is open to two candidates, everything after it is too.
-    So the flags run true until the first break and false thereafter, and they
-    are computed together.
-
-    Two tasks created before either is worked on, or a successor minted between
-    two creations, are the ordinary ways this breaks, and ``id_certain`` is
-    where a row says which case it is in.
-    """
-    out: list[bool] = []
-    forced = len(sightings) <= len(creations)
-    for i, seen in enumerate(sightings):
-        if forced:
-            if seen is None or creations[i] is None or creations[i] >= seen:
-                forced = False
-            elif i + 1 < len(creations) and creations[i + 1] < seen:
-                # A second creation got in before this id was named, so either
-                # of them could own it. Strictly before: the id an envelope
-                # mints goes back in the result, so escalate.raise naming the
-                # task it supersedes leaves its own successor out of the running.
-                forced = False
-        out.append(forced)
-    return out
-
-
-def _identify(pending: list, admissible) -> tuple[int, bool | None]:
-    """
-    Which outstanding creation an envelope is about, where the protocol says.
-
-    The id is in the result of the creating call, so the usual answer is "the
-    oldest unclaimed one". Often the protocol knows better. A coordinator
-    accepts a vote from an invited participant, an acceptance from the named
-    recipient, and declares a lapse once the deadline has passed. An envelope
-    that was accepted therefore rules out every outstanding candidate the
-    coordinator would have refused it for, and where one candidate is left the
-    pairing is a reading.
-
-    Returns the index to take and how far the protocol settled it: ``True``
-    settled, ``False`` narrowed the field, ``None`` left it to the ordering.
-    """
-    if not pending:
-        return 0, None
-    allowed = [i for i, item in enumerate(pending) if admissible(item)]
-    if len(allowed) == 1:
-        return allowed[0], True
-    if allowed:
-        return allowed[0], False
-    return 0, None
-
-
 def _deadline_passed(w: _Whisper, arrived: pd.Timestamp | None) -> bool:
     """
     Whether this whisper's deadline had expired when a lapse notice arrived.
@@ -292,9 +232,15 @@ class _Creation:
     criticality: str | None = None
     risk_tier: str | None = None
     supersedes: str | None = None
+    #: What the task was given to work on, compared with a stored task's.
+    input: Any = None
     #: Attributes a successor took from the task it replaces rather than from
     #: its own spec. What was inherited is only as certain as its source.
     inherited: frozenset[str] = frozenset()
+    #: The task it made, once the log or server state says, and whether that
+    #: is beyond doubt.
+    task_id: str | None = None
+    id_certain: bool = False
 
 
 @dataclass
@@ -370,11 +316,7 @@ class _Handoff:
     reason: str | None = None
     seq: int | None = None
     pos: int | None = None
-    seen_pos: int | None = None
     id_certain: bool = True
-    #: Set where the protocol identified the id, in which case it decides.
-    #: None leaves the decision to the ordering check.
-    matched_uniquely: bool | None = None
 
 
 @dataclass
@@ -390,11 +332,7 @@ class _Delib:
     votes: list[dict] = field(default_factory=list)
     outcome: str | None = None
     pos: int | None = None
-    seen_pos: int | None = None
     id_certain: bool = True
-    #: Set where the protocol identified the id, in which case it decides.
-    #: None leaves the decision to the ordering check.
-    matched_uniquely: bool | None = None
 
 
 @dataclass
@@ -417,11 +355,7 @@ class _Whisper:
     lapsed_at: pd.Timestamp | None = None
     state: str | None = None
     pos: int | None = None
-    seen_pos: int | None = None
     id_certain: bool = True
-    #: Set where the protocol identified the id, in which case it decides.
-    #: None leaves the decision to the ordering check.
-    matched_uniquely: bool | None = None
 
 
 @dataclass
@@ -436,19 +370,8 @@ class _Index:
     events: list[dict] = field(default_factory=list)
     #: Refused calls the coordinator recorded. Never replayed.
     refusals: list[dict] = field(default_factory=list)
-    #: Task ids in the order the replay first saw them, wherever they appeared.
-    #: Derived from the events table instead, this missed every id that
-    #: arrives nested, as handoff.propose's do.
-    task_order: list[str] = field(default_factory=list)
-    #: Where each id was first seen, as a log position. Positions rather than
-    #: seq numbers: two exports concatenated repeat their seq numbers, and a
-    #: position is always present and always increasing.
-    first_seen: dict[str, int] = field(default_factory=dict)
-    #: Every creation envelope, in order, and the id each was attributed to as
-    #: the replay went. Kept so the attribution can be revisited once server
-    #: state has been consulted.
+    #: Every creation envelope, in order, with the task it is taken to have made.
     creations: list[_Creation] = field(default_factory=list)
-    claimed_by: list[str | None] = field(default_factory=list)
 
 
 def _refusal_row(entry: dict, workspace: str | None) -> dict:
@@ -481,23 +404,12 @@ def _refusal_row(entry: dict, workspace: str | None) -> dict:
 
 def _replay(chain: Chain) -> _Index:  # noqa: C901 - one pass, one branch per method
     ix = _Index()
-    # Deliberation, whisper and handoff ids are minted by the coordinator and
-    # returned in the result. They are recoverable because every later envelope
-    # names the id it acts on, so an opening envelope is matched to the first
-    # id seen for it. `all_*` keeps the openings in order for the pairing check
-    # afterwards; `pending_*` is what is still unmatched.
-    all_delib: list[_Delib] = []
-    all_whisper: list[_Whisper] = []
-    all_handoff: list[_Handoff] = []
-    pending_delib: list[_Delib] = []
-    pending_whisper: list[_Whisper] = []
-    pending_handoff: list[_Handoff] = []
-    #: What was matched, in the order it was matched, and whether every match
-    #: came off the front of the queue. A match made on evidence rather than on
-    #: order leaves the queue out of step, and the ordering check then
-    #: describes a different sequence from the one that happened.
-    done: dict[str, list] = {"delib": [], "whisper": [], "handoff": []}
-    in_order: dict[str, bool] = {"delib": True, "whisper": True, "handoff": True}
+    # The coordinator gives an id to a task, a whisper, a deliberation and a
+    # handoff, and returns it in the result. Where the log settles which call
+    # made an id, the call is given it as it is replayed. The other calls wait
+    # in `openings` until a later envelope names an id they could have made.
+    origins = Origins(chain.events)
+    openings = {name: Openings(origins) for name in set(MAKERS.values())}
     # The workspace defaults a creation inherits. Both are in the log, on
     # workspace.create, and both change what a task is: a task.create that
     # names no mode takes the workspace's, and under modes/1.0 a trial task
@@ -519,33 +431,52 @@ def _replay(chain: Chain) -> _Index:  # noqa: C901 - one pass, one branch per me
             return bool(spec["review_required"])
         return None
 
-    def task(tid: str | None, pos: int | None = None) -> _Task | None:
+    def task(tid: str | None) -> _Task | None:
         """
         The task this id names, attributing a creation to it on first sight.
 
-        An id becomes visible only when an envelope names it, and the earliest
-        unclaimed creation is the one that most likely made it. That
-        attribution is provisional: server state settles it properly later, and
-        where the evidence leaves it open the row says so. It is made here
-        because the replay reads it as it goes.
+        Where the log does not settle which creation made the id, one that
+        could have made it is attributed here, and the row says whether another
+        could have. Server state may correct it later. It is made here because
+        the replay reads it as it goes.
         """
         if not tid:
             return None
         if tid not in ix.tasks:
             t = ix.tasks[tid] = _Task(task_id=tid)
-            ix.task_order.append(tid)
-            if pos is not None:
-                ix.first_seen[tid] = pos
-            for i, owner in enumerate(ix.claimed_by):
-                if owner is None:
-                    ix.claimed_by[i] = tid
-                    t.attribute(ix.creations[i])
-                    break
+            made, t.id_certain = openings["task_id"].claim(tid)
+            if made is not None:
+                made.task_id, made.id_certain = tid, t.id_certain
+                t.attribute(made)
         return ix.tasks[tid]
 
     def created(made: _Creation) -> None:
         ix.creations.append(made)
-        ix.claimed_by.append(None)
+        made.task_id = origins.made.get(made.pos)
+        if made.task_id is None:
+            openings["task_id"].add(made.pos, made)
+            return
+        made.id_certain = True
+        ix.tasks.setdefault(made.task_id, _Task(task_id=made.task_id)).attribute(made)
+
+    def began(name: str, registry: dict, item: Any) -> None:
+        """A whisper, deliberation or handoff as its opening envelope gives it."""
+        made = origins.made.get(item.pos)
+        if made is None or made in registry:
+            openings[name].add(item.pos, item)
+            return
+        setattr(item, name, made)
+        registry[made] = item
+
+    def acted_on(name: str, registry: dict, i: Any, admits: Any = lambda item: True) -> Any:
+        """The whisper, deliberation or handoff an envelope names, matched to its opening on first sight."""
+        if i and i not in registry:
+            item, sure = openings[name].claim(i, admits)
+            if item is not None:
+                setattr(item, name, i)
+                item.id_certain = sure
+                registry[i] = item
+        return registry.get(i)
 
     for pos, entry in enumerate(chain.events):
         if not isinstance(entry, dict):
@@ -577,7 +508,7 @@ def _replay(chain: Chain) -> _Index:  # noqa: C901 - one pass, one branch per me
         tid = tid if isinstance(tid, str) else None
 
         if tid:
-            task(tid, pos)
+            task(tid)
         ix.events.append({
             "seq": seq,
             "workspace": p.get("workspace") or chain.workspace,
@@ -637,7 +568,7 @@ def _replay(chain: Chain) -> _Index:  # noqa: C901 - one pass, one branch per me
                 original_assignee=assignee, assignee=assignee,
                 mode=mode, review_required=review_rule(p, mode), created_at=ts,
                 criticality=hints.get("criticality"), risk_tier=hints.get("risk_tier"),
-                confidence=_decimal(hints.get("confidence")),
+                confidence=_decimal(hints.get("confidence")), input=p.get("input"),
             ))
 
         elif method == "task.update" and tid:
@@ -808,7 +739,8 @@ def _replay(chain: Chain) -> _Index:  # noqa: C901 - one pass, one branch per me
                 delegator=actor, original_assignee=spec.get("assignee"),
                 assignee=spec.get("assignee"), mode=mode,
                 review_required=True if keeps_review else review_rule({}, mode),
-                created_at=ts, supersedes=orig, inherited=frozenset(inherited)))
+                created_at=ts, supersedes=orig, input=spec.get("input"),
+                inherited=frozenset(inherited)))
 
         elif method == "control.cancel" and tid:
             t = task(tid)
@@ -832,7 +764,8 @@ def _replay(chain: Chain) -> _Index:  # noqa: C901 - one pass, one branch per me
                 pos=pos, kind=spec.get("kind"), delegator=actor,
                 original_assignee=assignee, assignee=assignee, mode=mode,
                 review_required=True if keeps_review else review_rule(spec, mode),
-                created_at=ts, supersedes=tid, inherited=frozenset(inherited)))
+                created_at=ts, supersedes=tid, input=spec.get("input"),
+                inherited=frozenset(inherited)))
 
         elif method == "control.pause" and tid and p.get("scope", "task") == "task":
             t = task(tid)
@@ -846,37 +779,19 @@ def _replay(chain: Chain) -> _Index:  # noqa: C901 - one pass, one branch per me
             t.paused_from = None
 
         elif method == "deliberate.open":
-            d_open = _Delib(
+            began("deliberation_id", ix.delibs, _Delib(
                 deliberation_id="", task_id=tid, opener=actor, rule=p.get("rule"),
                 question=p.get("question"), opened_at=ts, pos=pos,
                 participants=_as_list(p.get("to") or p.get("participants")),
-            )
-            # A caller may name the id itself, and the coordinator honours it.
-            # The opening is then identified by its own envelope, and the
-            # ordering check skips it.
-            given = p.get("deliberation_id")
-            if isinstance(given, str) and given and given not in ix.delibs:
-                d_open.deliberation_id, d_open.matched_uniquely = given, True
-                ix.delibs[given] = d_open
-            else:
-                all_delib.append(d_open)
-                pending_delib.append(d_open)
+            ))
 
         elif method in ("deliberate.vote", "deliberate.comment", "deliberate.close"):
-            did = p.get("deliberation_id")
-            if did and did not in ix.delibs and pending_delib:
-                # A vote is accepted from an invited participant, so an accepted
-                # vote names a deliberation the voter belongs to.
-                idx, sure = (_identify(pending_delib, lambda d: actor in d.participants)
-                             if method == "deliberate.vote" else (0, None))
-                d_open = pending_delib.pop(idx)
-                d_open.deliberation_id = did
-                d_open.seen_pos = pos
-                d_open.matched_uniquely = sure
-                in_order["delib"] = in_order["delib"] and idx == 0
-                ix.delibs[did] = d_open
-                done["delib"].append(d_open)
-            d_open = ix.delibs.get(did)
+            # A vote is accepted from an invited participant, so an accepted
+            # vote names a deliberation the voter belongs to.
+            d_open = (acted_on("deliberation_id", ix.delibs, p.get("deliberation_id"),
+                               lambda d: actor in d.participants)
+                      if method == "deliberate.vote"
+                      else acted_on("deliberation_id", ix.delibs, p.get("deliberation_id")))
             if d_open is None:
                 continue
             if method == "deliberate.vote":
@@ -892,18 +807,11 @@ def _replay(chain: Chain) -> _Index:  # noqa: C901 - one pass, one branch per me
                 d_open.closed_at = ts
 
         elif method == "whisper.ask":
-            w = _Whisper(
+            began("whisper_id", ix.whispers, _Whisper(
                 whisper_id="", task_id=tid, asker=actor, question=p.get("question"),
                 asked_at=ts, arrived_at=arrived or ts, deadline_ms=p.get("deadline_ms"),
                 pos=pos, askee=_as_list(p.get("to")), had_options=bool(p.get("options")),
-            )
-            given = p.get("whisper_id")
-            if isinstance(given, str) and given and given not in ix.whispers:
-                w.whisper_id, w.matched_uniquely = given, True
-                ix.whispers[given] = w
-            else:
-                all_whisper.append(w)
-                pending_whisper.append(w)
+            ))
 
         elif method in ("whisper.answer", "notify.message"):
             # notify.message is how the coordinator announces a lapse: it
@@ -913,25 +821,15 @@ def _replay(chain: Chain) -> _Index:  # noqa: C901 - one pass, one branch per me
             # "the deadline passed and the default stood".
             if method == "notify.message" and p.get("kind") != "whisper_lapsed":
                 continue
-            wid = p.get("whisper_id")
-            if wid and wid not in ix.whispers and pending_whisper:
-                # A lapse concerns a whisper whose deadline had passed. An
-                # answer comes from someone the whisper was addressed to, or
-                # from any member where it was addressed to a group or the
-                # workspace.
-                if method == "notify.message":
-                    when = arrived or ts
-                    idx, sure = _identify(pending_whisper, lambda w: _deadline_passed(w, when))
-                else:
-                    idx, sure = _identify(pending_whisper, lambda w: _may_answer(w, actor))
-                w = pending_whisper.pop(idx)
-                w.whisper_id = wid
-                w.seen_pos = pos
-                w.matched_uniquely = sure
-                in_order["whisper"] = in_order["whisper"] and idx == 0
-                ix.whispers[wid] = w
-                done["whisper"].append(w)
-            w = ix.whispers.get(wid)
+            # A lapse concerns a whisper whose deadline had passed. An answer
+            # comes from someone the whisper was addressed to, or from any
+            # member where it was addressed to a group or the workspace.
+            when = arrived or ts
+            w = (acted_on("whisper_id", ix.whispers, p.get("whisper_id"),
+                          lambda w: _deadline_passed(w, when))
+                 if method == "notify.message"
+                 else acted_on("whisper_id", ix.whispers, p.get("whisper_id"),
+                               lambda w: _may_answer(w, actor)))
             if w is None:
                 continue
             if method == "notify.message":
@@ -950,37 +848,20 @@ def _replay(chain: Chain) -> _Index:  # noqa: C901 - one pass, one branch per me
             ids = [x.get("task_id") for x in _as_list(p.get("tasks"))
                    if isinstance(x, dict) and isinstance(x.get("task_id"), str)]
             for t_id in ids:
-                task(t_id, pos)
-            h = _Handoff(handoff_id="", proposer=actor, recipient=p.get("to"),
-                         task_ids=ids, proposed_at=ts, seq=seq, pos=pos)
-            given = p.get("handoff_id")
-            if isinstance(given, str) and given and given not in ix.handoffs:
-                h.handoff_id, h.matched_uniquely = given, True
-                ix.handoffs[given] = h
-            else:
-                all_handoff.append(h)
-                pending_handoff.append(h)
+                task(t_id)
+            began("handoff_id", ix.handoffs, _Handoff(
+                handoff_id="", proposer=actor, recipient=p.get("to"),
+                task_ids=ids, proposed_at=ts, seq=seq, pos=pos))
 
         elif method in ("handoff.accept", "handoff.decline"):
-            hid = p.get("handoff_id")
-            if hid and hid not in ix.handoffs and pending_handoff:
-                # The named recipient is the one who may accept a direct offer,
-                # so an acceptance the coordinator recorded names an offer made
-                # to the acceptor or to a group. Anyone may record a decline,
-                # so a decline leaves the field as it was.
-                idx, sure = (_identify(
-                    pending_handoff,
-                    lambda h: str(h.recipient or "").startswith("group:")
-                    or h.recipient == actor)
-                    if method == "handoff.accept" else (0, None))
-                h = pending_handoff.pop(idx)
-                h.handoff_id = hid
-                h.seen_pos = pos
-                h.matched_uniquely = sure
-                in_order["handoff"] = in_order["handoff"] and idx == 0
-                ix.handoffs[hid] = h
-                done["handoff"].append(h)
-            h = ix.handoffs.get(hid)
+            # The named recipient is the one who may accept a direct offer, so
+            # an acceptance the coordinator recorded names an offer made to the
+            # acceptor or to a group. Anyone may record a decline.
+            h = (acted_on("handoff_id", ix.handoffs, p.get("handoff_id"),
+                          lambda h: str(h.recipient or "").startswith("group:")
+                          or h.recipient == actor)
+                 if method == "handoff.accept"
+                 else acted_on("handoff_id", ix.handoffs, p.get("handoff_id")))
             if h is None:
                 continue
             if method == "handoff.decline":
@@ -998,7 +879,7 @@ def _replay(chain: Chain) -> _Index:  # noqa: C901 - one pass, one branch per me
                 h.accepted = list(taken)
                 # Accepting is the moment responsibility moves.
                 for t_id in taken:
-                    moved = task(t_id, pos)
+                    moved = task(t_id)
                     if moved is not None:
                         moved.assignee, moved.assignee_moved = actor, True
 
@@ -1014,8 +895,7 @@ def _replay(chain: Chain) -> _Index:  # noqa: C901 - one pass, one branch per me
                 # is left as it was and flagged as uncertain.
                 task(tid).assignee_certain = False
 
-    _resolve(ix, chain, all_delib, all_whisper, all_handoff,
-             pending_delib, pending_whisper, pending_handoff, done, in_order)
+    _resolve(ix, chain, openings)
     _merge_state(ix, chain)
     return ix
 
@@ -1036,40 +916,21 @@ def _implicit_reviewers(ix: _Index, producer: str | None, assignee: str | None) 
             and m.get("kind") == "human" and m.get("left_at") is None]
 
 
-def _resolve(ix: _Index, chain: Chain,
-             all_delib: list[_Delib], all_whisper: list[_Whisper],
-             all_handoff: list[_Handoff], pending_delib: list[_Delib],
-             pending_whisper: list[_Whisper], pending_handoff: list[_Handoff],
-             done: dict[str, list], in_order: dict[str, bool]) -> None:
+def _resolve(ix: _Index, chain: Chain, openings: dict[str, Openings]) -> None:
     """
-    Attach the ids the coordinator minted to the creations that produced them.
+    Name what the replay left without an id.
 
-    A task, whisper, deliberation or handoff id is generated server-side and
-    returned in the *result*. The audit log records envelopes, so an id
-    becomes visible when a later envelope acts on it. Two consequences, both
-    handled here.
-
-    Something acted on later is matched by that id, in order, and the ordering
-    is checked: where it is forced by the log the row says so, and where it is
-    a guess the row says that instead. Something created and left alone has
-    its id in server state alone: it is matched there where the source carried
-    it, and otherwise given a synthetic id so the count stays right.
+    A task, whisper, deliberation or handoff that nothing acted on has an id
+    the log may not show. It is matched in server state where the source
+    carried it, and otherwise given a synthetic id so the count stays right.
     """
     _resolve_tasks(ix, chain)
     state = chain.state or {}
-
-    for items, kind in ((all_delib, "delib"), (all_whisper, "whisper"),
-                        (all_handoff, "handoff")):
-        forced = (_forced_prefix([x.pos for x in items], [x.seen_pos for x in done[kind]])
-                  if in_order[kind] else [False] * len(done[kind]))
-        for i, x in enumerate(done[kind]):
-            x.id_certain = forced[i] if x.matched_uniquely is None else x.matched_uniquely
-
-    _resolve_pending(ix.delibs, pending_delib, state.get("deliberations") or {},
+    _resolve_pending(ix.delibs, openings["deliberation_id"], state.get("deliberations") or {},
                      "opened_at", "deliberation_id", "deliberation")
-    _resolve_pending(ix.whispers, pending_whisper, state.get("whispers") or {},
+    _resolve_pending(ix.whispers, openings["whisper_id"], state.get("whispers") or {},
                      "asked_at", "whisper_id", "whisper")
-    _resolve_pending(ix.handoffs, pending_handoff, state.get("handoffs") or {},
+    _resolve_pending(ix.handoffs, openings["handoff_id"], state.get("handoffs") or {},
                      "proposed_at", "handoff_id", "handoff")
 
     # An acceptance moves work, and an acceptance attached to the wrong
@@ -1110,6 +971,7 @@ def _match_score(src: _Creation, stored: dict) -> int:
     hints = stored.get("routing_hints") if isinstance(stored.get("routing_hints"), dict) else {}
     return (
         _agree(src.kind, stored.get("kind"), absence_counts=False)
+        + _agree(src.input, stored.get("input"), absence_counts=False)
         + _agree(src.delegator, stored.get("delegator"), absence_counts=False)
         + _agree(src.mode, stored.get("mode"), absence_counts=False)
         + _agree(src.review_required, stored.get("review_required"), absence_counts=False)
@@ -1120,8 +982,8 @@ def _match_score(src: _Creation, stored: dict) -> int:
     )
 
 
-def _assign_group(srcs: list[_Creation], candidates: list[str], stored: dict,
-                  preferred: list[str | None], forced: list[bool]) -> list[tuple[str | None, bool]]:
+def _assign_group(srcs: list[_Creation], candidates: list[str],
+                  stored: dict) -> list[tuple[str | None, bool]]:
     """
     Match creations to stored tasks created in the same millisecond.
 
@@ -1131,43 +993,39 @@ def _assign_group(srcs: list[_Creation], candidates: list[str], stored: dict,
     first: the pair whose best candidate beats its runner-up by the widest
     margin, then the next, until one side runs out.
 
-    Where two stored tasks agree with a creation equally well, the ordering
-    evidence decides: ``preferred`` is the id the replay attributed to this
-    creation from the order ids appeared, and ``forced`` says whether that
-    attribution was the only one the log allows. A tie settled that way is as
-    certain as the ordering was; a tie left to chance is reported as one.
+    A creation agrees with its own task as far as the two can agree, so a match
+    is certain where no other task agrees as well. A task matched on a tie may
+    belong to another creation, so it stays in the comparison. In a tie the
+    task the replay attributed to the creation is taken.
     """
+    score = {(si, tid): _match_score(src, stored[tid])
+             for si, src in enumerate(srcs) for tid in candidates}
     out: dict[int, tuple[str | None, bool]] = {}
-    left = list(range(len(srcs)))
-    right = list(candidates)
+    left, right = list(range(len(srcs))), list(candidates)
+    tied: list[str] = []
     while left and right:
         best: tuple | None = None
         for si in left:
-            scored = sorted(
-                ((_match_score(srcs[si], stored[tid]), 0 if tid == preferred[si] else 1, tid)
-                 for tid in right),
-                key=lambda triple: (-triple[0], triple[1], triple[2]))
-            top_score, _, top_id = scored[0]
-            margin = top_score - scored[1][0] if len(scored) > 1 else None
+            top = min(right, key=lambda tid: (-score[si, tid], tid != srcs[si].task_id, tid))
+            margin = score[si, top] - max((score[si, tid] for tid in right + tied if tid != top),
+                                          default=float("-inf"))
             # Widest margin first, then highest score, then creation order,
             # which keeps the result deterministic.
-            key = (-(margin if margin is not None else 10**6), -top_score, si)
+            key = (-margin, -score[si, top], si)
             if best is None or key < best[0]:
-                best = (key, si, top_id, margin)
-        _, si, tid, margin = best
-        sure = margin is None or margin > 0 or (tid == preferred[si] and forced[si])
+                best = (key, si, top, margin > 0)
+        _, si, tid, sure = best
         out[si] = (tid, sure)
         left.remove(si)
         right.remove(tid)
-    for si in left:
-        out[si] = (None, False)
-    return [out[i] for i in range(len(srcs))]
+        if not sure:
+            tied.append(tid)
+    return [out.get(si, (None, False)) for si in range(len(srcs))]
 
 
-def _pair_with_state(ix: _Index, chain: Chain,
-                     forced: list[bool]) -> tuple[list[str | None], list[bool]]:
+def _pair_with_state(creations: list[_Creation], stored: dict[str, dict]) -> None:
     """
-    Pair creations to the ids server state holds, using what the two agree on.
+    Pair the creations the log left open to the tasks server state holds.
 
     State names every task that exists, so the pairing is a bijection, but the
     only ordering the log and the snapshot share is the creation timestamp, and
@@ -1178,78 +1036,56 @@ def _pair_with_state(ix: _Index, chain: Chain,
 
     So within a timestamp the creation is matched to the stored task that
     agrees with it about what it was created as, and where two agree equally
-    the order the ids appeared in the log decides, with the certainty that
-    ordering carries. Where both leave it open the row is marked uncertain.
+    the replay's attribution stands. Where both leave it open the row is marked
+    uncertain, and so is every row where the log and the snapshot hold different
+    numbers of tasks.
     """
-    stored = (chain.state or {}).get("tasks") or {}
     groups: dict[str, list[str]] = {}
     for tid, body in stored.items():
-        if isinstance(body, dict):
-            groups.setdefault(str(body.get("created_at") or ""), []).append(tid)
-    ordered = sorted(groups)
+        groups.setdefault(str(body.get("created_at") or ""), []).append(tid)
 
     # Creations are dealt out to the timestamp groups in order, as many to each
     # group as that group holds ids. Which creation gets which id inside a
     # group is then settled on the evidence rather than on the order.
-    n = len(ix.creations)
-    out: list[str | None] = [None] * n
-    certain: list[bool] = [False] * n
     i = 0
-    for key in ordered:
-        members = groups[key]
-        take = ix.creations[i:i + len(members)]
-        if not take:
-            break
-        assigned = _assign_group(take, members, stored,
-                                 ix.claimed_by[i:i + len(take)], forced[i:i + len(take)])
-        for offset, (tid, sure) in enumerate(assigned):
-            out[i + offset] = tid
-            certain[i + offset] = sure
+    for key in sorted(groups):
+        take = creations[i:i + len(groups[key])]
+        for made, (tid, sure) in zip(take, _assign_group(take, groups[key], stored)):
+            made.task_id, made.id_certain = tid, sure and len(creations) == len(stored)
         i += len(take)
-    return out, certain
+    for made in creations[i:]:
+        made.task_id, made.id_certain = None, False
 
 
 def _resolve_tasks(ix: _Index, chain: Chain) -> None:
     """
     Settle which creation made which task.
 
-    The replay attributed each creation to the first unclaimed id it saw, which
-    is right where work proceeds one task at a time and a guess where work
-    interleaves. Server state settles it properly, by what the creation and the
-    stored task agree they are; from envelopes alone the replay's own
-    attribution stands and ``id_certain`` says how far it can be trusted. A
-    creation that matches no observed id is given one marked ``unidentified``,
-    so the count stays right.
+    The replay gave each creation the task the log says it made or, where the
+    log leaves that open, one it could have made. Server state settles the open
+    ones, by what the creation and the stored task agree they are. From
+    envelopes alone the replay's own attribution stands and ``id_certain`` says
+    how far it can be trusted. A creation that matches no id is given one
+    marked ``unidentified``, so the count stays right.
     """
-    if not ix.creations:
-        return
-
-    # What the order of appearance settles on its own, per creation.
-    prefix = _forced_prefix([c.pos for c in ix.creations],
-                            [ix.first_seen.get(t) for t in ix.task_order])
-    forced = [prefix[i] if i < len(prefix) else False for i in range(len(ix.creations))]
-
     if chain.has_state:
-        targets, certain = _pair_with_state(ix, chain, forced)
+        stored = {tid: body for tid, body in ((chain.state or {}).get("tasks") or {}).items()
+                  if isinstance(body, dict)}
+        settled = {c.task_id for c in ix.creations if c.id_certain}
+        unsettled = [c for c in ix.creations if not c.id_certain]
         # Detach first, so a creation moving from one task to another takes
         # its kind with it.
-        for owner in ix.claimed_by:
-            if owner and owner in ix.tasks:
-                ix.tasks[owner].attribute(None)
-    else:
-        targets = list(ix.claimed_by)
-        certain = forced
+        for made in unsettled:
+            if made.task_id in ix.tasks:
+                ix.tasks[made.task_id].attribute(None)
+        _pair_with_state(unsettled, {tid: body for tid, body in stored.items() if tid not in settled})
 
     attributed: list[tuple[_Creation, _Task]] = []
     for i, made in enumerate(ix.creations):
-        tid, sure = targets[i], certain[i]
-        if not tid:
-            tid, sure = f"(unidentified-{i})", False
-        t = ix.tasks.get(tid)
-        if t is None:
-            t = ix.tasks[tid] = _Task(task_id=tid)
+        tid = made.task_id or f"(unidentified-{i})"
+        t = ix.tasks.setdefault(tid, _Task(task_id=tid))
         t.attribute(made)
-        t.id_certain = sure
+        t.id_certain = made.id_certain
         attributed.append((made, t))
 
     if not chain.has_state:
@@ -1270,7 +1106,7 @@ def _resolve_tasks(ix: _Index, chain: Chain) -> None:
         t.task_id = tid
 
 
-def _resolve_pending(registry: dict, pending: list, state_items: dict,
+def _resolve_pending(registry: dict, openings: Openings, state_items: dict,
                      time_field: str, id_attr: str, label: str) -> None:
     """
     Give an id to every creation the envelope stream left unnamed.
@@ -1281,6 +1117,7 @@ def _resolve_pending(registry: dict, pending: list, state_items: dict,
     serialises for this kind of record: a misspelt field reads as empty on
     every record, and the sort falls through to the id.
     """
+    pending = openings.waiting
     if not pending:
         return
     unobserved = sorted(
@@ -1289,9 +1126,10 @@ def _resolve_pending(registry: dict, pending: list, state_items: dict,
     times = [str((state_items[k] or {}).get(time_field) or "") for k in unobserved]
     # Exact when there are as many candidates as creations and their recorded
     # times are distinct, because then the recorded order is the creation
-    # order. A tie falls through to the id, which is random.
+    # order. A tie falls through to the id, which is random, and an id given to
+    # another opening on a guess may belong to one of these.
     exact = (len(unobserved) == len(pending) and all(times)
-             and len(set(times)) == len(times))
+             and len(set(times)) == len(times) and not openings.guessed)
     for i, item in enumerate(pending):
         real = unobserved[i] if i < len(unobserved) else f"(unidentified-{label}-{i})"
         setattr(item, id_attr, real)
@@ -1575,9 +1413,12 @@ class Frames:
     routing: pd.DataFrame
     refusals: pd.DataFrame
     #: The seq of the entry that created each task, as the replay paired them.
-    #: A creation names no id, so the pairing is as certain as ``id_certain``
-    #: in tasks says. The ledgers read a task's input from its creation here.
+    #: The pairing is as certain as ``id_certain`` in tasks says. The ledgers
+    #: read a task's input from its creation here.
     created: dict[str, int] = field(default_factory=dict, repr=False)
+    #: The seq of the entry that asked each whisper, where that is certain. The
+    #: ledgers attach an answer to its question here.
+    asked: dict[str, int] = field(default_factory=dict, repr=False)
 
     def __getitem__(self, name: str) -> pd.DataFrame:
         if name not in schema.BY_NAME:
@@ -1845,15 +1686,13 @@ def frames(chain: Chain) -> Frames:
             "id_certain": h.id_certain,
         })
 
-    created: dict[str, int] = {}
-    for tid, t in tasks_by_id.items():
-        if t.created_pos is not None and 0 <= t.created_pos < len(chain.events):
-            seq = chain.events[t.created_pos].get("seq")
-            if isinstance(seq, int):
-                created[tid] = seq
+    def seqs(positions: dict[str, int | None]) -> dict[str, int]:
+        found = {i: chain.events[p].get("seq") for i, p in positions.items() if p is not None}
+        return {i: seq for i, seq in found.items() if isinstance(seq, int)}
 
     return Frames(
-        created=created,
+        created=seqs({tid: t.created_pos for tid, t in tasks_by_id.items()}),
+        asked=seqs({wid: w.pos for wid, w in ix.whispers.items() if w.id_certain}),
         chain=chain,
         events=_enforce(schema.EVENTS, ix.events),
         tasks=_enforce(schema.TASKS, task_rows),

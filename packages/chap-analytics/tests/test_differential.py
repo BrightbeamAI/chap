@@ -13,6 +13,10 @@ Refused calls are skipped, because the coordinator records accepted calls
 alone and a chain in the wild is made of those. What is left is a chain the
 coordinator accepted in full.
 
+Each workspace is read from the log the coordinator writes, whose entries name
+what each call made, from the log a coordinator before 0.3.7 would have written,
+and from that log with times that say nothing.
+
 Rows the projection marks ``id_certain`` false are exempt from the per-row
 comparisons alone: the counts, the invariants and the stateful read are all
 checked unconditionally, and a floor on how many rows are certain is asserted
@@ -32,6 +36,7 @@ from chap_coordinator import Coordinator, CoordinatorOptions  # noqa: E402
 
 from chap_analytics import frames, from_coordinator  # noqa: E402
 from chap_analytics.load import Chain  # noqa: E402
+from older_logs import before_made  # noqa: E402
 
 PROFILES = ["core/1.0", "review/1.0", "whisper/1.0", "deliberation/1.0",
             "handoff/1.0", "control/1.0", "routing/1.0"]
@@ -222,11 +227,16 @@ def workspace(seed: int) -> Fuzzer:
     return f
 
 
-def read_both(f: Fuzzer):
+def read_all(f: Fuzzer):
     entries = f.call("audit.read", {})["entries"]
-    return {"envelopes": frames(Chain(workspace="w", events=entries, state=None,
-                                      source="audit.read")),
-            "state": frames(from_coordinator(f.coord, workspace="w"))}
+    logs = {"log": entries, "log before 0.3.7": before_made(entries),
+            "order alone": before_made(entries, other_clock=True)}
+    stateful = from_coordinator(f.coord, workspace="w")
+    return {**{label: frames(Chain(workspace="w", events=events, state=None, source="audit.read"))
+               for label, events in logs.items()},
+            "state": frames(stateful),
+            "state before 0.3.7": frames(Chain(workspace="w", events=before_made(stateful.events),
+                                               state=stateful.state, source="coordinator"))}
 
 
 SEEDS = list(range(120))
@@ -242,7 +252,7 @@ def sure(df: pd.DataFrame, key: str, ident: str):
 def test_both_reads_match_the_coordinator_that_produced_the_chain(seed):
     f = workspace(seed)
     ws = f.ws
-    for label, frame in read_both(f).items():
+    for label, frame in read_all(f).items():
         tasks = frame.tasks.set_index("task_id")
         assert len(tasks) == len(ws.tasks), (
             f"{label}: {len(tasks)} task rows against {len(ws.tasks)} tasks")
@@ -316,7 +326,7 @@ def test_the_corrected_artefact_is_reconstructed_as_the_coordinator_computed_it(
         stored.setdefault(art.task_id, []).append(art)
     for arts in stored.values():
         arts.sort(key=lambda a: a.ts)
-    for label, frame in read_both(f).items():
+    for label, frame in read_all(f).items():
         for tid, group in frame.overrides.sort_values("seq").groupby("task_id", sort=False):
             arts = stored.get(tid, [])
             assert len(group) == len(arts), f"{label}: override count on {tid}"
@@ -331,20 +341,21 @@ def test_a_stateful_read_has_nothing_left_to_infer(seed):
     # throughout, except where two tasks are indistinguishable; even then,
     # what the row says about them has to be what the coordinator holds.
     f = workspace(seed)
-    frame = read_both(f)["state"]
-    tasks = frame.tasks.set_index("task_id")
-    for tid, task in f.ws.tasks.items():
-        assert tasks.loc[tid, "state"] == task.state, tid
-        assert tasks.loc[tid, "kind"] == task.kind, tid
-        assert tasks.loc[tid, "assignee"] == task.assignee, tid
-        assert tasks.loc[tid, "mode"] == task.mode, tid
-    assert bool(tasks["assignee_certain"].all())
+    read = read_all(f)
+    for label in ("state", "state before 0.3.7"):
+        tasks = read[label].tasks.set_index("task_id")
+        for tid, task in f.ws.tasks.items():
+            assert tasks.loc[tid, "state"] == task.state, f"{label} {tid}"
+            assert tasks.loc[tid, "kind"] == task.kind, f"{label} {tid}"
+            assert tasks.loc[tid, "assignee"] == task.assignee, f"{label} {tid}"
+            assert tasks.loc[tid, "mode"] == task.mode, f"{label} {tid}"
+        assert bool(tasks["assignee_certain"].all()), label
 
 
 @pytest.mark.parametrize("seed", SEEDS)
 def test_the_invariants_hold_whatever_the_chain_looks_like(seed):
     f = workspace(seed)
-    for label, frame in read_both(f).items():
+    for label, frame in read_all(f).items():
         latency = frame.decisions["latency_s"].dropna()
         assert (latency >= 0).all(), f"{label}: a decision before the review it answers"
         assert frame.overrides["n_ops"].sum() == len(frame.patch_ops), \
@@ -370,24 +381,30 @@ def test_the_invariants_hold_whatever_the_chain_looks_like(seed):
             "completed_without_review", "declined", "open"}, f"{label}: an outcome outside the enum"
 
 
-#: How much of an envelope-only read the projection vouches for, measured over
-#: the seed set. A floor rather than a target: falling below it means the
-#: pairing has got worse, or an exemption has grown to hide a defect, and
-#: either is a regression even though every remaining assertion still passes.
-CERTAIN_FLOOR = {"tasks": 0.35, "whispers": 0.45, "deliberations": 0.65, "handoffs": 0.45}
+#: How much of a read without server state the projection vouches for, measured
+#: over the seed set. The log a coordinator writes from 0.3.7 leaves nothing to
+#: infer. The others are floors rather than targets: falling below one means the
+#: pairing has got worse, or an exemption has grown to hide a defect, and either
+#: is a regression even though every remaining assertion still passes.
+CERTAIN = {
+    "log": {"tasks": 1, "whispers": 1, "deliberations": 1, "handoffs": 1},
+    "log before 0.3.7": {"tasks": 0.45, "whispers": 0.6, "deliberations": 0.75, "handoffs": 0.6},
+    "order alone": {"tasks": 0.45, "whispers": 0.6, "deliberations": 0.75, "handoffs": 0.6},
+}
 
 
-def test_the_envelope_only_read_vouches_for_enough_of_itself():
-    counts = {name: [0, 0] for name in CERTAIN_FLOOR}
+def test_a_read_without_state_vouches_for_enough_of_itself():
+    counts = {label: {name: [0, 0] for name in floors} for label, floors in CERTAIN.items()}
     for seed in SEEDS:
-        frame = read_both(workspace(seed))["envelopes"]
-        for name in counts:
-            df = frame[name]
-            counts[name][0] += int(df["id_certain"].fillna(False).sum())
-            counts[name][1] += len(df)
-    for name, (certain, total) in counts.items():
-        assert total > 0, f"the seed set never produced a {name} row"
-        share = certain / total
-        assert share >= CERTAIN_FLOOR[name], (
-            f"{name}: only {share:.0%} of envelope-only rows are certain, "
-            f"floor is {CERTAIN_FLOOR[name]:.0%}")
+        read = read_all(workspace(seed))
+        for label, tables in counts.items():
+            for name, tally in tables.items():
+                df = read[label][name]
+                tally[0] += int(df["id_certain"].fillna(False).sum())
+                tally[1] += len(df)
+    for label, tables in counts.items():
+        for name, (certain, total) in tables.items():
+            assert total > 0, f"the seed set never produced a {name} row"
+            assert certain / total >= CERTAIN[label][name], (
+                f"{label}: only {certain / total:.0%} of the {name} rows are certain, "
+                f"floor is {CERTAIN[label][name]:.0%}")

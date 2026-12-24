@@ -8,7 +8,7 @@ The code samples call a coordinator in process, through the `@brightbeamai/chap-
 
 `audit.read` filters on `method`, `from`, `task_id` and `outcome`, and your code filters on anything else. Every entry holds `seq` and `arrived`. An accepted call is under `envelope` and, from 0.3.0, a refused one is under `request` with its `outcome`. When the chain is on, the entry also holds `prev_hash`. From 0.3.7 the entry of a call that made a task, or anything else with an id, names it under `made`, as `{ "task_id": "tsk_..." }` for a `task.create`.
 
-In an older log the times often say which task a `task.create` made. The first ten characters after `tsk_` hold the millisecond the task was made in, as Crockford base32, and that millisecond falls between the `arrived` of the entry before the call and the `arrived` of the entry after it. Tasks made within the same millisecond cannot be told apart this way.
+In an older log the times often say which task a `task.create` made. The first ten characters after `tsk_` hold the millisecond the task was made in, as Crockford base32, and that millisecond falls between the `arrived` of the entry before the call and the `arrived` of the entry after it. Tasks made within the same millisecond cannot be told apart this way. [`chap-analytics`](./packages/chap-analytics/) reads a log both ways and marks the tasks it cannot be sure of.
 
 ## Contents
 

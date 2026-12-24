@@ -189,6 +189,6 @@ as the producer wrote it, and the edge lands on a decision node marked
 number and the claim names one of the protocol's artefact ids. `assigned_to`
 names the assignee after any routing or handoff. A snapshot makes that certain,
 and from envelopes alone `assignee_certain` on the `tasks` table says where it
-is inferred. A task whose id had to be inferred from the order of events
-carries `id_certain=False` on its node, so read the lineage of such a task with
-that in mind.
+is inferred. In a log from before `chap-coordinator` 0.3.7 a task may have been
+paired with its creation on a guess. It then carries `id_certain=False` on its
+node, so read the lineage of such a task with that in mind.

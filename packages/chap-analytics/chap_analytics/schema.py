@@ -110,7 +110,7 @@ TASKS = Table(
         _c("delegator", "string", "envelopes", "Who created the task."),
         _c("assignee", "string", "replay", "Current assignee, after any handoff. A task.route reassignment names its choice in the result rather than the envelope, so it is reflected where the source carried server state; see assignee_certain."),
         _c("assignee_certain", "boolean", "derived", "Whether assignee is known to be current. False where a task.route ran and the source could only say who held the task before it. Also false where the assignee was inherited from, or moved by, an offer whose own identity is inferred."),
-        _c("id_certain", "boolean", "derived", "Whether this row's id is paired with its creation envelope beyond doubt. False where the pairing is inferred from the order of events. In that case everything the creation said may belong to a task created around the same moment: kind, delegator, mode, review_required, the routing hints, supersedes, and through review_required the lifecycle columns too. Conservative: also false where the candidates were indistinguishable and the choice therefore changed nothing. Filter on it before drawing a conclusion from a single row."),
+        _c("id_certain", "boolean", "derived", "Whether this row's id is paired with its creation envelope beyond doubt. True where the entry names the id, as chap-coordinator writes it from 0.3.7, and in an older log where the times or the order of the entries leave one creation that could have made it. False where another could have. In that case everything the creation said may belong to a task created around the same moment: kind, delegator, mode, review_required, the routing hints, supersedes, and through review_required the lifecycle columns too. Conservative: also false where the candidates were indistinguishable and the choice therefore changed nothing. Filter on it before drawing a conclusion from a single row."),
         _c("original_assignee", "string", "envelopes", "Assignee at creation, before any reassignment."),
         _c("mode", "string", "envelopes", "shadow, trial or production."),
         _c("review_required", "boolean", "envelopes", "Whether completion depends on a reviewer decision."),
@@ -415,7 +415,7 @@ def _ledger_head(name: str, what: str) -> tuple[Column, ...]:
 
 
 def _certainty(what: str) -> Column:
-    return _c("id_certain", "boolean", "derived", f"Whether {what} rests on a pairing of a task's creation and its id that is beyond doubt. A creation names no id, so from the log alone the pairing can be a guess where work interleaves; tasks.id_certain says the same of the task itself. Filter on it before reading a single row from such a log.")
+    return _c("id_certain", "boolean", "derived", f"Whether {what} rests on a pairing of a task's creation and its id that is beyond doubt. In a log from before chap-coordinator 0.3.7 the creation's entry names no id, so from the log alone the pairing can be a guess where work interleaves; tasks.id_certain says the same of the task itself. Filter on it before reading a single row from such a log.")
 
 
 def _flags(**docs: str) -> tuple[Column, ...]:

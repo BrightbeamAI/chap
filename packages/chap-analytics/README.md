@@ -350,8 +350,8 @@ alone gives three things:
 
 - the outcomes of deliberations and routing decisions, which the server computes
 - the assignee a `task.route` chose
-- which id the server gave to which creation, where the order of events leaves
-  that open
+- in a log from before `chap-coordinator` 0.3.7, which id the server gave to
+  which creation, where the times and the order of the entries leave that open
 
 Without the snapshot, `assignee_certain` and `id_certain` are false on the
 rows this touches, so you can filter them out before drawing a conclusion.

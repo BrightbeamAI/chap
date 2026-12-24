@@ -300,24 +300,31 @@ and twelve hex digits of SHA-256 over the salt and the URI.
 
 ## From `audit.read` alone
 
-A creation names no id, because the coordinator returns the id in the call's
-result, which the log does not record. From the log alone, the tables pair each
-creation with the id that appears next, and `id_certain` in `tasks` says how
-far each pairing holds. Where work interleaves, many pairings are a guess. The
-rows that depend on the pairing carry `id_certain` too:
+From `chap-coordinator` 0.3.7 the entry of a call that made a task, a question,
+a handoff or a deliberation names its id. The tables read the id from there,
+and every pairing is certain.
+
+In an older log the entry holds the call alone, because the coordinator
+returned the id in its answer. The tables then work out which call made each
+id. An id begins with the millisecond it was made in, and that millisecond
+falls between the `arrived` of the entry before the call and the `arrived` of
+the entry after it. Where the times leave more than one call open, the tables
+take the nearest and mark the row as a guess. `id_certain` in `tasks` says which
+rows those are, and the rows that depend on the pairing carry it too:
 
 - a decision's or a judgement's task kind
 - which tasks are judgements, outcomes and failures
 - an outcome's or a failure's task id
 
-A follow-up answer names its question's id, and the question's entry does not.
-From the log alone, an answer is attached to a decision only where one question
-to the person answering was open when they answered.
+A follow-up answer names its question's id. Where that question is known for
+certain, the answer goes to the decision it is about. Otherwise it is attached
+to a decision only where one question to the person answering was open when they
+answered.
 
-For a workspace whose work interleaves, read the ledgers from a store or an
-in-process coordinator, where the pairing is settled. `from_url` reads the log
-alone, and so does `from_json` unless the file is a workspace snapshot. Every
-row's link to its entry holds either way.
+For an older log whose calls came close together, read the ledgers from a store
+or an in-process coordinator, where what each task holds settles the pairing.
+`from_url` reads the log alone, and so does `from_json` unless the file is a
+workspace snapshot. Every row's link to its entry holds either way.
 
 ## The sample workspace
 

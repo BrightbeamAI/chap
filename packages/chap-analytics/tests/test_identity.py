@@ -1,13 +1,14 @@
 """
 Which row is which.
 
-Server-minted ids are returned in the result and the log records envelopes, so
-a creation has to be paired with its id after the fact. The pairing was an
-inference presented as a reading: two tasks created in the same millisecond had
-their criticality and confidence swapped by the random part of a ULID, and an
-escalation between two creations shifted every attribute one row down and
-invented a provenance link. These tests fix the pairing where evidence settles
-it and require the table to admit the guess elsewhere.
+The coordinator returns the id of what a call made in its answer, and before
+0.3.7 the log held the call alone, so a creation has to be paired with its id
+after the fact. The pairing was an inference presented as a reading: two tasks
+created in the same millisecond had their criticality and confidence swapped by
+the random part of a ULID, and an escalation between two creations shifted every
+attribute one row down and invented a provenance link. These tests fix the
+pairing where evidence settles it and require the table to admit the guess
+elsewhere. ``test_origins.py`` covers what an entry names and what its time says.
 """
 from __future__ import annotations
 
@@ -18,8 +19,7 @@ pytest.importorskip("chap_coordinator")
 
 from chap_coordinator import Coordinator, CoordinatorOptions  # noqa: E402
 
-from chap_analytics import frames, from_coordinator  # noqa: E402
-from chap_analytics.load import Chain  # noqa: E402
+from older_logs import on_both_logs, read_both_ways as both  # noqa: E402
 
 PROFILES = ["core/1.0", "review/1.0", "whisper/1.0", "deliberation/1.0", "control/1.0",
             "routing/1.0"]
@@ -44,17 +44,11 @@ def build():
     return c, ok
 
 
-def both(c):
-    entries = c.dispatch({"jsonrpc": "2.0", "id": "r", "method": "audit.read",
-                          "params": {"workspace": "w", "from": "human:ana"}})["result"]["entries"]
-    return (frames(Chain(workspace="w", events=entries, state=None, source="audit.read")),
-            frames(from_coordinator(c, workspace="w")))
-
-
 # -------------------------------------------------- pairing against state
 
 @pytest.mark.parametrize("trial", range(40))
-def test_tasks_created_in_the_same_millisecond_keep_their_own_attributes(trial):
+@on_both_logs
+def test_tasks_created_in_the_same_millisecond_keep_their_own_attributes(trial, older):
     # Ordering by created_at then by id sorts the tie by the random suffix of a
     # ULID, so this misattributed roughly half the time, invisibly. The
     # creations differ in what they were created as, and that is what settles
@@ -66,7 +60,7 @@ def test_tasks_created_in_the_same_millisecond_keep_their_own_attributes(trial):
     high = ok("task.create", {"kind": "HIGH", "input": {}, "assignee": "agent:x",
                               "routing_hints": {"criticality": "critical",
                                                 "confidence": "0.10"}})["task_id"]
-    _, f = both(c)
+    _, f = both(c, older=older)
     rows = f.tasks.set_index("task_id")
     assert rows.loc[low, "kind"] == "LOW"
     assert rows.loc[low, "criticality"] == "low"
@@ -76,7 +70,8 @@ def test_tasks_created_in_the_same_millisecond_keep_their_own_attributes(trial):
     assert rows.loc[high, "confidence"] == pytest.approx(0.10)
 
 
-def test_an_escalation_successor_is_not_confused_with_the_next_task_created():
+@on_both_logs
+def test_an_escalation_successor_is_not_confused_with_the_next_task_created(older):
     # A plain creation produces a task with an empty supersedes link, and that
     # is evidence about which stored task it is, as much as a kind that
     # matches.
@@ -87,7 +82,7 @@ def test_an_escalation_successor_is_not_confused_with_the_next_task_created():
         "new_task": {"kind": "gamma", "assignee": "human:cy", "input": {}}})["new_task_id"]
     b = ok("task.create", {"kind": "beta", "input": {}, "assignee": "agent:x"})["task_id"]
 
-    _, f = both(c)
+    _, f = both(c, older=older)
     rows = f.tasks.set_index("task_id")
     assert rows.loc[a, "kind"] == "alpha"
     assert rows.loc[b, "kind"] == "beta"
@@ -100,7 +95,8 @@ def test_an_escalation_successor_is_not_confused_with_the_next_task_created():
 
 # ------------------------------------------- admitting what is inferred
 
-def test_sequential_work_pairs_its_ids_beyond_doubt():
+@on_both_logs
+def test_sequential_work_pairs_its_ids_beyond_doubt(older):
     c, ok = build()
     ids = []
     for i in range(4):
@@ -108,7 +104,7 @@ def test_sequential_work_pairs_its_ids_beyond_doubt():
         ok("task.update", {"task_id": t, "state": "in_progress"}, "agent:x")
         ids.append(t)
 
-    env, _ = both(c)
+    env, _ = both(c, older=older)
     rows = env.tasks.set_index("task_id")
     assert bool(rows["id_certain"].all()), (
         "each id was seen before the next task existed, so it was the only candidate")
@@ -122,7 +118,7 @@ def test_interleaved_work_is_marked_as_a_guess_rather_than_reported_as_fact():
     for t in reversed(ids):
         ok("task.update", {"task_id": t, "state": "in_progress"}, "agent:x")
 
-    env, state = both(c)
+    env, state = both(c, older=True)
     assert not env.tasks["id_certain"].any(), (
         "the log leaves open which id belongs to which creation here")
     # Counts still reconcile: an uncertain row is still a row.
@@ -142,7 +138,7 @@ def test_an_escalation_leaves_the_envelope_only_read_unable_to_be_sure():
                           "new_task": {"kind": "gamma", "assignee": "human:cy", "input": {}}})
     ok("task.create", {"kind": "beta", "input": {}, "assignee": "agent:x"})
 
-    env, _ = both(c)
+    env, _ = both(c, older=True)
     rows = env.tasks.set_index("task_id")
     assert len(rows) == 3, "the successor is still counted, it is just not identified"
     assert bool(rows.loc[a, "id_certain"]), "the escalated task named itself in the log"
@@ -153,7 +149,8 @@ def test_an_escalation_leaves_the_envelope_only_read_unable_to_be_sure():
 
 # ----------------------------------------------------- the other id-bearers
 
-def test_a_lapse_is_attributed_to_the_whisper_whose_deadline_had_passed():
+@on_both_logs
+def test_a_lapse_is_attributed_to_the_whisper_whose_deadline_had_passed(older):
     # notify.message is the only record of a lapse in the envelope stream, and
     # taking the oldest outstanding whisper for it swapped a question with a
     # day to run against one with no deadline at all.
@@ -165,7 +162,7 @@ def test_a_lapse_is_attributed_to_the_whisper_whose_deadline_had_passed():
                        "deadline_ms": 0, "default_if_lapsed": "no"}, "agent:x")
     c.check_whisper_lapses("w")
 
-    for label, f in zip(("envelopes", "state"), both(c)):
+    for label, f in zip(("envelopes", "state"), both(c, older=older)):
         rows = f.whispers.set_index("question")
         assert rows.loc["no time at all", "lapsed"], f"{label} read"
         assert not rows.loc["plenty of time", "lapsed"], (
@@ -174,14 +171,15 @@ def test_a_lapse_is_attributed_to_the_whisper_whose_deadline_had_passed():
         assert rows.loc["plenty of time", "state"] == "pending"
 
 
-def test_an_open_question_has_not_lapsed():
+@on_both_logs
+def test_an_open_question_has_not_lapsed(older):
     c, ok = build()
     t = ok("task.create", {"kind": "k", "input": {}, "assignee": "agent:x"})["task_id"]
     ok("whisper.ask", {"task_id": t, "to": ["human:bo"], "question": "q?",
                        "deadline_ms": 86_400_000, "default_if_lapsed": "no"}, "agent:x")
 
     assert next(iter(c.get_workspace("w").whispers.values())).state == "pending"
-    for label, f in zip(("envelopes", "state"), both(c)):
+    for label, f in zip(("envelopes", "state"), both(c, older=older)):
         row = f.whispers.iloc[0]
         assert not bool(row["lapsed"]), (
             f"{label}: an unanswered whisper is pending; read as lapsed, every "
@@ -189,7 +187,8 @@ def test_an_open_question_has_not_lapsed():
         assert row["state"] == "pending"
 
 
-def test_an_id_the_caller_supplied_is_read_from_the_opening_envelope():
+@on_both_logs
+def test_an_id_the_caller_supplied_is_read_from_the_opening_envelope(older):
     # The profiles let a client name its own whisper, handoff and deliberation
     # ids, and the coordinator honours them. The id is then a reading,
     # however the later envelopes are ordered.
@@ -204,7 +203,7 @@ def test_an_id_the_caller_supplied_is_read_from_the_opening_envelope():
     ok("whisper.answer", {"whisper_id": "wsp-B", "answer": "yes"}, "human:bo")
     ok("whisper.answer", {"whisper_id": "wsp-A", "answer": "no"}, "human:bo")
 
-    for label, f in zip(("envelopes", "state"), both(c)):
+    for label, f in zip(("envelopes", "state"), both(c, older=older)):
         rows = f.whispers.set_index("whisper_id")
         assert rows.loc["wsp-A", "question"] == "first?", f"{label} read"
         assert rows.loc["wsp-B", "question"] == "second?", f"{label} read"
@@ -213,7 +212,8 @@ def test_an_id_the_caller_supplied_is_read_from_the_opening_envelope():
             f"{label}: an id that was in the envelope is a reading")
 
 
-def test_a_whisper_answer_is_attributed_to_a_whisper_its_author_was_asked():
+@on_both_logs
+def test_a_whisper_answer_is_attributed_to_a_whisper_its_author_was_asked(older):
     # The coordinator accepts an answer from someone the whisper was addressed
     # to, so an accepted answer names a whisper addressed to its author. Two
     # questions to two people, answered out of order, keep their rows.
@@ -227,7 +227,7 @@ def test_a_whisper_answer_is_attributed_to_a_whisper_its_author_was_asked():
     ok("whisper.answer", {"whisper_id": ids["for bo"], "answer": "bo says yes"}, "human:bo")
     ok("whisper.answer", {"whisper_id": ids["for ana"], "answer": "ana says no"}, "human:ana")
 
-    env, _ = both(c)
+    env, _ = both(c, older=older)
     rows = env.whispers.set_index("whisper_id")
     assert rows.loc[ids["for bo"], "question"] == "for bo"
     assert rows.loc[ids["for bo"], "answer"] == "bo says yes"
@@ -235,7 +235,8 @@ def test_a_whisper_answer_is_attributed_to_a_whisper_its_author_was_asked():
     assert bool(rows["id_certain"].all()), "each answer could only be about one whisper"
 
 
-def test_a_successor_inherits_the_doubt_about_what_it_inherited():
+@on_both_logs
+def test_a_successor_inherits_the_doubt_about_what_it_inherited(older):
     # task.route moves a task to a candidate named only in the result, so the
     # envelope-only read marks the assignee uncertain. A successor that takes
     # its assignee from that task is no surer of it than the task was.
@@ -248,7 +249,7 @@ def test_a_successor_inherits_the_doubt_about_what_it_inherited():
     ok("task.update", {"task_id": s, "state": "in_progress"},
        c.get_workspace("w").tasks[s].assignee)
 
-    env, state = both(c)
+    env, state = both(c, older=older)
     assert not bool(env.tasks.set_index("task_id").loc[s, "assignee_certain"]), (
         "inherited from a task whose assignee the log left unnamed")
     stated = state.tasks.set_index("task_id")
@@ -256,7 +257,8 @@ def test_a_successor_inherits_the_doubt_about_what_it_inherited():
     assert bool(stated.loc[s, "assignee_certain"])
 
 
-def test_a_sender_timestamp_in_params_is_the_one_that_is_read():
+@on_both_logs
+def test_a_sender_timestamp_in_params_is_the_one_that_is_read(older):
     # Every profile example stamps ts into params and the coordinator reads it
     # from there first. Reading only the envelope-level field put the
     # coordinator's clock on every row for such a client.
@@ -264,13 +266,14 @@ def test_a_sender_timestamp_in_params_is_the_one_that_is_read():
     stamp = "2026-03-01T10:00:00.000Z"
     ok("task.create", {"kind": "k", "input": {}, "assignee": "agent:x", "ts": stamp})
 
-    for label, f in zip(("envelopes", "state"), both(c)):
+    for label, f in zip(("envelopes", "state"), both(c, older=older)):
         created = f.tasks.iloc[0]["created_at"]
         assert str(created) == "2026-03-01 10:00:00+00:00", f"{label} read: {created}"
         assert str(f.events.iloc[-1]["ts"]) == "2026-03-01 10:00:00+00:00"
 
 
-def test_deliberations_opened_together_do_not_swap_their_questions():
+@on_both_logs
+def test_deliberations_opened_together_do_not_swap_their_questions(older):
     c, ok = build()
     first = ok("deliberate.open", {"to": ["human:ana", "human:bo", "human:cy"],
                                    "rule": "all_approve",
@@ -280,7 +283,7 @@ def test_deliberations_opened_together_do_not_swap_their_questions():
     ok("deliberate.vote", {"deliberation_id": second, "vote": "yea"}, "human:bo")
     ok("deliberate.vote", {"deliberation_id": first, "vote": "yea"}, "human:ana")
 
-    _, f = both(c)
+    _, f = both(c, older=older)
     rows = f.deliberations.set_index("deliberation_id")
     assert rows.loc[first, "question"] == "Ship the hotfix?"
     assert rows.loc[first, "opener"] == "human:ana"
