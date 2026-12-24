@@ -1,0 +1,177 @@
+{
+  "$schema": "../schemas/workspaces/chap-workspace-design.schema.json",
+  "kind": "commons",
+  "job": "Keep a shared set of safety reports",
+  "suits": "Keeping an asset that many organisations share, such as safety reports",
+  "records": "Contributions, reviews and reversions, in a log that every member can check",
+  "workspace": {
+    "workspace": "wsp_commons",
+    "profiles": [
+      "core/1.0",
+      "review/1.0",
+      "audit-scitt/1.0"
+    ],
+    "mode_ceiling": "production"
+  },
+  "add": [
+    {
+      "profile": "security-signed/1.0",
+      "when": "An organisation has to prove who sent each call."
+    },
+    {
+      "profile": "identity-vc/1.0",
+      "when": "Members join with credentials that another organisation issued."
+    }
+  ],
+  "participants": [
+    {
+      "uri": "human:editor@site-a.example",
+      "type": "human",
+      "role": "admin",
+      "display_name": "Editor, site A"
+    },
+    {
+      "uri": "human:editor@site-b.example",
+      "type": "human",
+      "role": "editor",
+      "display_name": "Editor, site B"
+    },
+    {
+      "uri": "agent:formatter",
+      "type": "agent",
+      "role": "formatter"
+    }
+  ],
+  "charter": {
+    "job": "Keep a shared set of safety reports",
+    "owner": "human:editor@site-a.example",
+    "decides": [
+      {
+        "what": "whether a report is added or withdrawn",
+        "who": "both editors"
+      }
+    ],
+    "agents": [
+      {
+        "uri": "agent:formatter",
+        "may": "put a report into the common layout",
+        "checked": "every report"
+      }
+    ],
+    "recorded": "Each report, each decision and each reversion. No names of people who were hurt."
+  },
+  "steps": [
+    {
+      "who": "human:editor@site-b.example",
+      "does": "The editor at site B contributes a report.",
+      "method": "task.create",
+      "params": {
+        "kind": "safety_report",
+        "assignee": "agent:formatter",
+        "input": {
+          "notes": "Glue soft on the rolls by the oven. Two labels lost."
+        }
+      },
+      "as": "report"
+    },
+    {
+      "who": "agent:formatter",
+      "does": "The agent puts it into the common layout and sends it to both editors.",
+      "method": "review.request",
+      "params": {
+        "task_id": "$report.task_id",
+        "to": [
+          "human:editor@site-a.example",
+          "human:editor@site-b.example"
+        ],
+        "rule": "all_approve",
+        "artefact": {
+          "title": "Label glue softens above 35 C",
+          "seen_at": "site B",
+          "advice": "Move the rolls away from the oven wall."
+        }
+      }
+    },
+    {
+      "who": "human:editor@site-b.example",
+      "does": "The editor at site B approves.",
+      "method": "decide.approve",
+      "params": {
+        "task_id": "$report.task_id",
+        "approved_artefact_digest": "sha256:a851a89e4e0d9866fe6dedf5dbc1967ab4274be56807ea8c2dcda814cf083781"
+      }
+    },
+    {
+      "who": "human:editor@site-a.example",
+      "does": "The editor at site A approves, and the report is added.",
+      "method": "decide.approve",
+      "params": {
+        "task_id": "$report.task_id",
+        "approved_artefact_digest": "sha256:a851a89e4e0d9866fe6dedf5dbc1967ab4274be56807ea8c2dcda814cf083781"
+      }
+    },
+    {
+      "who": "human:editor@site-a.example",
+      "does": "In spring, site A finds that the cause was a bad roll and records an outcome against the report.",
+      "method": "task.create",
+      "params": {
+        "kind": "outcome",
+        "assignee": "human:editor@site-a.example",
+        "input": {
+          "tests": "$report.task_id",
+          "verdict": "overturns",
+          "kind": "cause-corrected",
+          "reason": "The supplier found one bad batch of glue. Heat was not the cause.",
+          "source": "supplier report 88"
+        }
+      },
+      "as": "outcome"
+    },
+    {
+      "who": "human:editor@site-a.example",
+      "does": "She asks both editors to withdraw the report.",
+      "method": "task.create",
+      "params": {
+        "kind": "withdraw_report",
+        "assignee": "human:editor@site-a.example",
+        "input": {
+          "withdraws": "$report.task_id",
+          "because": "$outcome.task_id"
+        }
+      },
+      "as": "withdrawal"
+    },
+    {
+      "who": "human:editor@site-a.example",
+      "does": "The request goes to site B, since she cannot approve what she proposed.",
+      "method": "review.request",
+      "params": {
+        "task_id": "$withdrawal.task_id",
+        "to": "human:editor@site-b.example",
+        "artefact": {
+          "withdraws": "$report.task_id"
+        }
+      }
+    },
+    {
+      "who": "human:editor@site-b.example",
+      "does": "The editor at site B agrees.",
+      "method": "decide.approve",
+      "params": {
+        "task_id": "$withdrawal.task_id",
+        "comment": "Agreed. We returned the rolls."
+      }
+    },
+    {
+      "who": "human:editor@site-b.example",
+      "does": "He checks that no entry has changed since the workspace opened. A check reads the record and adds nothing to it.",
+      "method": "audit.verify_chain",
+      "params": {}
+    }
+  ],
+  "expected": {
+    "entries": 14,
+    "refusals": 0,
+    "evidence_head": "sha256:a5352e2b5eb298a547aa365fc8821d015befcb964944f61009c2996a53115684"
+  }
+}

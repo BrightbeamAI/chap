@@ -1,0 +1,152 @@
+{
+  "$schema": "../schemas/workspaces/chap-workspace-design.schema.json",
+  "kind": "exchange",
+  "job": "Share out maintenance requests",
+  "suits": "Allocating work, time or attention, such as dispatch and triage",
+  "records": "Requests, assignments, handoffs and the work people turned down",
+  "workspace": {
+    "workspace": "wsp_exchange",
+    "profiles": [
+      "core/1.0",
+      "routing/1.0",
+      "handoff/1.0"
+    ],
+    "mode_ceiling": "production"
+  },
+  "participants": [
+    {
+      "uri": "human:dispatcher@example.org",
+      "type": "human",
+      "role": "admin"
+    },
+    {
+      "uri": "human:electrician@example.org",
+      "type": "human",
+      "role": "technician"
+    },
+    {
+      "uri": "human:mechanic@example.org",
+      "type": "human",
+      "role": "technician"
+    },
+    {
+      "uri": "service:request-form",
+      "type": "service",
+      "role": "intake"
+    }
+  ],
+  "charter": {
+    "job": "Share out maintenance requests",
+    "owner": "human:dispatcher@example.org",
+    "decides": [
+      {
+        "what": "who takes a request",
+        "who": "human:dispatcher@example.org"
+      },
+      {
+        "what": "whether to hand a request on",
+        "who": "the technician who holds it"
+      }
+    ],
+    "agents": [],
+    "recorded": "Each request, who took it, who passed it on and why."
+  },
+  "steps": [
+    {
+      "who": "service:request-form",
+      "does": "A request comes in from the packing hall.",
+      "method": "task.create",
+      "params": {
+        "kind": "maintenance_request",
+        "assignee": "human:dispatcher@example.org",
+        "input": {
+          "where": "packing hall",
+          "what": "The conveyor stops after a few metres."
+        },
+        "routing_hints": {
+          "criticality": "medium"
+        }
+      },
+      "as": "request"
+    },
+    {
+      "who": "human:dispatcher@example.org",
+      "does": "The dispatcher has it routed, naming the people who could take it.",
+      "method": "task.route",
+      "params": {
+        "task_id": "$request.task_id",
+        "candidates": [
+          "human:electrician@example.org",
+          "human:mechanic@example.org"
+        ]
+      },
+      "as": "route"
+    },
+    {
+      "who": "human:electrician@example.org",
+      "does": "The electrician finds a worn bearing and offers the request to the mechanic.",
+      "method": "handoff.propose",
+      "params": {
+        "to": "human:mechanic@example.org",
+        "tasks": [
+          {
+            "task_id": "$request.task_id",
+            "state": "The motor is sound. The bearing is worn."
+          }
+        ],
+        "summary": "This is a mechanical fault."
+      },
+      "as": "offer"
+    },
+    {
+      "who": "human:mechanic@example.org",
+      "does": "The mechanic turns it down and says why.",
+      "method": "handoff.decline",
+      "params": {
+        "handoff_id": "$offer.handoff_id",
+        "reason": "I am on the press until noon."
+      }
+    },
+    {
+      "who": "human:electrician@example.org",
+      "does": "The electrician offers it again for the afternoon.",
+      "method": "handoff.propose",
+      "params": {
+        "to": "human:mechanic@example.org",
+        "tasks": [
+          {
+            "task_id": "$request.task_id",
+            "state": "The conveyor is locked off."
+          }
+        ],
+        "summary": "From 12:30."
+      },
+      "as": "again"
+    },
+    {
+      "who": "human:mechanic@example.org",
+      "does": "The mechanic takes it.",
+      "method": "handoff.accept",
+      "params": {
+        "handoff_id": "$again.handoff_id"
+      }
+    },
+    {
+      "who": "human:mechanic@example.org",
+      "does": "The mechanic reports the repair.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$request.task_id",
+        "output": {
+          "found": "A worn bearing.",
+          "done": "Replaced at 14:10."
+        }
+      }
+    }
+  ],
+  "expected": {
+    "entries": 14,
+    "refusals": 0,
+    "evidence_head": "sha256:0e6fe94c22386e7864c76d7428234d38c4607344c186ed6155e1c1b54a714fcd"
+  }
+}

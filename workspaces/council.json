@@ -1,0 +1,240 @@
+{
+  "$schema": "../schemas/workspaces/chap-workspace-design.schema.json",
+  "kind": "council",
+  "job": "Decide whether to release a batch",
+  "suits": "Deciding where people may disagree, such as releasing a batch or approving a loan",
+  "records": "Arguments, votes, dissent and the reasons given",
+  "workspace": {
+    "workspace": "wsp_council",
+    "profiles": [
+      "core/1.0",
+      "review/1.0",
+      "deliberation/1.0"
+    ],
+    "mode_ceiling": "production"
+  },
+  "add": [
+    {
+      "profile": "identity-oidc/1.0",
+      "when": "The decision has to be tied to a verified person."
+    },
+    {
+      "profile": "security-signed/1.0",
+      "when": "Each vote and decision has to carry its sender's signature."
+    }
+  ],
+  "participants": [
+    {
+      "uri": "human:quality-lead@example.org",
+      "type": "human",
+      "role": "admin"
+    },
+    {
+      "uri": "human:production-lead@example.org",
+      "type": "human",
+      "role": "voter"
+    },
+    {
+      "uri": "human:regulatory-lead@example.org",
+      "type": "human",
+      "role": "voter"
+    },
+    {
+      "uri": "agent:batch-reader",
+      "type": "agent",
+      "role": "reader"
+    },
+    {
+      "uri": "service:warehouse",
+      "type": "service",
+      "role": "warehouse"
+    }
+  ],
+  "charter": {
+    "job": "Decide whether to release a batch",
+    "owner": "human:quality-lead@example.org",
+    "decides": [
+      {
+        "what": "the release of a batch",
+        "who": "human:quality-lead@example.org"
+      },
+      {
+        "what": "whether the evidence is enough",
+        "who": "a vote of the three leads"
+      }
+    ],
+    "agents": [
+      {
+        "uri": "agent:batch-reader",
+        "may": "summarise the batch record",
+        "checked": "every summary"
+      }
+    ],
+    "recorded": "The summary, every argument, every vote, the decision and what the warehouse did."
+  },
+  "steps": [
+    {
+      "who": "human:quality-lead@example.org",
+      "does": "The quality lead asks for a summary of the batch record.",
+      "method": "task.create",
+      "params": {
+        "kind": "batch_release",
+        "assignee": "agent:batch-reader",
+        "review_required": true,
+        "input": {
+          "batch": "B-1187"
+        }
+      },
+      "as": "release"
+    },
+    {
+      "who": "human:quality-lead@example.org",
+      "does": "She puts the question to the three leads.",
+      "method": "deliberate.open",
+      "params": {
+        "task_id": "$release.task_id",
+        "to": [
+          "human:quality-lead@example.org",
+          "human:production-lead@example.org",
+          "human:regulatory-lead@example.org"
+        ],
+        "rule": "weighted_vote_with_veto:2",
+        "question": "Is the evidence enough to release batch B-1187?",
+        "weights": {
+          "human:quality-lead@example.org": 1,
+          "human:production-lead@example.org": 1,
+          "human:regulatory-lead@example.org": 1
+        },
+        "veto": {
+          "human:quality-lead@example.org": true
+        }
+      },
+      "as": "vote"
+    },
+    {
+      "who": "human:regulatory-lead@example.org",
+      "does": "The regulatory lead raises an argument.",
+      "method": "deliberate.comment",
+      "params": {
+        "deliberation_id": "$vote.deliberation_id",
+        "comment": "The second deviation was closed without a photograph."
+      }
+    },
+    {
+      "who": "human:production-lead@example.org",
+      "does": "The production lead votes yes.",
+      "method": "deliberate.vote",
+      "params": {
+        "deliberation_id": "$vote.deliberation_id",
+        "vote": "yea",
+        "comment": "The retest passed on all twelve samples."
+      }
+    },
+    {
+      "who": "human:regulatory-lead@example.org",
+      "does": "The regulatory lead votes no and says why.",
+      "method": "deliberate.vote",
+      "params": {
+        "deliberation_id": "$vote.deliberation_id",
+        "vote": "nay",
+        "comment": "I want the photograph on file first."
+      }
+    },
+    {
+      "who": "human:quality-lead@example.org",
+      "does": "The quality lead votes yes.",
+      "method": "deliberate.vote",
+      "params": {
+        "deliberation_id": "$vote.deliberation_id",
+        "vote": "yea",
+        "comment": "The photograph was added this morning."
+      }
+    },
+    {
+      "who": "human:quality-lead@example.org",
+      "does": "She closes the vote.",
+      "method": "deliberate.close",
+      "params": {
+        "deliberation_id": "$vote.deliberation_id"
+      }
+    },
+    {
+      "who": "agent:batch-reader",
+      "does": "The agent submits its summary for the decision.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$release.task_id",
+        "output": {
+          "batch": "B-1187",
+          "deviations": 2,
+          "open_deviations": 0,
+          "recommends": "release"
+        }
+      }
+    },
+    {
+      "who": "human:quality-lead@example.org",
+      "does": "The quality lead releases the batch, and the approval names the exact summary she read.",
+      "method": "decide.approve",
+      "params": {
+        "task_id": "$release.task_id",
+        "approved_artefact_digest": "sha256:a57113cbc86addfe588084d9ef561ba18697aa4be6c8797a9549ebd1f9ff0176",
+        "comment": "Released after a vote of two to one."
+      }
+    },
+    {
+      "who": "service:warehouse",
+      "does": "The warehouse system opens a task to carry the decision out, under a key that names the decision.",
+      "method": "task.create",
+      "params": {
+        "kind": "effect",
+        "assignee": "service:warehouse",
+        "mode": "production",
+        "idempotency_key": "release-B-1187",
+        "input": {
+          "carries_out": "$release.task_id",
+          "system": "warehouse",
+          "operation": "lift the hold on batch B-1187"
+        }
+      },
+      "as": "effect"
+    },
+    {
+      "who": "service:warehouse",
+      "does": "The network drops, so it sends the same call again. The key gives it the same task back, and nothing is added to the record.",
+      "method": "task.create",
+      "params": {
+        "kind": "effect",
+        "assignee": "service:warehouse",
+        "mode": "production",
+        "idempotency_key": "release-B-1187",
+        "input": {
+          "carries_out": "$release.task_id",
+          "system": "warehouse",
+          "operation": "lift the hold on batch B-1187"
+        }
+      },
+      "as": "again"
+    },
+    {
+      "who": "service:warehouse",
+      "does": "It lifts the hold, reads the stock record back and reports what it shows.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$effect.task_id",
+        "output": {
+          "read_back": {
+            "batch": "B-1187",
+            "status": "released",
+            "pallets": 24
+          }
+        }
+      }
+    }
+  ],
+  "expected": {
+    "entries": 19,
+    "refusals": 0,
+    "evidence_head": "sha256:055a7b243f78ee234933d779029472865a6514687424579a9c2641c9951a4c67"
+  }
+}

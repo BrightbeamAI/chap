@@ -1,0 +1,210 @@
+{
+  "$schema": "../schemas/workspaces/chap-workspace-design.schema.json",
+  "kind": "rehearsal-hall",
+  "job": "Try a new escalation rule before the line uses it",
+  "suits": "Trying a change to how other work is done before it is released",
+  "records": "Simulated runs and how far they differ from the live record",
+  "workspace": {
+    "workspace": "wsp_rehearsal_hall",
+    "profiles": [
+      "core/1.0",
+      "modes/1.0",
+      "control/1.0"
+    ],
+    "mode": "shadow",
+    "mode_ceiling": "shadow"
+  },
+  "participants": [
+    {
+      "uri": "human:shift-lead@example.org",
+      "type": "human",
+      "role": "admin"
+    },
+    {
+      "uri": "agent:line-watcher-next",
+      "type": "agent",
+      "role": "candidate"
+    },
+    {
+      "uri": "service:replay",
+      "type": "service",
+      "role": "replay"
+    }
+  ],
+  "charter": {
+    "job": "Try a new escalation rule before the line uses it",
+    "owner": "human:shift-lead@example.org",
+    "decides": [
+      {
+        "what": "whether the rule goes to the line",
+        "who": "human:shift-lead@example.org"
+      }
+    ],
+    "agents": [
+      {
+        "uri": "agent:line-watcher-next",
+        "may": "answer past alarms in shadow mode",
+        "checked": "every answer is compared with what was done"
+      }
+    ],
+    "recorded": "Past alarms, the new answers and the differences. Nothing here reaches the line.",
+    "replays": {
+      "workspace": "wsp_control_room",
+      "evidence_head": "sha256:12f9b9053314070f1eaedb8e9b59d0a385f7877ee658f114d2443a740ac19956"
+    }
+  },
+  "steps": [
+    {
+      "who": "human:shift-lead@example.org",
+      "does": "The shift lead takes a snapshot, so the rehearsal can start again from here.",
+      "method": "control.snapshot",
+      "params": {
+        "label": "before the first run",
+        "include": [
+          "members",
+          "mode_ceiling"
+        ]
+      },
+      "as": "start"
+    },
+    {
+      "who": "service:replay",
+      "does": "The replay service gives the new version an alarm from last month.",
+      "method": "task.create",
+      "params": {
+        "kind": "alarm",
+        "assignee": "agent:line-watcher-next",
+        "mode": "shadow",
+        "input": {
+          "signal": "seal temperature",
+          "reading": "184.2",
+          "limit": "180.0",
+          "replays": {
+            "workspace": "wsp_control_room",
+            "seq": 8
+          },
+          "was_done": "slowed to 40 packs a minute"
+        }
+      },
+      "as": "first"
+    },
+    {
+      "who": "agent:line-watcher-next",
+      "does": "It answers.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$first.task_id",
+        "output": {
+          "action": "slow to 40 packs a minute"
+        }
+      }
+    },
+    {
+      "who": "service:replay",
+      "does": "The service gives it a second alarm.",
+      "method": "task.create",
+      "params": {
+        "kind": "alarm",
+        "assignee": "agent:line-watcher-next",
+        "mode": "shadow",
+        "input": {
+          "signal": "camera",
+          "reading": "no picture",
+          "replays": {
+            "workspace": "wsp_control_room",
+            "seq": 13
+          },
+          "was_done": "passed to the maintenance engineer"
+        }
+      },
+      "as": "second"
+    },
+    {
+      "who": "agent:line-watcher-next",
+      "does": "This time it answers something else.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$second.task_id",
+        "output": {
+          "action": "restart the camera"
+        }
+      }
+    },
+    {
+      "who": "service:replay",
+      "does": "A task in production mode is refused, since the ceiling of this workspace is shadow.",
+      "method": "task.create",
+      "params": {
+        "kind": "alarm",
+        "assignee": "agent:line-watcher-next",
+        "mode": "production",
+        "input": {
+          "signal": "seal temperature",
+          "reading": "181.0"
+        }
+      },
+      "refused": -32040
+    },
+    {
+      "who": "service:replay",
+      "does": "The service records how the answers differ.",
+      "method": "task.create",
+      "params": {
+        "kind": "judgement",
+        "assignee": "service:replay",
+        "mode": "shadow",
+        "input": {
+          "judges": "$second.task_id",
+          "criterion": "agrees with what was done"
+        }
+      },
+      "as": "difference"
+    },
+    {
+      "who": "service:replay",
+      "does": "One answer in two agrees.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$difference.task_id",
+        "output": {
+          "assessment": "1 of 2 agree",
+          "reason": "The new rule restarts a camera that needed a person to look at the connector."
+        }
+      }
+    },
+    {
+      "who": "human:shift-lead@example.org",
+      "does": "The shift lead records her decision on the rule.",
+      "method": "task.create",
+      "params": {
+        "kind": "rule_decision",
+        "assignee": "human:shift-lead@example.org",
+        "mode": "shadow",
+        "input": {
+          "rule": "escalation-2",
+          "rests_on": [
+            "$difference.task_id"
+          ]
+        }
+      },
+      "as": "decision"
+    },
+    {
+      "who": "human:shift-lead@example.org",
+      "does": "She keeps the old rule.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$decision.task_id",
+        "output": {
+          "decision": "keep the present rule",
+          "reason": "A restart hides a loose connector."
+        }
+      }
+    }
+  ],
+  "expected": {
+    "entries": 16,
+    "refusals": 1,
+    "evidence_head": "sha256:46698ded6e4897aabb5cdd6c101bcfde4f7fcb8dd142d30588063af069553e32"
+  }
+}

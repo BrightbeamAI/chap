@@ -1,0 +1,244 @@
+{
+  "$schema": "../schemas/workspaces/chap-workspace-design.schema.json",
+  "kind": "arena",
+  "job": "Choose a model for inspecting seals",
+  "suits": "Choosing between candidate workers or solutions on a common task",
+  "records": "Each submission and its score on tests the candidates never saw",
+  "workspace": {
+    "workspace": "wsp_arena",
+    "profiles": [
+      "core/1.0",
+      "review/1.0",
+      "modes/1.0"
+    ],
+    "mode": "shadow",
+    "mode_ceiling": "trial"
+  },
+  "participants": [
+    {
+      "uri": "human:evaluation-lead@example.org",
+      "type": "human",
+      "role": "admin"
+    },
+    {
+      "uri": "human:quality-lead@example.org",
+      "type": "human",
+      "role": "reviewer"
+    },
+    {
+      "uri": "agent:inspector-a",
+      "type": "agent",
+      "role": "candidate"
+    },
+    {
+      "uri": "agent:inspector-b",
+      "type": "agent",
+      "role": "candidate"
+    },
+    {
+      "uri": "service:scorer",
+      "type": "service",
+      "role": "scorer"
+    }
+  ],
+  "charter": {
+    "job": "Choose a model for inspecting seals",
+    "owner": "human:quality-lead@example.org",
+    "decides": [
+      {
+        "what": "which candidate is chosen",
+        "who": "human:quality-lead@example.org"
+      },
+      {
+        "what": "the tests and how they are scored",
+        "who": "human:evaluation-lead@example.org"
+      }
+    ],
+    "agents": [
+      {
+        "uri": "agent:inspector-a",
+        "may": "answer the test set",
+        "checked": "every answer is scored"
+      },
+      {
+        "uri": "agent:inspector-b",
+        "may": "answer the test set",
+        "checked": "every answer is scored"
+      }
+    ],
+    "recorded": "Submissions, scores and the choice. The test images stay with the evaluation lead."
+  },
+  "steps": [
+    {
+      "who": "human:evaluation-lead@example.org",
+      "does": "Before any candidate answers, the evaluation lead puts the digest of the sealed test set on the record.",
+      "method": "task.create",
+      "params": {
+        "kind": "held_back_tests",
+        "assignee": "human:evaluation-lead@example.org",
+        "mode": "shadow",
+        "input": {
+          "set": "seals-december",
+          "images": 400,
+          "digest": "sha256:ced142a85d0532e9a533d4b6e759f6aeadee7e73aa3c0d82ae4887f2d97e2ca5"
+        }
+      },
+      "as": "tests"
+    },
+    {
+      "who": "human:evaluation-lead@example.org",
+      "does": "She gives the first candidate the common task.",
+      "method": "task.create",
+      "params": {
+        "kind": "inspect_seals",
+        "assignee": "agent:inspector-a",
+        "mode": "shadow",
+        "input": {
+          "set": "seals-december"
+        }
+      },
+      "as": "entry_a"
+    },
+    {
+      "who": "human:evaluation-lead@example.org",
+      "does": "She gives the second candidate the same task.",
+      "method": "task.create",
+      "params": {
+        "kind": "inspect_seals",
+        "assignee": "agent:inspector-b",
+        "mode": "shadow",
+        "input": {
+          "set": "seals-december"
+        }
+      },
+      "as": "entry_b"
+    },
+    {
+      "who": "agent:inspector-a",
+      "does": "The first candidate submits.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$entry_a.task_id",
+        "output": {
+          "faults_found": 31
+        }
+      }
+    },
+    {
+      "who": "agent:inspector-b",
+      "does": "The second candidate submits.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$entry_b.task_id",
+        "output": {
+          "faults_found": 37
+        }
+      }
+    },
+    {
+      "who": "human:evaluation-lead@example.org",
+      "does": "She asks the scoring service to judge the first submission.",
+      "method": "task.create",
+      "params": {
+        "kind": "judgement",
+        "assignee": "service:scorer",
+        "mode": "shadow",
+        "input": {
+          "judges": "$entry_a.task_id",
+          "criterion": "missed faults"
+        }
+      },
+      "as": "score_a"
+    },
+    {
+      "who": "human:evaluation-lead@example.org",
+      "does": "She asks it to judge the second.",
+      "method": "task.create",
+      "params": {
+        "kind": "judgement",
+        "assignee": "service:scorer",
+        "mode": "shadow",
+        "input": {
+          "judges": "$entry_b.task_id",
+          "criterion": "missed faults"
+        }
+      },
+      "as": "score_b"
+    },
+    {
+      "who": "service:scorer",
+      "does": "The service records the first score.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$score_a.task_id",
+        "output": {
+          "assessment": "9 of 40 faults missed",
+          "reason": "Eight of the nine are weak seals at the corner."
+        }
+      }
+    },
+    {
+      "who": "service:scorer",
+      "does": "The service records the second score.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$score_b.task_id",
+        "output": {
+          "assessment": "3 of 40 faults missed",
+          "reason": "The three are folds under the label."
+        }
+      }
+    },
+    {
+      "who": "human:evaluation-lead@example.org",
+      "does": "The evaluation lead opens a task for the choice.",
+      "method": "task.create",
+      "params": {
+        "kind": "choice",
+        "assignee": "human:evaluation-lead@example.org",
+        "mode": "trial",
+        "input": {
+          "between": [
+            "agent:inspector-a",
+            "agent:inspector-b"
+          ]
+        }
+      },
+      "as": "choice"
+    },
+    {
+      "who": "human:evaluation-lead@example.org",
+      "does": "She submits her proposal with the scores it rests on. Trial mode opens a review.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$choice.task_id",
+        "output": {
+          "chosen": "agent:inspector-b",
+          "for": "seal inspection",
+          "missed_faults": {
+            "agent:inspector-a": 9,
+            "agent:inspector-b": 3
+          },
+          "rests_on": [
+            "$score_a.task_id",
+            "$score_b.task_id"
+          ]
+        }
+      }
+    },
+    {
+      "who": "human:quality-lead@example.org",
+      "does": "The quality lead decides.",
+      "method": "decide.approve",
+      "params": {
+        "task_id": "$choice.task_id",
+        "comment": "Use B. Keep a person on packs with a folded label."
+      }
+    }
+  ],
+  "expected": {
+    "entries": 20,
+    "refusals": 0,
+    "evidence_head": "sha256:b3ab25297f67162a4c306f0e9e7be7d459a9aea6d9eb37c0742b28dce5a06468"
+  }
+}

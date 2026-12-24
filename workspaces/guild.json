@@ -1,0 +1,242 @@
+{
+  "$schema": "../schemas/workspaces/chap-workspace-design.schema.json",
+  "kind": "guild",
+  "job": "Qualify an agent to summarise deviations",
+  "suits": "Developing people and agents, such as onboarding a colleague or qualifying an agent",
+  "records": "Demonstrations, attempts and feedback",
+  "workspace": {
+    "workspace": "wsp_guild",
+    "profiles": [
+      "core/1.0",
+      "review/1.0",
+      "whisper/1.0",
+      "modes/1.0"
+    ],
+    "mode": "trial",
+    "mode_ceiling": "trial"
+  },
+  "participants": [
+    {
+      "uri": "human:quality-lead@example.org",
+      "type": "human",
+      "role": "admin"
+    },
+    {
+      "uri": "human:senior-investigator@example.org",
+      "type": "human",
+      "role": "expert"
+    },
+    {
+      "uri": "agent:summariser",
+      "type": "agent",
+      "role": "learner"
+    }
+  ],
+  "charter": {
+    "job": "Qualify an agent to summarise deviations",
+    "owner": "human:quality-lead@example.org",
+    "decides": [
+      {
+        "what": "whether a summary is good enough",
+        "who": "human:senior-investigator@example.org"
+      },
+      {
+        "what": "what the agent may do without a check",
+        "who": "human:quality-lead@example.org"
+      }
+    ],
+    "agents": [
+      {
+        "uri": "agent:summariser",
+        "may": "summarise in trial mode",
+        "checked": "every summary"
+      }
+    ],
+    "recorded": "Worked examples, attempts, corrections and questions."
+  },
+  "steps": [
+    {
+      "who": "human:senior-investigator@example.org",
+      "does": "The senior investigator records a summary she wrote as a worked example.",
+      "method": "task.create",
+      "params": {
+        "kind": "demonstration",
+        "assignee": "human:senior-investigator@example.org",
+        "mode": "shadow",
+        "input": {
+          "deviation": "DV-31"
+        }
+      },
+      "as": "example"
+    },
+    {
+      "who": "human:senior-investigator@example.org",
+      "does": "She writes down what she looked at first.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$example.task_id",
+        "output": {
+          "summary": "Seal strength fell after a roll change.",
+          "looked_first_at": "the roll number, because the last three falls followed a new roll"
+        }
+      }
+    },
+    {
+      "who": "human:senior-investigator@example.org",
+      "does": "She gives the agent a deviation to summarise.",
+      "method": "task.create",
+      "params": {
+        "kind": "summarise_deviation",
+        "assignee": "agent:summariser",
+        "mode": "trial",
+        "input": {
+          "deviation": "DV-32",
+          "example": "$example.task_id"
+        }
+      },
+      "as": "first"
+    },
+    {
+      "who": "agent:summariser",
+      "does": "The agent asks her a question before it writes.",
+      "method": "whisper.ask",
+      "params": {
+        "task_id": "$first.task_id",
+        "to": [
+          "human:senior-investigator@example.org"
+        ],
+        "question": "Two procedures give different limits. Which one applies on nights?",
+        "deadline_ms": 3600000,
+        "default_if_lapsed": "ask again in the summary"
+      },
+      "as": "question"
+    },
+    {
+      "who": "human:senior-investigator@example.org",
+      "does": "She answers with the reason.",
+      "method": "whisper.answer",
+      "params": {
+        "whisper_id": "$question.whisper_id",
+        "answer": "SOP-12. The other covers the day line."
+      }
+    },
+    {
+      "who": "agent:summariser",
+      "does": "The agent submits its first attempt. Trial mode opens a review.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$first.task_id",
+        "output": {
+          "summary": "The seal failed at 02:10.",
+          "cause": "unknown"
+        }
+      }
+    },
+    {
+      "who": "human:senior-investigator@example.org",
+      "does": "She corrects it and says what it missed.",
+      "method": "decide.override",
+      "params": {
+        "task_id": "$first.task_id",
+        "diff": [
+          {
+            "op": "replace",
+            "path": "/cause",
+            "value": "a new roll of film, fitted at 01:55"
+          }
+        ],
+        "rationale": "Look at what changed just before the fault.",
+        "tags": [
+          "cause-missed"
+        ],
+        "intent_preserved": true
+      }
+    },
+    {
+      "who": "human:senior-investigator@example.org",
+      "does": "She gives it another.",
+      "method": "task.create",
+      "params": {
+        "kind": "summarise_deviation",
+        "assignee": "agent:summariser",
+        "mode": "trial",
+        "input": {
+          "deviation": "DV-33",
+          "example": "$first.task_id"
+        }
+      },
+      "as": "second"
+    },
+    {
+      "who": "agent:summariser",
+      "does": "The second attempt names the cause.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$second.task_id",
+        "output": {
+          "summary": "The seal failed at 03:40.",
+          "cause": "the jaw was 12 C cold after a stop"
+        }
+      }
+    },
+    {
+      "who": "human:senior-investigator@example.org",
+      "does": "She approves it.",
+      "method": "decide.approve",
+      "params": {
+        "task_id": "$second.task_id",
+        "comment": "It looked at the stop first."
+      }
+    },
+    {
+      "who": "human:senior-investigator@example.org",
+      "does": "She opens a task for what the agent may now do.",
+      "method": "task.create",
+      "params": {
+        "kind": "licence",
+        "assignee": "human:senior-investigator@example.org",
+        "mode": "trial",
+        "input": {
+          "for": "agent:summariser",
+          "version": "2026-12",
+          "work": "summarise_deviation"
+        }
+      },
+      "as": "licence"
+    },
+    {
+      "who": "human:senior-investigator@example.org",
+      "does": "She proposes it and names the attempts it rests on. Trial mode opens a review.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$licence.task_id",
+        "output": {
+          "for": "agent:summariser",
+          "version": "2026-12",
+          "may": "send a summary to the shift lead",
+          "checked": "one summary in five",
+          "ends_when": "its model changes, or a checked summary is wrong",
+          "rests_on": [
+            "$first.task_id",
+            "$second.task_id"
+          ]
+        }
+      }
+    },
+    {
+      "who": "human:quality-lead@example.org",
+      "does": "The quality lead wants more evidence and sends it back.",
+      "method": "decide.reject",
+      "params": {
+        "task_id": "$licence.task_id",
+        "request_revision": true,
+        "comment": "Two attempts are too few. Come back with twenty."
+      }
+    }
+  ],
+  "expected": {
+    "entries": 19,
+    "refusals": 0,
+    "evidence_head": "sha256:cfdd592cd9f524ca6dfb1cd1e404fd55c8bf2942522e8ca3416099aa57f09770"
+  }
+}

@@ -1,0 +1,277 @@
+{
+  "$schema": "../schemas/workspaces/chap-workspace-design.schema.json",
+  "kind": "control-room",
+  "job": "Run a packing line through a shift",
+  "suits": "Running a live process, such as a production line, a clinical ward or a network",
+  "records": "Alarms, interventions, pauses and the questions an agent could not answer",
+  "workspace": {
+    "workspace": "wsp_control_room",
+    "profiles": [
+      "core/1.0",
+      "review/1.0",
+      "control/1.0",
+      "routing/1.0",
+      "modes/1.0",
+      "whisper/1.0"
+    ],
+    "mode": "production",
+    "mode_ceiling": "production"
+  },
+  "participants": [
+    {
+      "uri": "human:shift-lead@example.org",
+      "type": "human",
+      "role": "admin"
+    },
+    {
+      "uri": "human:maintenance-engineer@example.org",
+      "type": "human",
+      "role": "engineer"
+    },
+    {
+      "uri": "agent:line-watcher",
+      "type": "agent",
+      "role": "watcher"
+    },
+    {
+      "uri": "agent:line-watcher-next",
+      "type": "agent",
+      "role": "candidate"
+    },
+    {
+      "uri": "service:line-sensors",
+      "type": "service",
+      "role": "sensor"
+    }
+  ],
+  "charter": {
+    "job": "Run a packing line through a shift",
+    "owner": "human:shift-lead@example.org",
+    "decides": [
+      {
+        "what": "the speed of the line",
+        "who": "human:shift-lead@example.org"
+      },
+      {
+        "what": "a repair",
+        "who": "human:maintenance-engineer@example.org"
+      }
+    ],
+    "agents": [
+      {
+        "uri": "agent:line-watcher",
+        "may": "explain an alarm and propose a speed",
+        "checked": "every proposal"
+      },
+      {
+        "uri": "agent:line-watcher-next",
+        "may": "answer in trial mode",
+        "checked": "every answer"
+      }
+    ],
+    "recorded": "Alarms, questions, answers and pauses."
+  },
+  "steps": [
+    {
+      "who": "service:line-sensors",
+      "does": "The sensors report a seal temperature over its limit.",
+      "method": "task.create",
+      "params": {
+        "kind": "alarm",
+        "assignee": "human:shift-lead@example.org",
+        "mode": "production",
+        "input": {
+          "signal": "seal temperature",
+          "reading": "184.2",
+          "limit": "180.0",
+          "unit": "C"
+        },
+        "routing_hints": {
+          "criticality": "high"
+        }
+      },
+      "as": "alarm"
+    },
+    {
+      "who": "human:shift-lead@example.org",
+      "does": "The shift lead has it routed to the first worker who can take it, which is the agent.",
+      "method": "task.route",
+      "params": {
+        "task_id": "$alarm.task_id",
+        "candidates": [
+          "agent:line-watcher",
+          "human:maintenance-engineer@example.org"
+        ]
+      }
+    },
+    {
+      "who": "agent:line-watcher",
+      "does": "The agent asks the shift lead a question that has to be answered within a minute.",
+      "method": "whisper.ask",
+      "params": {
+        "task_id": "$alarm.task_id",
+        "to": [
+          "human:shift-lead@example.org"
+        ],
+        "question": "Slow the line to 40 packs a minute while the seal cools?",
+        "options": [
+          {
+            "id": "slow",
+            "label": "Slow it"
+          },
+          {
+            "id": "stop",
+            "label": "Stop the line"
+          }
+        ],
+        "deadline_ms": 60000,
+        "default_if_lapsed": "stop",
+        "urgency": "high"
+      },
+      "as": "question"
+    },
+    {
+      "who": "human:shift-lead@example.org",
+      "does": "The shift lead answers.",
+      "method": "whisper.answer",
+      "params": {
+        "whisper_id": "$question.whisper_id",
+        "answer_option": "slow"
+      }
+    },
+    {
+      "who": "agent:line-watcher",
+      "does": "The agent records what was done.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$alarm.task_id",
+        "output": {
+          "action": "slowed to 40 packs a minute",
+          "reading_after": "178.9"
+        }
+      }
+    },
+    {
+      "who": "service:line-sensors",
+      "does": "A second alarm comes in.",
+      "method": "task.create",
+      "params": {
+        "kind": "alarm",
+        "assignee": "agent:line-watcher",
+        "mode": "production",
+        "input": {
+          "signal": "camera",
+          "reading": "no picture"
+        },
+        "routing_hints": {
+          "criticality": "medium"
+        }
+      },
+      "as": "second"
+    },
+    {
+      "who": "agent:line-watcher",
+      "does": "The agent cannot tell the cause, so it passes the alarm to the maintenance engineer and says what is missing.",
+      "method": "escalate.raise",
+      "params": {
+        "original_task_id": "$second.task_id",
+        "new_task": {
+          "kind": "inspect_camera",
+          "assignee": "human:maintenance-engineer@example.org",
+          "input": {
+            "what_is_missing": "Nothing in the camera's readings explains the lost picture."
+          }
+        }
+      },
+      "as": "repair"
+    },
+    {
+      "who": "human:shift-lead@example.org",
+      "does": "The shift lead pauses the agent while the camera is out.",
+      "method": "control.pause",
+      "params": {
+        "scope": "participant",
+        "participant_uri": "agent:line-watcher",
+        "reason": "It cannot see the packs."
+      }
+    },
+    {
+      "who": "service:line-sensors",
+      "does": "An alarm for the paused agent is refused, and the refusal goes on the record.",
+      "method": "task.create",
+      "params": {
+        "kind": "alarm",
+        "assignee": "agent:line-watcher",
+        "mode": "production",
+        "input": {
+          "signal": "camera",
+          "reading": "no picture"
+        }
+      },
+      "refused": -32063
+    },
+    {
+      "who": "human:maintenance-engineer@example.org",
+      "does": "The maintenance engineer reports the repair.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$repair.new_task_id",
+        "output": {
+          "found": "A loose connector.",
+          "done": "Refitted at 03:20."
+        }
+      }
+    },
+    {
+      "who": "human:shift-lead@example.org",
+      "does": "The shift lead lets the agent start again.",
+      "method": "control.resume",
+      "params": {
+        "scope": "participant",
+        "participant_uri": "agent:line-watcher"
+      }
+    },
+    {
+      "who": "service:line-sensors",
+      "does": "The next alarm goes to a new version of the agent, in trial mode.",
+      "method": "task.create",
+      "params": {
+        "kind": "alarm",
+        "assignee": "agent:line-watcher-next",
+        "mode": "trial",
+        "input": {
+          "signal": "seal temperature",
+          "reading": "181.0",
+          "limit": "180.0",
+          "unit": "C"
+        }
+      },
+      "as": "trial"
+    },
+    {
+      "who": "agent:line-watcher-next",
+      "does": "It answers, and trial mode opens a review.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$trial.task_id",
+        "output": {
+          "action": "slow to 50 packs a minute"
+        }
+      }
+    },
+    {
+      "who": "human:shift-lead@example.org",
+      "does": "The shift lead agrees with the answer.",
+      "method": "decide.approve",
+      "params": {
+        "task_id": "$trial.task_id",
+        "comment": "The same as I would have done."
+      }
+    }
+  ],
+  "expected": {
+    "entries": 22,
+    "refusals": 1,
+    "evidence_head": "sha256:12f9b9053314070f1eaedb8e9b59d0a385f7877ee658f114d2443a740ac19956"
+  }
+}

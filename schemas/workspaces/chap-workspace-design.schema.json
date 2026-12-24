@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chap.dev/schemas/0.3/chap-workspace-design.schema.json",
+  "title": "CHAP Workspace Design",
+  "description": "A design for the shared workspace of one job: the profiles it switches on, who takes part, the charter its owner records, and a short run of the job. The specification does not require a design. A coordinator reads only the calls it gives rise to.",
+  "type": "object",
+  "required": ["kind", "job", "suits", "records", "workspace", "participants", "charter", "steps", "expected"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "kind": {
+      "type": "string",
+      "description": "The kind of workspace. The kinds workspaces/README.md describes are studio, control-room, council, exchange, arena, commons, guild and rehearsal-hall, and a design may name another.",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "job": { "type": "string", "description": "The one job this workspace is for." },
+    "suits": { "type": "string", "description": "The jobs this kind of workspace suits." },
+    "records": { "type": "string", "description": "What the record of this kind of workspace adds." },
+    "workspace": {
+      "type": "object",
+      "description": "The params of workspace.create, without the sender.",
+      "required": ["workspace", "profiles", "mode_ceiling"],
+      "properties": {
+        "workspace": { "type": "string", "pattern": "^wsp_[A-Za-z0-9_]+$" },
+        "profiles": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*/[0-9]+\\.[0-9]+$" },
+          "contains": { "const": "core/1.0" },
+          "uniqueItems": true
+        },
+        "mode": { "enum": ["shadow", "trial", "production"] },
+        "mode_ceiling": { "enum": ["shadow", "trial", "production"] }
+      }
+    },
+    "add": {
+      "type": "array",
+      "description": "Profiles to switch on as well, each with the condition that calls for it.",
+      "items": {
+        "type": "object",
+        "required": ["profile", "when"],
+        "additionalProperties": false,
+        "properties": {
+          "profile": { "type": "string", "pattern": "^[a-z][a-z0-9-]*/[0-9]+\\.[0-9]+$" },
+          "when": { "type": "string" }
+        }
+      }
+    },
+    "participants": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The members in the order they join. The first opens the workspace and is its admin.",
+      "items": {
+        "type": "object",
+        "required": ["uri", "type", "role"],
+        "properties": {
+          "uri": { "type": "string", "pattern": "^(human|agent|service):.+$" },
+          "type": { "enum": ["human", "agent", "service"] },
+          "role": { "type": "string" },
+          "display_name": { "type": "string" }
+        }
+      }
+    },
+    "charter": { "$ref": "#/$defs/Charter" },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/Step" }
+    },
+    "expected": {
+      "type": "object",
+      "description": "What the run leaves on a coordinator whose ids and clock are fixed. Both reference coordinators give the same.",
+      "required": ["entries", "refusals", "evidence_head"],
+      "additionalProperties": false,
+      "properties": {
+        "entries": { "type": "integer", "minimum": 1 },
+        "refusals": { "type": "integer", "minimum": 0 },
+        "evidence_head": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    }
+  },
+  "$defs": {
+    "Charter": {
+      "type": "object",
+      "description": "Who may do what in the workspace. The owner records it as the output of a task of kind charter before the work starts, and records it again when it changes.",
+      "required": ["job", "owner", "decides", "agents", "recorded"],
+      "properties": {
+        "job": { "type": "string" },
+        "owner": { "type": "string", "description": "The person who answers for the job.", "pattern": "^human:.+$" },
+        "decides": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["what", "who"],
+            "additionalProperties": false,
+            "properties": { "what": { "type": "string" }, "who": { "type": "string" } }
+          }
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["uri", "may", "checked"],
+            "properties": {
+              "uri": { "type": "string", "pattern": "^agent:.+$" },
+              "may": { "type": "string", "description": "What the agent may do." },
+              "checked": { "type": "string", "description": "How much of its work a person checks." }
+            }
+          }
+        },
+        "recorded": { "type": "string", "description": "What is recorded, and what is left out." },
+        "replays": {
+          "type": "object",
+          "description": "For a rehearsal, the record it replays, named by its chain head.",
+          "required": ["workspace", "evidence_head"],
+          "properties": {
+            "workspace": { "type": "string" },
+            "evidence_head": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+          }
+        }
+      }
+    },
+    "Step": {
+      "type": "object",
+      "required": ["who", "does", "method", "params"],
+      "additionalProperties": false,
+      "properties": {
+        "who": { "type": "string", "description": "The participant who sends the call." },
+        "does": { "type": "string", "description": "What happens, in one sentence." },
+        "method": { "type": "string" },
+        "params": { "type": "object", "description": "The call's params without workspace and from. A string \"$name.field\" stands for a field of the result of the step called name." },
+        "as": { "type": "string", "description": "A name for this step's result." },
+        "refused": { "type": "integer", "description": "The error code, where the call is meant to be refused." }
+      }
+    }
+  }
+}

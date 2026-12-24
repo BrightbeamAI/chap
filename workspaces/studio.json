@@ -1,0 +1,183 @@
+{
+  "$schema": "../schemas/workspaces/chap-workspace-design.schema.json",
+  "kind": "studio",
+  "job": "Revise the work instruction for changing over a packing line",
+  "suits": "Making something together, such as a contract, a design or software",
+  "records": "Each version, each edit, who made it and why",
+  "workspace": {
+    "workspace": "wsp_studio",
+    "profiles": [
+      "core/1.0",
+      "review/1.0",
+      "handoff/1.0"
+    ],
+    "mode_ceiling": "production"
+  },
+  "participants": [
+    {
+      "uri": "human:process-engineer@example.org",
+      "type": "human",
+      "role": "admin"
+    },
+    {
+      "uri": "human:quality-engineer@example.org",
+      "type": "human",
+      "role": "reviewer"
+    },
+    {
+      "uri": "human:night-engineer@example.org",
+      "type": "human",
+      "role": "author"
+    },
+    {
+      "uri": "agent:drafter",
+      "type": "agent",
+      "role": "drafter"
+    }
+  ],
+  "charter": {
+    "job": "Revise the work instruction for changing over a packing line",
+    "owner": "human:process-engineer@example.org",
+    "decides": [
+      {
+        "what": "the text of an instruction",
+        "who": "human:quality-engineer@example.org"
+      },
+      {
+        "what": "who works on it",
+        "who": "human:process-engineer@example.org"
+      }
+    ],
+    "agents": [
+      {
+        "uri": "agent:drafter",
+        "may": "propose text",
+        "checked": "every version"
+      }
+    ],
+    "recorded": "Versions, edits and comments. No voice and no video."
+  },
+  "steps": [
+    {
+      "who": "human:process-engineer@example.org",
+      "does": "The process engineer asks the drafting agent for a new version.",
+      "method": "task.create",
+      "params": {
+        "kind": "revise_instruction",
+        "assignee": "agent:drafter",
+        "review_required": true,
+        "input": {
+          "document": "WI-204",
+          "change": "Add the new label sensor to the changeover."
+        }
+      },
+      "as": "revision"
+    },
+    {
+      "who": "agent:drafter",
+      "does": "The agent submits its first version. The task requires a person's review, so one opens.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$revision.task_id",
+        "output": {
+          "document": "WI-204",
+          "step_4": "Clean the label sensor.",
+          "step_5": "Run ten empty packs."
+        }
+      }
+    },
+    {
+      "who": "human:quality-engineer@example.org",
+      "does": "The quality engineer sends it back with a reason.",
+      "method": "decide.reject",
+      "params": {
+        "task_id": "$revision.task_id",
+        "request_revision": true,
+        "comment": "Step 4 describes the old sensor.",
+        "tags": [
+          "out-of-date"
+        ]
+      }
+    },
+    {
+      "who": "agent:drafter",
+      "does": "The agent submits a second version.",
+      "method": "task.complete",
+      "params": {
+        "task_id": "$revision.task_id",
+        "output": {
+          "document": "WI-204",
+          "step_4": "Clean the new label sensor with a dry cloth.",
+          "step_5": "Run ten empty packs."
+        }
+      }
+    },
+    {
+      "who": "human:quality-engineer@example.org",
+      "does": "The quality engineer corrects step 5 and says why. The correction settles the review.",
+      "method": "decide.override",
+      "params": {
+        "task_id": "$revision.task_id",
+        "approved_artefact_digest": "sha256:a4c1d7909afa44228b6813d1eec0224f1828fc0e22694ab9ef3f584f01633c05",
+        "diff": [
+          {
+            "op": "replace",
+            "path": "/step_5",
+            "value": "Run twenty empty packs."
+          }
+        ],
+        "rationale": "Ten packs did not show the fault in March.",
+        "tags": [
+          "learned-on-the-line"
+        ],
+        "intent_preserved": true
+      }
+    },
+    {
+      "who": "human:process-engineer@example.org",
+      "does": "The process engineer takes on the photographs.",
+      "method": "task.create",
+      "params": {
+        "kind": "photograph_steps",
+        "assignee": "human:process-engineer@example.org",
+        "input": {
+          "document": "WI-204",
+          "steps": [
+            4,
+            5
+          ]
+        }
+      },
+      "as": "photographs"
+    },
+    {
+      "who": "human:process-engineer@example.org",
+      "does": "The shift ends, so she hands the photographs to the night engineer.",
+      "method": "handoff.propose",
+      "params": {
+        "to": "human:night-engineer@example.org",
+        "tasks": [
+          {
+            "task_id": "$photographs.task_id",
+            "state": "The line is free from 02:00."
+          }
+        ],
+        "summary": "Photographs for WI-204, steps 4 and 5."
+      },
+      "as": "handover"
+    },
+    {
+      "who": "human:night-engineer@example.org",
+      "does": "The night engineer takes them on.",
+      "method": "handoff.accept",
+      "params": {
+        "handoff_id": "$handover.handoff_id"
+      }
+    }
+  ],
+  "expected": {
+    "entries": 15,
+    "refusals": 0,
+    "evidence_head": "sha256:b428bf7a3c6d619efa753f05f59848adf46df587539c0c5bd1e5ac19e29d5889"
+  }
+}
