@@ -35,7 +35,7 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { Coordinator } from "@brightbeamai/chap-coordinator";
+import { Coordinator, StoreLoadError } from "@brightbeamai/chap-coordinator";
 import type { Store } from "@brightbeamai/chap-coordinator";
 import { makeChapMcpServer, AGENT_MCP_TOOLS, type ChapDispatcher } from "./index.js";
 import { remoteDispatcher } from "./remote.js";
@@ -228,9 +228,17 @@ async function main(): Promise<void> {
     process.stderr.write(`Forwarding every call to ${options.url}, whose coordinator keeps the workspaces.\n`);
   } else {
     const store = options.db ? await openStore(options.db) : undefined;
-    const coord = new Coordinator({ defaultProfiles: options.profiles, ...(store ? { store } : {}) });
-    // Loads any persisted workspaces before the first request is served.
-    await coord.start();
+    let coord: Coordinator;
+    try {
+      coord = new Coordinator({ defaultProfiles: options.profiles, ...(store ? { store } : {}) });
+      // Loads any persisted workspaces before the first request is served.
+      await coord.start();
+    } catch (err) {
+      if (!(err instanceof StoreLoadError)) throw err;
+      const reason = err.cause instanceof Error ? err.cause.message : String(err.cause);
+      process.stderr.write(`The SQLite store at ${options.db} could not be read: ${reason}\n`);
+      process.exit(1);
+    }
     dispatcher = coord;
     process.stderr.write(`Profiles: ${options.profiles.join(", ")}\n`);
     process.stderr.write(

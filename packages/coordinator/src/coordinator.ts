@@ -32,7 +32,7 @@ import { paramsError } from "./params.js";
 import { entryCall, entryRecord, isSigned, linkHash, refusalIsRecorded, signedDigest } from "./audit.js";
 import { applyJsonPatch } from "./patch.js";
 import type { Store, StoreChange, WorkspaceRecord } from "./storage/store.js";
-import { COLLECTIONS, IDEMPOTENCY_KEYS, MemoryStore, StoreConflictError } from "./storage/store.js";
+import { COLLECTIONS, IDEMPOTENCY_KEYS, MemoryStore, StoreConflictError, StoreLoadError } from "./storage/store.js";
 import { TrackedMap, rawEntries, rawValues, type Tracker } from "./tracked.js";
 import { makeApi, type CoordinatorApi } from "./api.js";
 import type {
@@ -754,25 +754,35 @@ export class Coordinator {
       configurable: true,
     });
 
-    // Rehydrate any persisted state synchronously. Async stores can
-    // call `start()` instead; this fallback covers the common
-    // synchronous Memory/Sqlite path with no async setup needed.
+    // Rehydrate any persisted state synchronously, which covers the Memory
+    // and Sqlite stores. An asynchronous store is read by `start()`. Started
+    // without its workspaces, a coordinator would answer as a new one, so a
+    // store that cannot be read stops it here.
+    let loaded: unknown;
     try {
-      const loaded = this.store.load();
-      if (!isThenable(loaded)) {
-        this.applyRecords(loaded as WorkspaceRecord[]);
-      }
-    } catch {
-      /* fall through; caller must invoke start() */
+      loaded = this.store.load();
+    } catch (err) {
+      throw new StoreLoadError(err);
     }
+    // `start()` reads an asynchronous store again and reports what fails. The
+    // promise seen here is dropped, so its rejection is taken off it: left on
+    // it, an unreadable store would end the process.
+    if (isThenable(loaded)) loaded.then(undefined, () => undefined);
+    else this.applyRecords(loaded as WorkspaceRecord[]);
   }
 
   /**
    * Asynchronously hydrate workspaces from the store. Required only for
-   * stores whose `load()` returns a Promise. Idempotent.
+   * stores whose `load()` returns a Promise. Idempotent. Rejects with a
+   * StoreLoadError when the store cannot be read.
    */
   async start(): Promise<void> {
-    const records = await this.store.load();
+    let records: WorkspaceRecord[];
+    try {
+      records = await this.store.load();
+    } catch (err) {
+      throw new StoreLoadError(err);
+    }
     this.applyRecords(records);
   }
 

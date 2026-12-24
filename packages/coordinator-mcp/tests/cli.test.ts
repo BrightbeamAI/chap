@@ -13,7 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createServer, type Server as HttpServer } from "node:http";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -193,6 +193,27 @@ test("a leading ~ in CHAP_DB_PATH is the home directory", { skip: !sqliteAvailab
   assert.ok(existsSync(join(home, "chap", "chap.db")), "the store is in the home directory");
   assert.ok(!existsSync(join(PKG, "~")), "no directory named ~ in the working directory");
   assert.ok(r.stderr.includes(`Persisting to ${join(home, "chap", "chap.db")}`), r.stderr);
+});
+
+test("a store that opens and cannot be read stops the server, in one line", { skip: !sqliteAvailable }, async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "chap-mcp-store-")), "chap.db");
+  const { SqliteStore } = await import("@brightbeamai/chap-coordinator/storage/sqlite");
+  const store = new SqliteStore(path);
+  const coord = new Coordinator({ store, defaultProfiles: ["core/1.0"] });
+  const send = (method: string, params: Record<string, unknown>) =>
+    coord.dispatch({ jsonrpc: "2.0", id: method, method, params: { workspace: "w", from: "agent:drafter@local", ...params } });
+  send("workspace.create", {});
+  send("participant.join", { type: "agent" });
+  for (let i = 0; i < 100; i++) send("task.create", { kind: "note", title: `Note ${i}` });
+  store.close();
+  // The second half of the file is damaged: the tables open, and the read fails.
+  const bytes = readFileSync(path);
+  bytes.fill(0xff, Math.ceil(bytes.length / 2 / 4096) * 4096);
+  writeFileSync(path, bytes);
+  const r = runOnce(["--db", path]);
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes(`The SQLite store at ${path} could not be read: database disk image is malformed`), r.stderr);
+  assert.doesNotMatch(r.stderr, /^\s+at /m, "no stack trace");
 });
 
 // ------------------------------------------------------------------

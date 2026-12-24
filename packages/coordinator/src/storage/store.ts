@@ -109,6 +109,24 @@ export interface StoreChange {
 }
 
 /**
+ * A store could not be read when a Coordinator started: thrown by the
+ * constructor, or by `start()` for an asynchronous store, with the store's
+ * error as its `cause`. What the store holds is untouched.
+ */
+export class StoreLoadError extends Error {
+  constructor(cause: unknown) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    super(`the store could not be read, so the coordinator did not start: ${reason}`, { cause });
+    this.name = "StoreLoadError";
+  }
+
+  /** Matched by name, for the reason StoreConflictError gives below. */
+  static [Symbol.hasInstance](value: unknown): boolean {
+    return value instanceof Error && value.name === "StoreLoadError";
+  }
+}
+
+/**
  * A change whose base does not match the audit entries the store holds.
  * Usually a second Coordinator writing the same workspace.
  */

@@ -43,7 +43,9 @@ from .crypto import (
     parse_webauthn_assertion, strict_base64, webauthn_failure,
 )
 from .ids import IdFactory
-from .storage.store import StoreChange, StoreConflictError, WorkspaceRecord
+from .storage.store import (
+    StoreChange, StoreConflictError, StoreLoadError, WorkspaceRecord,
+)
 from .tracked import Scope, TrackedDict
 from .catalogue import ALWAYS_AVAILABLE, OWNING_PROFILE, PROFILE_VERSIONS
 from .jsonrpc import E, is_valid_envelope, json_text, make_response, rpc_error
@@ -1606,9 +1608,12 @@ class Coordinator:
             return
         try:
             records = self.options.store.load()
-        except Exception:
-            return
-        from .types import Workspace as _Workspace, AuditEntry as _AuditEntry
+        except Exception as err:
+            # Started without its workspaces, a coordinator would answer
+            # as a new one: "Unknown workspace" for work the store holds.
+            raise StoreLoadError(
+                f"the store could not be read, so the coordinator did not start: {err}"
+            ) from err
         for r in records:
             try:
                 ws = _rehydrate_workspace(r.data)

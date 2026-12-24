@@ -54,6 +54,7 @@ import uvicorn
 from chap_coordinator import __version__
 from chap_coordinator.coordinator import Coordinator, CoordinatorOptions
 from chap_coordinator.storage.sqlite import SqliteStore
+from chap_coordinator.storage.store import StoreLoadError
 
 from .a2a_app import make_chap_a2a_app
 
@@ -151,7 +152,11 @@ def main(argv: Optional[list[str]] = None, prog: Optional[str] = None) -> int:
         except Exception as err:  # noqa: BLE001 - reported, then the command stops
             print(f"The SQLite store at {db} could not be opened: {err}", file=sys.stderr)
             return 1
-    coord = Coordinator(CoordinatorOptions(default_profiles=PROFILES, store=store))
+    try:
+        coord = Coordinator(CoordinatorOptions(default_profiles=PROFILES, store=store))
+    except StoreLoadError as err:
+        print(f"The SQLite store at {db} could not be read: {err.__cause__}", file=sys.stderr)
+        return 1
 
     # Unset, the card and the executor offer the agent's skills.
     skill_filter = (lambda _name: True) if args.skills == "all" else None

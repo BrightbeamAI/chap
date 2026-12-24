@@ -87,7 +87,7 @@ from . import __version__
 from .canonical import canonicalize
 from .coordinator import Coordinator, CoordinatorOptions
 from .storage.sqlite import SqliteStore
-from .storage.store import MemoryStore
+from .storage.store import MemoryStore, StoreLoadError
 
 __all__ = [
     "ANALYTICS_POLICY",
@@ -1388,12 +1388,16 @@ def make_server(config: dict, coord: Coordinator, announce: bool = True) -> Chap
 
 def serve(config: dict) -> int:
     """Run the desk server until it is interrupted, and return the exit code:
-    0 after Ctrl-C, 1 when the store cannot be opened or the port is taken.
+    0 after Ctrl-C, 1 when the store cannot be opened or read, or the port is
+    taken.
     ``config`` is what :func:`load_config` returns."""
     try:
         coord = make_coordinator(config)
     except (OSError, sqlite3.Error) as err:
         print(f"The store at {config['store']} could not be opened: {err}", file=sys.stderr)
+        return 1
+    except StoreLoadError as err:
+        print(f"The store at {config['store']} could not be read: {err.__cause__}", file=sys.stderr)
         return 1
     try:
         server = make_server(config, coord, announce=False)

@@ -109,6 +109,15 @@ class StoreChange:
     replace: bool = False
 
 
+class StoreLoadError(Exception):
+    """A store could not be read when a Coordinator started.
+
+    Raised while the Coordinator is constructed, with the store's error as
+    its cause. The process stops there, and what the store holds is
+    untouched.
+    """
+
+
 class StoreConflictError(Exception):
     """A change whose base does not match the audit entries the store holds.
 
