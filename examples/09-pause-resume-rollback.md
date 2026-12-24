@@ -1,82 +1,84 @@
-# Example 09: Pause, resume, snapshot, rollback
+# Example 09: Pause, resume, snapshot and rollback
 
-**Scenario.** A new version of the triage bot has been deployed to a
-support workspace. Within 20 minutes, the override-analyser flags an
-unusual spike in tone-related overrides. An on-call operator pauses
-the agent's task acceptance, takes a snapshot of workspace state,
-investigates, and ultimately rolls back the bot to the previous
-version. The protocol records every step.
+A new version of the triage bot, v3.3, has gone live in a support workspace.
+Within half an hour, a service that counts overrides sees reviewers correcting
+the bot's tone far more often than before. Jordan, the operator on call,
+pauses the agent, takes a snapshot, looks into the problem and moves the work
+back to v3.2.
 
-This example shows the **`control.*`** namespace end-to-end:
+The `control.*` calls are privileged. Where the coordinator enforces step-up
+authentication, the caller needs a recent sign-in. Apart from that any member
+may send them, and limiting them to operators is up to the deployment.
 
-- `control.pause` halting new task acceptance.
-- `control.snapshot` producing a point-in-time artefact.
-- `control.supersede` replacing a problematic task.
-- `control.rollback` reverting workspace state to a snapshot.
-- `control.resume` returning to normal operation.
+To send the calls on this page to a coordinator and see each answer, run this
+from a clone:
 
-All control operations are **privileged**: they require step-up
-authentication, are recorded as first-class evidence entries, and are
-subject to the workspace policy's allow-list.
-
----
-
-## 9.1 The trigger
-
-The override-analyser service emits an alert as a notification:
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZBE0Q9K3X8M2V4N6P8R0TBA",
-  "ts": "2026-05-17T16:18:30.000Z",
-  "workspace": "wsp_support_triage",
-  "from": "service:override-analyser@example.org",
-  "to":   "group:on-call-ops@example.org",
-  "type": "notification",
-  "method": "notify.alert",
-  "params": {
-    "severity": "high",
-    "title": "Override rate spike for agent:triage-bot#v3.3",
-    "summary": "Tone-softened overrides are running at 67% over the last 30 minutes, vs. baseline 18% for the prior version v3.2. 41/61 tasks affected.",
-    "links": [
-      "art_01HZBE0Q9K3X8M2V4N6P8R0TBB"
-    ]
-  },
-  "evidence": { "prev_hash": "sha256:…", "sig": "ed25519:override-analyser-2026-05:…" }
-}
+```bash
+python examples/run.py 09
 ```
 
+<details>
+<summary>The calls that set the workspace up, with one ticket under way</summary>
+
+```json
+[
+  { "jsonrpc": "2.0", "id": "09-a", "method": "workspace.create",
+    "params": { "workspace": "wsp_support_triage", "from": "human:jordan@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T15:40:00.000Z",
+      "profiles": ["core/1.0", "review/1.0", "control/1.0"], "mode": "production" } },
+  { "jsonrpc": "2.0", "id": "09-b", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "human:jordan@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T15:40:01.000Z",
+      "type": "human", "role": "operator" } },
+  { "jsonrpc": "2.0", "id": "09-c", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "human:alice@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T15:40:02.000Z",
+      "type": "human", "role": "reviewer" } },
+  { "jsonrpc": "2.0", "id": "09-d", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "agent:triage-bot#v3.2",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T15:40:03.000Z",
+      "type": "agent", "role": "drafter" } },
+  { "jsonrpc": "2.0", "id": "09-e", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "agent:triage-bot#v3.3",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T15:45:00.000Z",
+      "type": "agent", "role": "drafter" } },
+  { "jsonrpc": "2.0", "id": "09-f", "method": "task.create",
+    "params": { "workspace": "wsp_support_triage", "from": "human:alice@example.org",
+      "to": "agent:triage-bot#v3.3", "ts": "2026-05-17T16:15:20.000Z",
+      "kind": "draft_response", "assignee": "agent:triage-bot#v3.3",
+      "input": { "ticket_id": "INC-48377" }, "review_required": true } },
+  { "jsonrpc": "2.0", "id": "09-g", "method": "task.update",
+    "params": { "workspace": "wsp_support_triage", "from": "agent:triage-bot#v3.3",
+      "to": "human:alice@example.org", "ts": "2026-05-17T16:15:21.000Z",
+      "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N", "state": "in_progress" } }
+]
+```
+
+</details>
+
 ---
 
-## 9.2 Operator pauses
+## 9.1 Jordan pauses the agent
 
-The on-call operator, Jordan, recently re-authenticated. He sends:
+The alert reaches Jordan by phone. Overrides that soften the tone are at 67%
+over the last half hour, where v3.2 had 18%. Jordan sends `control.pause`:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZBE0Q9K3X8M2V4N6P8R0TBC",
-  "ts": "2026-05-17T16:19:42.014Z",
-  "workspace": "wsp_support_triage",
-  "from": "human:jordan-ops@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "09-1",
   "method": "control.pause",
   "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:jordan@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T16:19:42.014Z",
     "scope": "participant",
     "participant_uri": "agent:triage-bot#v3.3",
-    "reason": "Override-rate spike alert. Pausing new task acceptance pending investigation."
-  },
-  "evidence": { "prev_hash": "sha256:…", "sig": "ed25519:jordan-2026-05-17:…" }
+    "reason": "Override rate has jumped. No new work until we know why."
+  }
 }
 ```
-
-`scope` can be `task`, `participant`, or `workspace`. Here, Jordan
-pauses only the agent, the rest of the workspace (humans handling
-their own queue, other agents) keeps running.
-
-The Coordinator's response:
 
 ```json
 {
@@ -89,223 +91,265 @@ The Coordinator's response:
 }
 ```
 
-The agent's in-flight tasks are allowed to complete, and no new task is
-assigned to it. `task.create`, `control.supersede` and `escalate.raise`
-refuse it as an assignee with `-32063`,
-`handoff.accept` refuses it as an acceptor, and `task.route` never
-assigns it. Coordinators MAY support an `in_flight_policy` of `cancel`
-for emergencies.
-
----
-
-## 9.3 Snapshot for investigation
-
-Before changing anything, Jordan asks for a workspace snapshot:
+`scope` can be `task`, `participant` or `workspace`. Jordan pauses the agent
+alone, so the people and the other agent carry on. The work v3.3 has under way
+can finish, and the coordinator refuses to give it more:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZBE0Q9K3X8M2V4N6P8R0TBG",
-  "ts": "2026-05-17T16:20:10.000Z",
-  "workspace": "wsp_support_triage",
-  "from": "human:jordan-ops@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
-  "method": "control.snapshot",
+  "jsonrpc": "2.0",
+  "id": "09-2",
+  "method": "task.create",
   "params": {
-    "label": "pre-rollback-investigation",
-    "include": ["members", "open_tasks", "evidence_head", "policy_hash"]
-  },
-  "evidence": { "prev_hash": "sha256:…", "sig": "ed25519:jordan-2026-05-17:…" }
-}
-```
-
-The Coordinator produces a snapshot artefact:
-
-```json
-{
-  "id": "art_01HZBE0Q9K3X8M2V4N6P8R0TBH",
-  "kind": "snapshot",
-  "produced_by": "service:coordinator@example.org",
-  "produced_at": "2026-05-17T16:20:10.150Z",
-  "content": {
-    "label": "pre-rollback-investigation",
-    "ts": "2026-05-17T16:20:10.150Z",
-    "evidence_head": "sha256:abc1…ef00",
-    "evidence_count": 15842,
-    "policy_hash": "sha256:abcd…1234",
-    "members": [ /* current member list */ ],
-    "open_tasks": [
-      { "id": "tsk_…BD", "state": "in_progress", "assignee": "agent:triage-bot#v3.3" },
-      { "id": "tsk_…BE", "state": "review_requested", "assignee": "human:alice@example.org" }
-    ]
-  },
-  "content_hash": "sha256:…"
-}
-```
-
-The snapshot is now an addressable rollback target.
-
----
-
-## 9.4 Superseding a specific problematic task
-
-Investigation finds one task with an override that's actively
-shipping the wrong-tone response. Jordan replaces it with a fresh
-task targeted at a different (older, known-good) agent version:
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZBE0Q9K3X8M2V4N6P8R0TBJ",
-  "ts": "2026-05-17T16:24:00.001Z",
-  "workspace": "wsp_support_triage",
-  "from": "human:jordan-ops@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
-  "method": "control.supersede",
-  "params": {
-    "task_id": "tsk_01HZBE0Q9K3X8M2V4N6P8R0TBK",
-    "successor_task": {
-      "id": "tsk_01HZBE0Q9K3X8M2V4N6P8R0TBL",
-      "kind": "draft_response",
-      "state": "created",
-      "mode": "production",
-      "assignee": "agent:triage-bot#v3.2",
-      "delegator": "human:jordan-ops@example.org",
-      "input": { /* same input as the superseded task */ },
-      "review": {
-        "required": true,
-        "reviewers": ["human:alice@example.org"],
-        "rule": "any_one_approves"
-      },
-      "supersedes": "tsk_01HZBE0Q9K3X8M2V4N6P8R0TBK"
-    },
-    "reason": "v3.3 produced inappropriate tone; redoing on v3.2."
-  },
-  "evidence": { "prev_hash": "sha256:…", "sig": "ed25519:jordan-2026-05-17:…" }
-}
-```
-
-The original task transitions to `superseded` (terminal); the
-successor is in `created` and gets routed to v3.2.
-
----
-
-## 9.5 Rolling back to the snapshot
-
-After fifteen minutes of investigation, Jordan decides the right
-move is to fully revert the workspace's mode policy to permit only
-agent v3.2 for the time being. He uses `control.rollback`:
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZBE0Q9K3X8M2V4N6P8R0TBM",
-  "ts": "2026-05-17T16:38:00.001Z",
-  "workspace": "wsp_support_triage",
-  "from": "human:jordan-ops@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
-  "method": "control.rollback",
-  "params": {
-    "to_snapshot_artefact_id": "art_01HZBE0Q9K3X8M2V4N6P8R0TBH",
-    "what_to_restore": ["members", "policy_hash"],
-    "reason": "Reverting active-agents list to exclude v3.3 pending issue investigation."
-  },
-  "evidence": { "prev_hash": "sha256:…", "sig": "ed25519:jordan-2026-05-17:…" }
-}
-```
-
-**Important.** `control.rollback` does *not* truncate the evidence
-chain. The chain is append-only by design. What rollback does is
-write a new "rollback to snapshot X" evidence entry, then write new
-entries that restore the snapshot's described state going forward.
-The whole history, what happened during the bad window, the pause,
-the snapshot, the supersession, the rollback, remains visible.
-
-The Coordinator's response:
-
-```json
-{
-  "result": {
-    "from_state": {
-      "evidence_count": 15901,
-      "evidence_head": "sha256:c4d5…0011"
-    },
-    "to_snapshot": "art_01HZBE0Q9K3X8M2V4N6P8R0TBH",
-    "restored_fields": ["members", "policy_hash"],
-    "new_evidence_head": "sha256:c4d5…0099",
-    "new_evidence_count": 15902
+    "workspace": "wsp_support_triage",
+    "from": "human:alice@example.org",
+    "to": "agent:triage-bot#v3.3",
+    "ts": "2026-05-17T16:20:01.000Z",
+    "kind": "draft_response",
+    "assignee": "agent:triage-bot#v3.3",
+    "input": { "ticket_id": "INC-48380" }
   }
 }
 ```
 
-The chain now contains one more entry, not fewer.
-
----
-
-## 9.6 Resume
-
-With the workspace back on the safe configuration, Jordan resumes:
-
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZBE0Q9K3X8M2V4N6P8R0TBN",
-  "ts": "2026-05-17T16:40:11.000Z",
-  "workspace": "wsp_support_triage",
-  "from": "human:jordan-ops@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
-  "method": "control.resume",
-  "params": {
-    "scope": "workspace",
-    "reason": "Rolled back agent allowlist; v3.3 isolated."
-  },
-  "evidence": { "prev_hash": "sha256:…", "sig": "ed25519:jordan-2026-05-17:…" }
+  "error": { "code": -32063, "message": "Assignee agent:triage-bot#v3.3 is paused" }
 }
 ```
 
-The Coordinator un-pauses. Tasks resume. The agent v3.3 remains
-disabled (because the member list was restored) until a separate
-admin action re-enables it.
-
 ---
 
-## 9.7 Auditing the incident
+## 9.2 Jordan takes a snapshot
 
-Three days later, a post-mortem owner queries the chain:
+Before changing anything, Jordan records how the workspace stands:
 
 ```json
 {
-  "method": "audit.read",
+  "jsonrpc": "2.0",
+  "id": "09-3",
+  "method": "control.snapshot",
   "params": {
-    "filter": {
-      "method": ["control.pause", "control.resume", "control.snapshot",
-                 "control.supersede", "control.rollback", "notify.alert"],
-      "ts_range": { "from": "2026-05-17T16:00:00Z", "to": "2026-05-17T17:00:00Z" }
+    "workspace": "wsp_support_triage",
+    "from": "human:jordan@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T16:20:10.000Z",
+    "label": "before-the-investigation",
+    "include": ["members", "open_tasks", "mode_ceiling"]
+  }
+}
+```
+
+The answer names the snapshot, which a later rollback can restore from, and
+says what it holds. The list of members is left out here:
+
+```json
+{
+  "result": {
+    "snapshot_artefact_id": "art_01HF7YAT02000KRVQKEBZ99Y1A",
+    "audit_seq": 9,
+    "artefact": {
+      "kind": "snapshot",
+      "content_hash": "sha256:6e46a5768ecfd0dc60bfaf1f4f7752c8a9e7375016f4aad3d0138d6ab09998ef",
+      "content": {
+        "label": "before-the-investigation",
+        "state": {
+          "open_tasks": [
+            { "id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N", "kind": "draft_response",
+              "state": "in_progress", "assignee": "agent:triage-bot#v3.3" }
+          ],
+          "mode_ceiling": "production"
+        }
+      }
     }
   }
 }
 ```
 
-…returns the entire control sequence as one ordered list. The
-incident timeline is the chain.
+---
+
+## 9.3 A ticket moves to the old version
+
+Jordan replaces the ticket v3.3 is working on with a new task for v3.2:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "09-4",
+  "method": "control.supersede",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:jordan@example.org",
+    "to": "agent:triage-bot#v3.2",
+    "ts": "2026-05-17T16:24:00.001Z",
+    "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "successor_task": {
+      "kind": "draft_response",
+      "assignee": "agent:triage-bot#v3.2",
+      "input": { "ticket_id": "INC-48377" }
+    },
+    "reason": "v3.3 gets the tone wrong. v3.2 will write this one."
+  }
+}
+```
+
+```json
+{
+  "result": {
+    "superseded_task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "new_task_id": "tsk_01HF7YAT03000XN9KD5HYXYX1Z"
+  }
+}
+```
+
+The first task moves to `superseded`, where it stays, and the new one starts
+as `created`. It requires a review because the first one did.
+
+---
+
+## 9.4 Jordan narrows what agents may do, then rolls back
+
+While the team looks for the cause, Jordan lowers the highest mode a new task
+may have:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "09-5",
+  "method": "control.set_mode_ceiling",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:jordan@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T16:26:30.000Z",
+    "new_ceiling": "trial",
+    "reason": "Trial only while we look into v3.3."
+  }
+}
+```
+
+Fifteen minutes later the cause is clear, and it is in v3.3 alone. Jordan puts
+the ceiling back as it was at the snapshot:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "09-6",
+  "method": "control.rollback",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:jordan@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T16:38:00.001Z",
+    "to_snapshot_artefact_id": "art_01HF7YAT02000KRVQKEBZ99Y1A",
+    "what_to_restore": ["mode_ceiling"],
+    "reason": "The fault is in v3.3 alone, which stays paused."
+  }
+}
+```
+
+```json
+{
+  "result": {
+    "rolled_back_to": "art_01HF7YAT02000KRVQKEBZ99Y1A",
+    "restored": ["mode_ceiling"]
+  }
+}
+```
+
+A rollback can restore the mode ceiling, and the roles and scopes of members
+who are still there. It removes nobody, and v3.3 stays paused.
+
+`control.rollback` never shortens the log. It adds one entry and changes the
+state in place, so the trouble, the pause, the snapshot and the new task all
+stay visible.
+
+---
+
+## 9.5 The agent comes back
+
+Two days later v3.3 has a fix, and Jordan resumes it:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "09-7",
+  "method": "control.resume",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:jordan@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-19T10:05:00.000Z",
+    "scope": "participant",
+    "participant_uri": "agent:triage-bot#v3.3",
+    "reason": "The tone is fixed and tested."
+  }
+}
+```
+
+```json
+{
+  "result": {
+    "scope": "participant",
+    "participant_uri": "agent:triage-bot#v3.3",
+    "paused": false
+  }
+}
+```
+
+Any member can lift the pause except the paused agent itself.
+
+---
+
+## 9.6 Reading the incident back
+
+The person who writes the report asks for each kind of control call in turn:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "09-8",
+  "method": "audit.read",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:alice@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-20T09:00:00.000Z",
+    "filter": { "method": "control.pause" }
+  }
+}
+```
+
+```json
+{
+  "result": {
+    "entries": [
+      {
+        "seq": 7,
+        "envelope": {
+          "method": "control.pause",
+          "params": {
+            "from": "human:jordan@example.org",
+            "participant_uri": "agent:triage-bot#v3.3",
+            "reason": "Override rate has jumped. No new work until we know why."
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+`filter.method` takes one method. The refused `task.create` is on the log as
+well, under `request` with its code, because Alice is a member. A filter on
+`"outcome": "refused"` finds it.
 
 ---
 
 ## What this gives you
 
-- **A safe pause primitive**: the Coordinator stops accepting new
-  work without affecting in-flight tasks.
-- **Snapshots as first-class artefacts** that can be referenced by
-  later operations.
-- **Rollback that doesn't lie about history.** The bad window is
-  permanently visible; rollback adds new entries to restore state,
-  not remove old ones.
-- **An auditable control plane.** Every pause, snapshot, supersede,
-  and rollback is signed, hash-linked, and queryable.
+One agent stopped taking new work, and nobody else had to. The log shows what
+went wrong and each step Jordan took, the rollback included.
 
-Move on to [`10-end-to-end-workflow.md`](./10-end-to-end-workflow.md) to
-see all of these stitched into one end-to-end trace.
+Continue with [`10-end-to-end-workflow.md`](./10-end-to-end-workflow.md),
+where one ticket runs through several of these profiles.

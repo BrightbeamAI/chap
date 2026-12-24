@@ -1,247 +1,200 @@
-# Example 03: Review and approve (happy path)
+# Example 03: Review and approve
 
-**Scenario.** Continuing from [`02-task-delegation.md`](./02-task-delegation.md):
-the agent has produced a draft response for ticket INC-48219. Alice
-reviews it, finds it good, and approves. The Coordinator unifies the
-CHAP and MCP evidence so the full chain, what Alice approved, plus
-which tools were called to produce it, is one signed audit trail.
+In [`02-task-delegation.md`](./02-task-delegation.md) the agent drafted a
+reply to ticket INC-48219. Alice reads it, finds it good and approves it. A
+week later an auditor asks what produced the reply, and the log has the
+answer.
 
-This example shows:
+To send the calls on this page to a coordinator and see each answer, run this
+from a clone. It sends the calls of example 02 first:
 
-- `review.request` to open a review.
-- `review.acknowledge` (optional) to signal the reviewer is engaged.
-- `decide.approve` to close the review.
-- How the unified audit query works.
-
----
-
-## 3.1 Agent requests review
-
-The agent's `task.complete` from §2.4 implicitly opens a review because
-the task carried `review_required: true`. Some implementations send
-`review.request` explicitly for clarity; both shapes are valid.
-
-Explicit form:
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZ9YX7K3X8M2V4N6P8R0T4A",
-  "ts": "2026-05-17T09:14:27.105Z",
-  "workspace": "wsp_support_triage",
-  "from": "agent:triage-bot#v3.2",
-  "to":   "human:alice@example.org",
-  "type": "request",
-  "method": "review.request",
-  "params": {
-    "task_id": "tsk_01HZ9YX7K3X8M2V4N6P8R0T3B",
-    "artefact_id": "art_01HZ9YX7K3X8M2V4N6P8R0T3G",
-    "rule": "any_one_approves",
-    "reviewers": ["human:alice@example.org"],
-    "deadline": "2026-05-17T09:30:00Z",
-    "summary": "Drafted apology + carrier-tracking explanation; offered to open a missing-parcel case if not delivered by EOD tomorrow."
-  },
-  "evidence": { "prev_hash": "sha256:1829…30c3", "sig": "ed25519:…" }
-}
+```bash
+python examples/run.py 03
 ```
 
-The Coordinator pushes this to Alice's client. The client renders the
-draft, the citations (with links to the MCP audit log entries), and
-the agent's self-reported confidence.
-
 ---
 
-## 3.2 Reviewer acknowledges
+## 3.1 Alice takes the review up
 
-Alice's client says she has begun the review, so the log records when
-she took it up as well as when she decides:
+Alice's task carries `review_required: true`, so the agent's `task.complete`
+in §2.4 opened a review. It is addressed to every person in the workspace who
+is not an author of the work, which here means Alice and Carol. The
+coordinator sends no notifications, so the deployment has to tell them that a
+review is waiting.
+
+Alice's client shows her the draft, the agent's confidence and the tool calls
+the draft rests on. When she begins, the client sends `review.acknowledge`:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZ9YX7K3X8M2V4N6P8R0T4B",
-  "ts": "2026-05-17T09:14:39.221Z",
-  "workspace": "wsp_support_triage",
-  "from": "human:alice@example.org",
-  "to":   "workspace:wsp_support_triage",
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "03-1",
   "method": "review.acknowledge",
   "params": {
-    "task_id": "tsk_01HZ9YX7K3X8M2V4N6P8R0T3B"
-  },
-  "evidence": { "prev_hash": "sha256:30c3…41d4", "sig": "ed25519:…" }
+    "workspace": "wsp_support_triage",
+    "from": "human:alice@example.org",
+    "to": "workspace:wsp_support_triage",
+    "ts": "2026-05-17T09:14:39.221Z",
+    "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N"
+  }
 }
 ```
-
-The protocol does not require it, and it decides nothing. The
-Coordinator answers with `acknowledged: true` and the `requested_at` of
-the review round, and takes it once from each reviewer in a round
-([`profiles/review.md`](../profiles/review.md) §3.6).
-
----
-
-## 3.3 Reviewer approves
-
-Alice has read the draft, spot-checked the carrier-tracking response,
-and decides the reply is correct as written.
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZ9YX7K3X8M2V4N6P8R0T4C",
-  "ts": "2026-05-17T09:15:11.014Z",
-  "workspace": "wsp_support_triage",
-  "from": "human:alice@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
-  "method": "decide.approve",
-  "params": {
-    "task_id": "tsk_01HZ9YX7K3X8M2V4N6P8R0T3B",
-    "artefact_id": "art_01HZ9YX7K3X8M2V4N6P8R0T3G",
-    "comment": "Looks good. Wording is on-brand and the carrier check is solid.",
-    "tags": ["routine-approval"]
-  },
-  "evidence": { "prev_hash": "sha256:41d4…52e5", "sig": "ed25519:alice-2026-05-17:…" }
-}
-```
-
-The Coordinator evaluates the rule: `any_one_approves` is satisfied
-by Alice's single approval. The task transitions to `completed`. The
-Coordinator notifies the agent and any other interested participants:
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZ9YX7K3X8M2V4N6P8R0T4D",
-  "ts": "2026-05-17T09:15:11.099Z",
-  "workspace": "wsp_support_triage",
-  "from": "service:coordinator@example.org",
-  "to":   ["agent:triage-bot#v3.2", "human:alice@example.org"],
-  "type": "notification",
-  "method": "notify.message",
-  "params": {
-    "kind": "task_completed",
-    "task_id": "tsk_01HZ9YX7K3X8M2V4N6P8R0T3B",
-    "final_state": "completed",
-    "decision": "approve",
-    "decision_artefact_id": "art_01HZ9YX7K3X8M2V4N6P8R0T4E"
-  },
-  "evidence": { "prev_hash": "sha256:52e5…63f6", "sig": "ed25519:coord-2026-05:…" }
-}
-```
-
-A `decision` artefact (`art_01HZ9YX7K3X8M2V4N6P8R0T4E`) records the
-approval itself:
-
-```json
-{
-  "id": "art_01HZ9YX7K3X8M2V4N6P8R0T4E",
-  "kind": "decision",
-  "produced_by": "human:alice@example.org",
-  "produced_at": "2026-05-17T09:15:11.014Z",
-  "task": "tsk_01HZ9YX7K3X8M2V4N6P8R0T3B",
-  "based_on": "art_01HZ9YX7K3X8M2V4N6P8R0T3G",
-  "content": {
-    "outcome": "approve",
-    "comment": "Looks good. Wording is on-brand and the carrier check is solid.",
-    "tags": ["routine-approval"]
-  },
-  "content_hash": "sha256:63f607182930415263748596071829304152637485960718293041526374a4b5"
-}
-```
-
----
-
-## 3.4 Unified audit query
-
-A week later, an auditor wants to know "exactly what produced this
-reply to INC-48219?" They issue:
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZA1AAAAAAAAAAAAAAAAAAA1",
-  "ts": "2026-05-24T11:00:00.000Z",
-  "workspace": "wsp_support_triage",
-  "from": "human:auditor@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
-  "method": "audit.read",
-  "params": {
-    "filter": {
-      "task_id": "tsk_01HZ9YX7K3X8M2V4N6P8R0T3B"
-    },
-    "include_citations": true
-  },
-  "evidence": { "prev_hash": "sha256:abcd…ef01", "sig": "ed25519:auditor-…" }
-}
-```
-
-The Coordinator returns the full chain segment for this task, seven
-entries from `task.create` to the `decide.approve` decision artefact,
-**plus** the resolved citations (the MCP server's audit-log entries
-that match the recorded hashes):
 
 ```json
 {
   "result": {
-    "task_id": "tsk_01HZ9YX7K3X8M2V4N6P8R0T3B",
-    "evidence_range": [142, 148],
+    "acknowledged": true,
+    "requested_at": "2026-05-17T09:14:27.019Z"
+  }
+}
+```
+
+The call is optional and decides nothing. It puts on record when Alice took
+the review up. `requested_at` is when this round of the review opened
+([`profiles/review.md`](../profiles/review.md) §3.6).
+
+---
+
+## 3.2 Alice approves
+
+Alice reads the draft, checks what the carrier's tracking said and approves
+the reply as written:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "03-2",
+  "method": "decide.approve",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:alice@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T09:15:11.014Z",
+    "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "approved_artefact_digest": "sha256:89413ad74e6f51aae1eb14ffd1592ee645b5a9568b3e5379bbcd39c9997ce30b",
+    "comment": "The wording suits us and the tracking supports it.",
+    "tags": ["routine-approval"]
+  }
+}
+```
+
+```json
+{
+  "result": { "state": "completed" }
+}
+```
+
+Under the workspace's rule, `any_one_approves`, one approval is enough. The
+digest is the SHA-256 of the draft Alice read, and her client computes it. If
+another version were under review by then, the coordinator would refuse the
+call with `-32074`.
+
+---
+
+## 3.3 Asking for a review
+
+A task that does not require a review can still have one. Alice asks the agent
+for a help page and sets no requirement:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "03-3",
+  "method": "task.create",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:alice@example.org",
+    "to": "agent:triage-bot#v3.2",
+    "ts": "2026-05-17T11:40:00.000Z",
+    "kind": "help_page",
+    "assignee": "agent:triage-bot#v3.2",
+    "input": { "topic": "What 'in transit' means" }
+  }
+}
+```
+
+The agent writes it and asks Carol to look it over. A `review.request` names
+the reviewers and carries the draft:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "03-4",
+  "method": "review.request",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "agent:triage-bot#v3.2",
+    "to": ["human:carol@example.org"],
+    "ts": "2026-05-17T11:41:12.000Z",
+    "task_id": "tsk_01HF7YAT03000XN9KD5HYXYX1Z",
+    "artefact": {
+      "title": "What does \"in transit\" mean?",
+      "body": "Your parcel has left us and is on its way. The carrier updates the tracking when the parcel reaches its next depot, so the page may not change for a day or two."
+    },
+    "rule": "any_one_approves"
+  }
+}
+```
+
+```json
+{
+  "result": { "state": "review_requested", "review_id": "tsk_01HF7YAT03000XN9KD5HYXYX1Z" }
+}
+```
+
+On the first task the coordinator would refuse this call from the agent with
+`-32011`. Where a review is required, the authors of the work do not choose
+who reviews it.
+
+---
+
+## 3.4 An auditor reads the log
+
+A week later an auditor asks for what the log holds about the first task:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "03-5",
+  "method": "audit.read",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:auditor@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-24T11:00:00.000Z",
+    "filter": { "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N" }
+  }
+}
+```
+
+Each entry in the answer holds the call as it was sent. These are the parts
+that say who did what:
+
+```json
+{
+  "result": {
     "entries": [
-      { "seq": 142, "method": "task.create",   "from": "human:alice@example.org",   "ts": "2026-05-17T09:14:22.184Z" },
-      { "seq": 143, "method": "task.update",   "from": "agent:triage-bot#v3.2",     "ts": "2026-05-17T09:14:22.612Z" },
-      { "seq": 144, "method": "task.update",   "from": "agent:triage-bot#v3.2",     "ts": "2026-05-17T09:14:24.103Z" },
-      { "seq": 145, "method": "task.complete", "from": "agent:triage-bot#v3.2",     "ts": "2026-05-17T09:14:27.012Z" },
-      { "seq": 146, "method": "review.request","from": "agent:triage-bot#v3.2",     "ts": "2026-05-17T09:14:27.105Z" },
-      { "seq": 147, "method": "review.acknowledge","from": "human:alice@example.org","ts": "2026-05-17T09:14:39.221Z" },
-      { "seq": 148, "method": "decide.approve","from": "human:alice@example.org",   "ts": "2026-05-17T09:15:11.014Z" }
-    ],
-    "citations": [
-      {
-        "evidence_seq": 145,
-        "artefact_id": "art_01HZ9YX7K3X8M2V4N6P8R0T3G",
-        "kind": "mcp_tool_invocation",
-        "server": "mcp+https://tools.example.org/orders",
-        "tool": "lookup_order",
-        "call_id": "call_01HZ9YX7K3X8M2V4N6P8R0T3H",
-        "input_hash": "sha256:b2c3…2937",
-        "output_hash": "sha256:d4e5…26a4",
-        "external_audit_url": "https://tools.example.org/orders/audit/call_01HZ9YX7K3X8M2V4N6P8R0T3H",
-        "external_audit_verified": true
-      },
-      {
-        "evidence_seq": 145,
-        "artefact_id": "art_01HZ9YX7K3X8M2V4N6P8R0T3G",
-        "kind": "mcp_tool_invocation",
-        "server": "mcp+https://tools.example.org/shipping",
-        "tool": "carrier_tracking",
-        "call_id": "call_01HZ9YX7K3X8M2V4N6P8R0T3J",
-        "input_hash": "sha256:e5f6…a4b5",
-        "output_hash": "sha256:f607…96c6",
-        "external_audit_url": "https://tools.example.org/shipping/audit/call_01HZ9YX7K3X8M2V4N6P8R0T3J",
-        "external_audit_verified": true
-      }
+      { "seq": 5, "envelope": { "method": "task.update", "params": { "from": "agent:triage-bot#v3.2" } } },
+      { "seq": 6, "envelope": { "method": "task.update", "params": { "from": "agent:triage-bot#v3.2" } } },
+      { "seq": 7, "envelope": { "method": "task.complete", "params": { "from": "agent:triage-bot#v3.2" } } },
+      { "seq": 10, "envelope": { "method": "review.acknowledge", "params": { "from": "human:alice@example.org" } } },
+      { "seq": 11, "envelope": { "method": "decide.approve", "params": { "from": "human:alice@example.org" } } }
     ]
   }
 }
 ```
 
-The `external_audit_verified` flag is set if the Coordinator's
-side-channel check against the MCP server's published audit log
-confirmed the hashes still match. (Implementations that do not
-perform this side-channel check leave the field unset.)
+Alice's `task.create` is entry 4 and is not in this answer. The filter finds
+the calls that name the task, and the task had no id until the coordinator
+answered that one. The two tool calls and their hashes are inside entry 7, and
+the auditor checks them against the MCP servers' logs.
 
 ---
 
 ## What this gives you
 
-- **A complete approval record**: Alice's identity, the artefact
-  she approved, when, with what comment.
-- **A decision artefact** that downstream systems can use as a first-
-  class object (e.g. for SLA reporting or compliance dashboards).
-- **A unified audit** spanning CHAP and MCP. Every tool call that
-  contributed to the approved output is identified, hash-verified,
-  and linkable to its external audit log.
+The log says who approved the reply, when, with what comment and which exact
+draft. It also names every tool call behind the draft, with its hashes.
 
-Move on to [`04-abstain-and-escalate.md`](./04-abstain-and-escalate.md)
-for the unhappy-path versions.
+Continue with [`04-abstain-and-escalate.md`](./04-abstain-and-escalate.md),
+where a reviewer may not decide.

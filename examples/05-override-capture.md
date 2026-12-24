@@ -1,266 +1,232 @@
 # Example 05: Override capture
 
-**Scenario.** A code-review agent has drafted PR review comments. A
-senior engineer reviewing the bot's output agrees with most of it but
-softens the tone on one comment and adds a compensating-control note
-to another. The protocol captures her edits as a structured override
-artefact (diff, rationale, tags) so the bot can learn from the
-correction without anyone having to write a custom UI hook.
+A code-review agent has commented on a pull request. Maya, a staff engineer,
+agrees with most of what it says. She softens one comment, corrects another
+and approves the review as she has changed it. CHAP records her edit as a diff
+with a reason and tags, so the team can learn from it later.
 
-This example shows:
+To send the calls on this page to a coordinator and see each answer, run this
+from a clone:
 
-- The original draft artefact.
-- A `decide.override` carrying a JSON-Patch diff with rationale and tags.
-- The resulting override artefact.
-- How override patterns are queried over time.
+```bash
+python examples/run.py 05
+```
+
+<details>
+<summary>The calls that set the workspace up</summary>
+
+```json
+[
+  { "jsonrpc": "2.0", "id": "05-a", "method": "workspace.create",
+    "params": { "workspace": "wsp_code_review", "from": "human:maya@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T13:40:00.000Z",
+      "profiles": ["core/1.0", "review/1.0"], "mode": "production" } },
+  { "jsonrpc": "2.0", "id": "05-b", "method": "participant.join",
+    "params": { "workspace": "wsp_code_review", "from": "human:maya@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T13:40:01.000Z",
+      "type": "human", "role": "staff engineer" } },
+  { "jsonrpc": "2.0", "id": "05-c", "method": "participant.join",
+    "params": { "workspace": "wsp_code_review", "from": "service:ci@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T13:40:02.000Z",
+      "type": "service", "role": "build" } },
+  { "jsonrpc": "2.0", "id": "05-d", "method": "participant.join",
+    "params": { "workspace": "wsp_code_review", "from": "agent:code-reviewer#v1.4",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T13:40:03.000Z",
+      "type": "agent", "role": "code reviewer" } }
+]
+```
+
+</details>
 
 ---
 
-## 5.1 The original draft
+## 5.1 The agent's review
 
-The agent has produced PR review comments and called `task.complete`:
+The build service gives the agent a pull request, and asks for a person's
+review of what it says:
 
 ```json
 {
-  "id": "art_01HZB4M5K3X8M2V4N6P8R0T7A",
-  "kind": "draft",
-  "produced_by": "agent:code-reviewer#v1.4",
-  "produced_at": "2026-05-17T13:45:01.221Z",
-  "task": "tsk_01HZB4M5K3X8M2V4N6P8R0T7B",
-  "content": {
-    "pr_id": "repo/example-service#742",
-    "summary": "Three style issues, one potential null-pointer in handler.go:142, and a missing test for the new branch.",
-    "comments": [
-      {
-        "file": "handler.go",
-        "line": 142,
-        "severity": "error",
-        "text": "This will dereference a nil pointer if `cfg.RetryPolicy` is unset. Add a nil check or initialise a default."
-      },
-      {
-        "file": "handler.go",
-        "line": 88,
-        "severity": "warning",
-        "text": "This function is doing too many things. Split it before it grows further."
-      },
-      {
-        "file": "handler_test.go",
-        "line": 1,
-        "severity": "warning",
-        "text": "No test for the new retry branch added in this PR. Coverage will regress."
-      }
-    ],
-    "overall_recommendation": "request_changes"
-  },
-  "citations": [
-    {
-      "kind": "mcp_tool_invocation",
-      "server": "mcp+https://tools.example.org/static-analysis",
-      "tool": "lint",
-      "call_id": "call_01HZB4M5K3X8M2V4N6P8R0T7C",
-      "input_hash":  "sha256:1829…2937",
-      "output_hash": "sha256:2937…3041"
-    }
-  ],
-  "confidence": "0.84",
-  "content_hash": "sha256:3041…4152"
+  "jsonrpc": "2.0",
+  "id": "05-1",
+  "method": "task.create",
+  "params": {
+    "workspace": "wsp_code_review",
+    "from": "service:ci@example.org",
+    "to": "agent:code-reviewer#v1.4",
+    "ts": "2026-05-17T13:44:10.000Z",
+    "kind": "code_review",
+    "assignee": "agent:code-reviewer#v1.4",
+    "input": { "pull_request": "example-service#742" },
+    "review_required": true
+  }
 }
 ```
 
----
-
-## 5.2 The reviewer overrides
-
-Maya, a staff engineer, agrees with the nil-pointer comment but
-softens the "too many things" comment to be more constructive and
-adds a note that the missing test is acceptable here because the
-new branch is exercised by an existing integration test.
+The agent hands in three comments and a recommendation:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZB4M5K3X8M2V4N6P8R0T7D",
-  "ts": "2026-05-17T13:51:32.090Z",
-  "workspace": "wsp_code_review",
-  "from": "human:maya@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
-  "method": "decide.override",
+  "jsonrpc": "2.0",
+  "id": "05-2",
+  "method": "task.complete",
   "params": {
-    "task_id": "tsk_01HZB4M5K3X8M2V4N6P8R0T7B",
-    "based_on_artefact_id": "art_01HZB4M5K3X8M2V4N6P8R0T7A",
-    "override": {
-      "diff": [
+    "workspace": "wsp_code_review",
+    "from": "agent:code-reviewer#v1.4",
+    "to": "service:ci@example.org",
+    "ts": "2026-05-17T13:45:01.221Z",
+    "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "output": {
+      "pull_request": "example-service#742",
+      "summary": "One possible nil pointer, one function that does too much, and no test for the new branch.",
+      "comments": [
         {
-          "op": "replace",
-          "path": "/comments/1/text",
-          "from": "This function is doing too many things. Split it before it grows further.",
-          "to":   "Consider splitting this function   it's handling routing, validation, and dispatch, and a smaller decomposition would make the retry logic easier to test. Not blocking for this PR."
+          "file": "handler.go",
+          "line": 142,
+          "severity": "error",
+          "text": "This dereferences a nil pointer if `cfg.RetryPolicy` is unset. Add a nil check or set a default."
         },
         {
-          "op": "replace",
-          "path": "/comments/1/severity",
-          "from": "warning",
-          "to":   "info"
+          "file": "handler.go",
+          "line": 88,
+          "severity": "warning",
+          "text": "This function is doing too many things. Split it before it grows further."
         },
         {
-          "op": "replace",
-          "path": "/comments/2/text",
-          "from": "No test for the new retry branch added in this PR. Coverage will regress.",
-          "to":   "The new retry branch is exercised by `integration_test.go::TestRetryWithBackoff`   confirmed by inspection. Coverage report misses cross-file flow. OK to merge."
-        },
-        {
-          "op": "replace",
-          "path": "/comments/2/severity",
-          "from": "warning",
-          "to":   "info"
-        },
-        {
-          "op": "replace",
-          "path": "/overall_recommendation",
-          "from": "request_changes",
-          "to":   "comment"
+          "file": "handler_test.go",
+          "line": 1,
+          "severity": "warning",
+          "text": "No test for the new retry branch added in this PR. Coverage will regress."
         }
       ],
-      "rationale": "Nil-pointer comment is correct and well-targeted. Tone on the splitting comment was over-strong for a non-blocking suggestion. The 'missing test' was a false positive   there is integration coverage; the bot's lint tool doesn't see across files.",
-      "tags": [
-        "tone-softened",
-        "severity-downgraded",
-        "false-positive-corrected",
-        "cross-file-coverage"
-      ],
-      "policy_refs": [
-        "code-review-tone-guidelines-v2"
-      ]
-    }
-  },
-  "evidence": { "prev_hash": "sha256:4152…5263", "sig": "ed25519:maya-2026-05-17:…" }
+      "recommendation": "request_changes"
+    },
+    "confidence": "0.84"
+  }
 }
 ```
 
-The Coordinator validates and produces the override artefact:
+---
+
+## 5.2 Maya overrides it
+
+Maya keeps the comment about the nil pointer. She makes the second comment
+more constructive, and corrects the third, because an integration test already
+covers the new branch. Her client sends the difference as an RFC 6902 JSON
+Patch in `decide.override`:
 
 ```json
 {
-  "id": "art_01HZB4M5K3X8M2V4N6P8R0T7E",
-  "kind": "override",
-  "produced_by": "human:maya@example.org",
-  "produced_at": "2026-05-17T13:51:32.090Z",
-  "task": "tsk_01HZB4M5K3X8M2V4N6P8R0T7B",
-  "based_on": "art_01HZB4M5K3X8M2V4N6P8R0T7A",
-  "logical_id": "lgl_01HZB4M5K3X8M2V4N6P8R0T7A",
-  "content": {
-    "based_on": "art_01HZB4M5K3X8M2V4N6P8R0T7A",
-    "logical_id": "lgl_01HZB4M5K3X8M2V4N6P8R0T7A",
-    "intent_preserved": true,
-    "diff": [ /* five patch ops as above */ ],
-    "rationale": "Nil-pointer comment is correct and well-targeted. Tone on the splitting comment was over-strong for a non-blocking suggestion. The 'missing test' was a false positive   there is integration coverage; the bot's lint tool doesn't see across files.",
-    "tags": ["tone-softened", "severity-downgraded", "false-positive-corrected", "cross-file-coverage"],
-    "policy_refs": ["code-review-tone-guidelines-v2"]
-  },
-  "content_hash": "sha256:5263…6374"
-}
-```
-
-The override carries the same `logical_id` as the original draft.
-they are two versions of the same code-review artefact, and
-`intent_preserved: true` because the reviewer kept the agent's
-overall judgement (review the PR, comment on these three issues)
-while refining tone and correcting one false positive. A reviewer
-who had instead replaced the agent's "approve with comments" with
-"request changes" would set `intent_preserved: false`. Both fields
-are optional; they're useful when downstream analytics want to
-distinguish *refined-by-human* from *replaced-by-human*.
-
-The task is `completed`. The Coordinator notifies the agent:
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZB4M5K3X8M2V4N6P8R0T7F",
-  "ts": "2026-05-17T13:51:32.180Z",
-  "workspace": "wsp_code_review",
-  "from": "service:coordinator@example.org",
-  "to":   "agent:code-reviewer#v1.4",
-  "type": "notification",
-  "method": "notify.message",
+  "jsonrpc": "2.0",
+  "id": "05-3",
+  "method": "decide.override",
   "params": {
-    "kind": "override_captured",
-    "task_id": "tsk_01HZB4M5K3X8M2V4N6P8R0T7B",
-    "override_artefact_id": "art_01HZB4M5K3X8M2V4N6P8R0T7E"
-  },
-  "evidence": { "prev_hash": "sha256:6374…7485", "sig": "ed25519:coord-2026-05:…" }
+    "workspace": "wsp_code_review",
+    "from": "human:maya@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T13:51:32.090Z",
+    "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "diff": [
+      { "op": "replace", "path": "/comments/1/severity", "value": "info" },
+      { "op": "replace", "path": "/comments/1/text",
+        "value": "Consider splitting this function. It routes, validates and dispatches, and smaller parts would make the retry logic easier to test. This need not block the PR." },
+      { "op": "replace", "path": "/comments/2/severity", "value": "info" },
+      { "op": "replace", "path": "/comments/2/text",
+        "value": "`TestRetryWithBackoff` in integration_test.go covers the new retry branch. The coverage report misses it because the test is in another file." },
+      { "op": "replace", "path": "/recommendation", "value": "comment" }
+    ],
+    "rationale": "The nil-pointer comment is right. The one about splitting was too strong for a suggestion that need not block. The missing test was a false positive, because the lint tool does not see across files.",
+    "tags": ["tone-softened", "severity-downgraded", "false-positive-corrected"],
+    "policy_refs": ["code-review-tone-guidelines-v2"],
+    "logical_id": "lgl_example-service_742_review",
+    "intent_preserved": true
+  }
 }
 ```
+
+```json
+{
+  "result": {
+    "state": "completed",
+    "override_artefact_id": "art_01HF7YAT02000KRVQKEBZ99Y1A"
+  }
+}
+```
+
+The coordinator applies the patch to the agent's draft, and the result becomes
+the task's output. It refuses a patch that does not apply with `-32012`, and an
+override with no `rationale` with `-32602`.
+
+`intent_preserved` is `true` because Maya counts this as the same review, with
+its tone softened and a false positive corrected. A reviewer who replaced the
+agent's judgement with another would send `false`, so a later reader can tell
+the two apart. `logical_id` names the thing under review and stays the same
+from one version to the next. Both fields are optional.
 
 ---
 
 ## 5.3 Learning from overrides
 
-Once a week, an analysis service queries the workspace for override
-patterns:
+Once a week the team reads the overrides back:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZC1AAAAAAAAAAAAAAAAAAA1",
-  "ts": "2026-05-24T08:00:00.000Z",
-  "workspace": "wsp_code_review",
-  "from": "service:override-analyser@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "05-4",
   "method": "audit.read",
   "params": {
-    "filter": {
-      "artefact_kind": "override",
-      "ts_range": { "from": "2026-05-17T00:00:00Z", "to": "2026-05-23T23:59:59Z" }
-    },
-    "aggregate": {
-      "group_by": ["params.override.tags"]
-    }
-  },
-  "evidence": { "prev_hash": "sha256:…", "sig": "ed25519:…" }
+    "workspace": "wsp_code_review",
+    "from": "human:maya@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-24T08:00:00.000Z",
+    "filter": { "method": "decide.override", "outcome": "accepted" }
+  }
 }
 ```
-
-A typical aggregate result:
 
 ```json
 {
   "result": {
-    "ts_range": { "from": "2026-05-17T00:00:00Z", "to": "2026-05-23T23:59:59Z" },
-    "total_overrides": 184,
-    "by_tag": [
-      { "tag": "tone-softened",                "count": 67 },
-      { "tag": "false-positive-corrected",     "count": 41 },
-      { "tag": "severity-downgraded",          "count": 39 },
-      { "tag": "missing-context-added",        "count": 21 },
-      { "tag": "cross-file-coverage",          "count": 16 }
-    ],
-    "by_agent": [
-      { "agent": "agent:code-reviewer#v1.4",   "overrides": 184, "tasks": 612, "override_rate": 0.301 }
+    "entries": [
+      {
+        "seq": 6,
+        "envelope": {
+          "method": "decide.override",
+          "params": {
+            "from": "human:maya@example.org",
+            "ts": "2026-05-17T13:51:32.090Z",
+            "tags": ["tone-softened", "severity-downgraded", "false-positive-corrected"]
+          }
+        }
+      }
     ]
   }
 }
 ```
 
-That tells the team: a 30% override rate, mostly tone and severity
-adjustments, with a clear false-positive pattern around cross-file
-coverage. The next agent version targets exactly those failure modes.
-The data was free; the protocol captured it as a side-effect of the
-review flow.
+Each entry holds the diff, the reason and the tags as Maya sent them.
+[`chap-analytics`](../packages/chap-analytics/) reads the same log and counts
+the overrides by tag, by field and by agent. In a busy week the result might
+look like this illustrative table:
+
+| Tag | Overrides |
+|---|---|
+| `tone-softened` | 67 |
+| `false-positive-corrected` | 41 |
+| `severity-downgraded` | 39 |
+| `missing-context-added` | 21 |
+
+Reviewers most often changed the tone, and corrected 41 false positives. The
+team can aim the next version of the agent at those. Nobody did extra work to
+collect the data, since each override was recorded as the reviewer made it.
 
 ---
 
 ## What this gives you
 
-- **Structured diffs** instead of "the human changed something."
-- **Rationale and tags** carried by the protocol, not buried in a
-  UI's free-text field that's hard to reach later.
-- **Aggregate override analytics** as a first-class operation.
-  Improving the agent stops being a tribal-knowledge exercise.
-- **Cryptographic linkage** between the original draft and the
-  human-edited final, so a verifier can confirm exactly what was changed.
+The log holds the agent's draft, the exact change and Maya's reason. With the
+hash chain on, a later change to any of them shows when the chain is checked
+against a head kept outside the coordinator.
 
-Move on to [`06-whisper-prompt.md`](./06-whisper-prompt.md) for the
-fast, interrupt-style mid-task question.
+Continue with [`06-whisper-prompt.md`](./06-whisper-prompt.md), where an agent
+asks a quick question in the middle of a task.

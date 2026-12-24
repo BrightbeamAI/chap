@@ -1,228 +1,309 @@
 # Example 10: End-to-end workflow
 
-**Scenario.** A single thread of customer support shows every primitive
-working together. A customer files a complex query. A triage agent
-classifies and drafts. The agent **whispers** for a quick
-clarification. A human **reviews** and **overrides** the tone. The
-override triggers a **deliberation** about whether to issue a goodwill
-credit. The deliberation produces a decision. A specialist agent
-issues the credit via an **MCP** tool. The full thread is auditable
-end-to-end through one signed chain.
+A customer's complaint runs through several of CHAP's profiles. A triage agent
+drafts the reply and stops once to ask Alice a question. Alice reviews the
+draft, warms its tone and suggests a goodwill credit, and two colleagues vote
+on the credit. A second agent then issues it. One log holds all of it.
 
-This example does not introduce new primitives. It shows how the ones
-introduced in examples 1-9 compose into a real, realistic flow.
+This example uses the calls from examples 01 to 09 and adds none. To send them
+to a coordinator and see each answer, run this from a clone:
 
----
-
-## 10.1 Cast and setup
-
-Workspace: `wsp_support_triage` (mode `production`).
-
-| URI                                       | Role           |
-|-------------------------------------------|----------------|
-| `human:alice@example.org`                 | reviewer       |
-| `human:bob@example.org`                   | senior reviewer|
-| `human:carol@example.org`                 | finance approver |
-| `agent:triage-bot#v3.2`                   | drafter        |
-| `agent:credit-issuer#v1.1`                | credit-issuance agent |
-| `service:coordinator@example.org`         | coordinator    |
-
-The customer message:
-
-> "I've been a customer for 8 years. Today is the third time in two
-> months an order has arrived broken. I'd like a refund on this one
-> and frankly some acknowledgement that this isn't working for me."
->, `customer@example.com`, ticket `INC-48910`.
-
----
-
-## 10.2 The trace
-
-Each numbered step is one CHAP message. Signatures and hashes elided.
-
-**(1) Human creates a task and assigns the agent.**
-*Method:* `task.create` · *From:* `human:alice@example.org` · *To:* `agent:triage-bot#v3.2`
-
-The agent is asked to draft a response. Constraints: deadline 09:30,
-max 5 tool calls, permitted tools = order-lookup, customer-history,
-knowledge-base.
-
-**(2) Agent takes the task in progress.**
-*Method:* `task.update` (`state: "in_progress"`) · *From:* `agent:triage-bot#v3.2`
-
-**(3) Agent calls MCP tools (order-lookup, customer-history) to gather
-context.** *(Outside CHAP; cited inside the artefact in step 6.)*
-
-**(4) Agent whispers Alice, needs disambiguation.**
-*Method:* `whisper.ask` · *From:* `agent:triage-bot#v3.2` · *To:* `human:alice@example.org`
-
-> *"Customer's history shows two prior breakage incidents; both led
-> to replacements, not refunds. Customer is explicitly asking for a
-> refund this time. Honour the request, or offer the standard
-> replacement first?"*
-> *Options:* `refund_per_request` / `offer_replacement_first` ·
-> *deadline_ms:* 90,000 · *default_if_lapsed:* `offer_replacement_first`.
-
-**(5) Alice answers.**
-*Method:* `whisper.answer` · *Answer:* `refund_per_request` · *Comment:*
-*"Eight years, three incidents, yes, honour the refund."*
-
-**(6) Agent completes the task with a draft artefact.**
-*Method:* `task.complete` · *Artefact:* `draft` with full text, three
-MCP citations (order-lookup, customer-history, knowledge-base), confidence 0.87.
-
-The draft:
-
-> *"Hi. I'm very sorry for the trouble with your order. I can see
-> this is the third issue you've had this year, which isn't the
-> experience we want for you. I've initiated a full refund of £148
-> for order ORD-93021; you'll see it back on your card in 3-5
-> business days. We'll also waive the return shipping. Thank you for
-> being with us so long, and I hope we can make the next one
-> right.. Support team."*
-
-**(7) Coordinator opens review.** *(Implicit from `review_required:
-true` on the original task.)*
-
-**(8) Alice reads the draft and overrides.**
-*Method:* `decide.override` · *From:* `human:alice@example.org` ·
-*Diff:* softens "isn't the experience we want for you" to "I can
-absolutely see why you'd feel this isn't working for you" and adds a
-sentence about a goodwill credit. *Tags:* `tone-warmed`,
-`goodwill-credit-suggested`.
-
-The override artefact is recorded. Notably, the override **adds**
-content (mention of a goodwill credit) that the agent did not propose.
-Per workspace policy, mentioning a credit triggers a separate
-authorisation flow because it exceeds the customer-support team's
-£50 unilateral limit (Alice has noted £75 in the override).
-
-**(9) Coordinator opens a deliberation.**
-*Method:* `deliberate.open` · *From:* `service:coordinator@example.org` ·
-*To:* `[human:bob@example.org, human:carol@example.org]`
-
-> *"Authorise £75 goodwill credit on ticket INC-48910? Three product
-> failures in two months; customer of 8 years; refund already
-> issued."*
-> *Rule:* `weighted_vote:2.0` · *Weights:* bob=1.0, carol=1.0.
-
-**(10) Bob comments.**
-*Method:* `deliberate.comment`
-
-> *"Pattern of three failures is unusual; product-quality team should
-> see this. Credit looks reasonable on retention grounds."*
-
-**(11) Bob votes yea.** Carol votes yea. Both with weight 1.0.
-
-**(12) Coordinator closes the deliberation.**
-*Method:* `deliberate.close` · *Outcome:* `approved` · *Tally:* yea 2.0
-nay 0.0.
-
-**(13) Coordinator assigns the credit-issuance task.**
-*Method:* `task.create` · *To:* `agent:credit-issuer#v1.1` · *Input
-includes a reference to the deliberation decision artefact.*
-
-**(14) Credit agent takes the task; calls MCP `customer-credits/issue`;
-completes.**
-*Method:* `task.complete` · *Artefact:* `decision` with the credit
-transaction id, amount £75, citation hash of the MCP call.
-
-**(15) Coordinator publishes the final response to the customer**
-*(implementation-side action; the CHAP record is the final
-`task.complete` plus a `notify.message` to Alice and Bob with the
-sent-message reference).*
-
----
-
-## 10.3 What the chain looks like
-
-Replayed from the audit:
-
-```
-seq=2012  task.create           alice  -> triage-bot     (INC-48910)
-seq=2013  task.update           triage-bot               (in_progress)
-seq=2014  whisper.ask           triage-bot -> alice      (refund vs replacement?)
-seq=2015  whisper.answer        alice -> triage-bot      (refund_per_request)
-seq=2016  task.complete         triage-bot               (draft + 3 MCP citations)
-seq=2017  review.request        triage-bot -> alice
-seq=2018  decide.override       alice                    (tone-warmed + credit suggested)
-seq=2019  deliberate.open       coordinator -> [bob, carol]
-seq=2020  deliberate.comment    bob                      (quality team notified)
-seq=2021  deliberate.vote       bob                      (yea, 1.0)
-seq=2022  deliberate.vote       carol                    (yea, 1.0)
-seq=2023  deliberate.close      lee                      (approved)
-seq=2024  task.create           coordinator -> credit-issuer
-seq=2025  task.update           credit-issuer            (in_progress)
-seq=2026  task.complete         credit-issuer            (decision + MCP citation)
-seq=2027  notify.message        coordinator -> [alice, bob]   (final response sent)
+```bash
+python examples/run.py 10
 ```
 
-Sixteen entries. One customer ticket. Two agents, three humans, three
-MCP tools, one deliberation, one override. End-to-end signed,
-hash-linked, replayable.
+---
+
+## 10.1 Who is in the workspace
+
+| URI | Role |
+|---|---|
+| `human:alice@example.org` | reviewer |
+| `human:bob@example.org` | senior reviewer |
+| `human:carol@example.org` | finance approver |
+| `agent:triage-bot#v3.2` | drafter |
+| `agent:credit-issuer#v1.1` | issues credits |
+| `service:support-policy@example.org` | follows the support team's policy |
+
+A coordinator opens no tasks or votes by itself, so the policy service has
+joined to do that.
+
+<details>
+<summary>The calls that set the workspace up</summary>
+
+```json
+[
+  { "jsonrpc": "2.0", "id": "10-a", "method": "workspace.create",
+    "params": { "workspace": "wsp_support_triage", "from": "human:alice@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T08:58:00.000Z",
+      "profiles": ["core/1.0", "review/1.0", "whisper/1.0", "deliberation/1.0"], "mode": "production" } },
+  { "jsonrpc": "2.0", "id": "10-b", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "human:alice@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T08:58:01.000Z",
+      "type": "human", "role": "reviewer" } },
+  { "jsonrpc": "2.0", "id": "10-c", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "human:bob@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T08:58:02.000Z",
+      "type": "human", "role": "senior reviewer" } },
+  { "jsonrpc": "2.0", "id": "10-d", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "human:carol@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T08:58:03.000Z",
+      "type": "human", "role": "finance approver" } },
+  { "jsonrpc": "2.0", "id": "10-e", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "agent:triage-bot#v3.2",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T08:58:04.000Z",
+      "type": "agent", "role": "drafter" } },
+  { "jsonrpc": "2.0", "id": "10-f", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "agent:credit-issuer#v1.1",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T08:58:05.000Z",
+      "type": "agent", "role": "issues credits" } },
+  { "jsonrpc": "2.0", "id": "10-g", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "service:support-policy@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T08:58:06.000Z",
+      "type": "service", "role": "support policy" } }
+]
+```
+
+</details>
+
+The customer writes in ticket `INC-48910`:
+
+> "I have been a customer for eight years. Today is the third time in two
+> months an order has arrived broken. I would like a refund on this one, and
+> frankly some acknowledgement that this is not working for me."
 
 ---
 
-## 10.4 What an auditor sees
+## 10.2 What happens
 
-The auditor runs:
+1. Alice gives the ticket to the triage agent with `task.create`, and asks for
+   a review of what it writes.
+2. The agent takes the task with `task.update`. It calls three tools over MCP
+   to look up the order, the customer's history and the company's guidance.
+   Those calls happen outside CHAP, and the draft names them.
+3. The customer's last two broken orders were replaced, and this time they ask
+   for a refund. The agent asks Alice which to offer, with a `whisper.ask` that
+   gives her 90 seconds.
+4. Alice answers with `whisper.answer`. She chooses the refund, for a customer
+   of eight years with three broken orders.
+5. The agent hands in its draft with `task.complete`, which opens the review.
+6. Alice changes the draft with `decide.override`. She makes the apology
+   warmer and suggests a goodwill credit of £75, which the agent had not
+   proposed.
+7. The support team may give £50 without asking. The policy service sees the
+   larger sum and opens a vote for Bob and Carol with `deliberate.open`.
+8. Bob comments with `deliberate.comment`. He supports the credit, and thinks
+   the product team should hear about three failures in two months.
+9. Bob and Carol both vote yea with `deliberate.vote`.
+10. The policy service closes the vote with `deliberate.close`.
+11. The credit is approved, so the service gives the credit agent a task to
+    issue it. The task's `input` names the vote.
+12. The credit agent takes the task, issues the credit through an MCP tool and
+    records the transaction with `task.complete`.
+
+The deployment sends the reply to the customer. CHAP has no part in the
+sending.
+
+<details>
+<summary>The fourteen calls</summary>
+
+```json
+[
+  { "jsonrpc": "2.0", "id": "10-1", "method": "task.create",
+    "params": { "workspace": "wsp_support_triage", "from": "human:alice@example.org",
+      "to": "agent:triage-bot#v3.2", "ts": "2026-05-17T09:05:00.000Z",
+      "kind": "draft_response", "assignee": "agent:triage-bot#v3.2", "review_required": true,
+      "input": { "ticket_id": "INC-48910", "order_id": "ORD-93021" }, "deadline": "2026-05-17T09:30:00Z" } },
+  { "jsonrpc": "2.0", "id": "10-2", "method": "task.update",
+    "params": { "workspace": "wsp_support_triage", "from": "agent:triage-bot#v3.2",
+      "to": "human:alice@example.org", "ts": "2026-05-17T09:05:01.200Z",
+      "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N", "state": "in_progress" } },
+  { "jsonrpc": "2.0", "id": "10-3", "method": "whisper.ask",
+    "params": { "workspace": "wsp_support_triage", "from": "agent:triage-bot#v3.2",
+      "to": ["human:alice@example.org"], "ts": "2026-05-17T09:05:06.000Z", "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
+      "question": "We replaced this customer's last two broken orders. This time they ask for a refund. Give it, or offer a replacement first?",
+      "options": [
+        { "id": "refund_as_asked", "label": "Give the refund" },
+        { "id": "offer_replacement_first", "label": "Offer a replacement first" }
+      ],
+      "deadline_ms": 90000, "default_if_lapsed": "offer_replacement_first" } },
+  { "jsonrpc": "2.0", "id": "10-4", "method": "whisper.answer",
+    "params": { "workspace": "wsp_support_triage", "from": "human:alice@example.org",
+      "to": "agent:triage-bot#v3.2", "ts": "2026-05-17T09:05:31.000Z",
+      "whisper_id": "art_01HF7YAT02000KRVQKEBZ99Y1A", "answer_option": "refund_as_asked",
+      "comment": "Eight years and three broken orders. Give the refund." } },
+  { "jsonrpc": "2.0", "id": "10-5", "method": "task.complete",
+    "params": { "workspace": "wsp_support_triage", "from": "agent:triage-bot#v3.2",
+      "to": "human:alice@example.org", "ts": "2026-05-17T09:05:44.000Z", "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
+      "output": {
+        "body": "I am very sorry for the trouble with your order. This is the third problem you have had this year, and it is not the experience we want for you. I have refunded £148 for order ORD-93021, and you will see it on your card in three to five working days. You do not need to send anything back.",
+        "citations": [
+          { "kind": "mcp_tool_invocation", "server": "https://tools.example.org/orders", "tool": "lookup_order", "call_id": "call_7Q1" },
+          { "kind": "mcp_tool_invocation", "server": "https://tools.example.org/customers", "tool": "history", "call_id": "call_7Q2" },
+          { "kind": "mcp_tool_invocation", "server": "https://tools.example.org/knowledge", "tool": "search", "call_id": "call_7Q3" }
+        ] },
+      "confidence": "0.87" } },
+  { "jsonrpc": "2.0", "id": "10-6", "method": "decide.override",
+    "params": { "workspace": "wsp_support_triage", "from": "human:alice@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T09:09:12.000Z", "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
+      "diff": [
+        { "op": "replace", "path": "/body",
+          "value": "I am very sorry. This is the third broken order you have had this year, and I can see why you feel this is not working for you. I have refunded £148 for order ORD-93021, and you will see it on your card in three to five working days. You do not need to send anything back. I have also asked for a credit to your account, to thank you for eight years with us." },
+        { "op": "add", "path": "/suggested_credit", "value": { "amount": "75.00", "currency": "GBP" } }
+      ],
+      "rationale": "The customer asked us to acknowledge the pattern, and the draft only apologised for one order. A credit is fair after three.",
+      "tags": ["tone-warmed", "goodwill-credit-suggested"], "intent_preserved": true } },
+  { "jsonrpc": "2.0", "id": "10-7", "method": "deliberate.open",
+    "params": { "workspace": "wsp_support_triage", "from": "service:support-policy@example.org",
+      "to": ["human:bob@example.org", "human:carol@example.org"], "ts": "2026-05-17T09:09:13.000Z",
+      "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N", "rule": "weighted_vote:2",
+      "question": "Give a £75 goodwill credit on INC-48910? A customer of eight years has had three broken orders in two months, and the refund has been given." } },
+  { "jsonrpc": "2.0", "id": "10-8", "method": "deliberate.comment",
+    "params": { "workspace": "wsp_support_triage", "from": "human:bob@example.org",
+      "to": "workspace:wsp_support_triage", "ts": "2026-05-17T09:14:40.000Z",
+      "deliberation_id": "dlb_01HF7YAT040017HQF6WQYJKW2M",
+      "comment": "The credit is reasonable. Three failures in two months is unusual, and the product team should see this." } },
+  { "jsonrpc": "2.0", "id": "10-9", "method": "deliberate.vote",
+    "params": { "workspace": "wsp_support_triage", "from": "human:bob@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T09:14:52.000Z",
+      "deliberation_id": "dlb_01HF7YAT040017HQF6WQYJKW2M", "vote": "yea" } },
+  { "jsonrpc": "2.0", "id": "10-10", "method": "deliberate.vote",
+    "params": { "workspace": "wsp_support_triage", "from": "human:carol@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T09:20:05.000Z",
+      "deliberation_id": "dlb_01HF7YAT040017HQF6WQYJKW2M", "vote": "yea" } },
+  { "jsonrpc": "2.0", "id": "10-11", "method": "deliberate.close",
+    "params": { "workspace": "wsp_support_triage", "from": "service:support-policy@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T09:20:06.000Z",
+      "deliberation_id": "dlb_01HF7YAT040017HQF6WQYJKW2M" } },
+  { "jsonrpc": "2.0", "id": "10-12", "method": "task.create",
+    "params": { "workspace": "wsp_support_triage", "from": "service:support-policy@example.org",
+      "to": "agent:credit-issuer#v1.1", "ts": "2026-05-17T09:20:07.000Z",
+      "kind": "issue_credit", "assignee": "agent:credit-issuer#v1.1",
+      "input": { "ticket_id": "INC-48910", "amount": "75.00", "currency": "GBP",
+        "approved_by": "dlb_01HF7YAT040017HQF6WQYJKW2M" } } },
+  { "jsonrpc": "2.0", "id": "10-13", "method": "task.update",
+    "params": { "workspace": "wsp_support_triage", "from": "agent:credit-issuer#v1.1",
+      "to": "service:support-policy@example.org", "ts": "2026-05-17T09:20:08.000Z",
+      "task_id": "tsk_01HF7YAT05001HE5B0KXY78V39", "state": "in_progress" } },
+  { "jsonrpc": "2.0", "id": "10-14", "method": "task.complete",
+    "params": { "workspace": "wsp_support_triage", "from": "agent:credit-issuer#v1.1",
+      "to": "service:support-policy@example.org", "ts": "2026-05-17T09:20:11.000Z",
+      "task_id": "tsk_01HF7YAT05001HE5B0KXY78V39",
+      "output": { "transaction_id": "crd_5520", "amount": "75.00", "currency": "GBP",
+        "citations": [
+          { "kind": "mcp_tool_invocation", "server": "https://tools.example.org/credits", "tool": "issue", "call_id": "call_7Q9" }
+        ] } } }
+]
+```
+
+</details>
+
+---
+
+## 10.3 What the log holds
+
+An auditor reads the log back, leaving out the seven entries that set the
+workspace up:
 
 ```json
 {
+  "jsonrpc": "2.0",
+  "id": "10-15",
   "method": "audit.read",
   "params": {
-    "filter": {
-      "ticket_id": "INC-48910"
-    },
-    "include_citations": true,
-    "verify_chain": true
+    "workspace": "wsp_support_triage",
+    "from": "human:auditor@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-06-02T10:00:00.000Z",
+    "range": { "from_seq": 7 }
   }
 }
 ```
 
-…and receives:
+The answer holds the fourteen calls whole. These parts say who did what, and
+when:
 
-- The sixteen evidence entries above.
-- Five resolved MCP citations (order-lookup, customer-history,
-  knowledge-base, customer-credits/issue × 1), each with the external
-  audit URL and a verified hash match.
-- The full text of the draft, the override, the deliberation
-  decision, and the final response, addressable by artefact id.
-- A chain-verification result: every signature verified, every
-  `prev_hash` matched, no replay or id reuse, no temporal-order
-  violations.
+```json
+{
+  "result": {
+    "entries": [
+      { "seq": 7, "envelope": { "method": "task.create", "params": { "from": "human:alice@example.org", "ts": "2026-05-17T09:05:00.000Z" } } },
+      { "seq": 8, "envelope": { "method": "task.update", "params": { "from": "agent:triage-bot#v3.2", "ts": "2026-05-17T09:05:01.200Z" } } },
+      { "seq": 9, "envelope": { "method": "whisper.ask", "params": { "from": "agent:triage-bot#v3.2", "ts": "2026-05-17T09:05:06.000Z" } } },
+      { "seq": 10, "envelope": { "method": "whisper.answer", "params": { "from": "human:alice@example.org", "ts": "2026-05-17T09:05:31.000Z" } } },
+      { "seq": 11, "envelope": { "method": "task.complete", "params": { "from": "agent:triage-bot#v3.2", "ts": "2026-05-17T09:05:44.000Z" } } },
+      { "seq": 12, "envelope": { "method": "decide.override", "params": { "from": "human:alice@example.org", "ts": "2026-05-17T09:09:12.000Z" } } },
+      { "seq": 13, "envelope": { "method": "deliberate.open", "params": { "from": "service:support-policy@example.org", "ts": "2026-05-17T09:09:13.000Z" } } },
+      { "seq": 14, "envelope": { "method": "deliberate.comment", "params": { "from": "human:bob@example.org", "ts": "2026-05-17T09:14:40.000Z" } } },
+      { "seq": 15, "envelope": { "method": "deliberate.vote", "params": { "from": "human:bob@example.org", "ts": "2026-05-17T09:14:52.000Z" } } },
+      { "seq": 16, "envelope": { "method": "deliberate.vote", "params": { "from": "human:carol@example.org", "ts": "2026-05-17T09:20:05.000Z" } } },
+      { "seq": 17, "envelope": { "method": "deliberate.close", "params": { "from": "service:support-policy@example.org", "ts": "2026-05-17T09:20:06.000Z" } } },
+      { "seq": 18, "envelope": { "method": "task.create", "params": { "from": "service:support-policy@example.org", "ts": "2026-05-17T09:20:07.000Z" } } },
+      { "seq": 19, "envelope": { "method": "task.update", "params": { "from": "agent:credit-issuer#v1.1", "ts": "2026-05-17T09:20:08.000Z" } } },
+      { "seq": 20, "envelope": { "method": "task.complete", "params": { "from": "agent:credit-issuer#v1.1", "ts": "2026-05-17T09:20:11.000Z" } } }
+    ]
+  }
+}
+```
 
-The "what happened on INC-48910" question goes from days of
-spelunking to a single query.
+They cover one ticket, three people, two agents, one override and one vote,
+and they name the four MCP calls the agents made.
+
+The log here has a hash chain, so the auditor also asks whether it still holds
+together:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "10-16",
+  "method": "audit.verify_chain",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:auditor@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-06-02T10:00:03.000Z"
+  }
+}
+```
+
+```json
+{
+  "result": {
+    "status": "verified",
+    "ok": true,
+    "entries_total": 21,
+    "entries_checked": 21,
+    "entries_unchecked": 0
+  }
+}
+```
+
+Each entry still links to the one before. To be sure that none has gone from
+the end, the auditor compares the chain's head with a copy kept outside the
+coordinator ([SPECIFICATION.md §10.2](../SPECIFICATION.md#102-verification)).
 
 ---
 
-## 10.5 What this is and isn't
+## 10.4 What the example shows
 
-**What this is.** A demonstration that CHAP's primitives compose. The
-review primitive plugged into the deliberation primitive plugged into
-the second task. The MCP citations in the first agent's artefact and
-the credit agent's artefact share a single verification mechanism.
-The override didn't need a custom UI to be useful downstream, its
-diff and tags are queryable as data the moment it was signed.
+A review led to a vote and then to a second task, all in one log, and both
+agents named their MCP calls in the same way. Alice's edit needed no special
+screen to be useful later, because its diff and tags could be read as soon as
+she sent it.
 
-**What this isn't.** A claim that this exact flow is the right one
-for every support team. The flow is application-defined. CHAP's job
-is to provide the wire format, the identity model, and the evidence
-chain. What you compose on top of those primitives is yours.
+Another support team would arrange its work differently. CHAP provides the
+wire format, the identity model and the audit log, and your application
+decides the steps. [`../workspaces/`](../workspaces/README.md) has tested
+designs for eight kinds of workspace to start from.
 
 ---
 
-## 10.6 Where to go from here
+## 10.5 Where to go from here
 
-- **Implement.** Start with [`SPECIFICATION.md`](../SPECIFICATION.md)
-  and [`reference/`](../reference/).
-- **Compose.** Read [`integrations/CHAP-with-MCP.md`](../integrations/CHAP-with-MCP.md),
-  [`integrations/CHAP-with-A2A.md`](../integrations/CHAP-with-A2A.md),
-  and [`integrations/CHAP-with-OIDC-OAuth2.md`](../integrations/CHAP-with-OIDC-OAuth2.md).
-- **Deploy.** Read [`integrations/CHAP-deployment-patterns.md`](../integrations/CHAP-deployment-patterns.md).
-- **Verify.** Use [`conformance/test-vectors.md`](../conformance/test-vectors.md)
-  to check your signer and chain implementation against the canonical
-  outputs.
-- **Improve.** Read [`CONTRIBUTING.md`](../CONTRIBUTING.md). The
-  protocol welcomes well-reasoned proposals from implementers.
+| To | Read |
+|---|---|
+| Implement CHAP | [`SPECIFICATION.md`](../SPECIFICATION.md) and [`reference/`](../reference/) |
+| Combine it with other protocols | [`integrations/CHAP-with-MCP.md`](../integrations/CHAP-with-MCP.md), [`integrations/CHAP-with-A2A.md`](../integrations/CHAP-with-A2A.md) and [`integrations/CHAP-with-OIDC-OAuth2.md`](../integrations/CHAP-with-OIDC-OAuth2.md) |
+| Deploy it | [`integrations/CHAP-deployment-patterns.md`](../integrations/CHAP-deployment-patterns.md) |
+| Check your signer and chain against the expected outputs | [`conformance/test-vectors.md`](../conformance/test-vectors.md) |
+| Propose a change to the protocol | [`CONTRIBUTING.md`](../CONTRIBUTING.md) |

@@ -1,39 +1,76 @@
 # Example 06: Whisper prompt
 
-**Scenario.** Mid-task, an agent meets an ambiguity it cannot resolve
-on its own: a customer message that could mean two different things.
-It sends a *whisper*, a short question with a deadline, to a nominated
-human. The human answers in seconds, and the agent finishes the task.
+In the middle of a task an agent gets a customer message that could mean two
+things. It asks Alice, who is on duty, with a whisper, which is a short
+question with a deadline. She answers in seconds and the agent finishes the
+task.
 
-This example shows:
+A whisper suits a decision the agent needs within seconds, usually from a
+fixed set of answers. A decision on finished work, with an artefact to approve
+or edit, is a review (see 6.5).
 
-- `whisper.ask` with a deadline and a `default_if_lapsed`.
-- `whisper.answer` from the human.
-- What happens when no one answers in time.
+To send the calls on this page to a coordinator and see each answer, run this
+from a clone:
 
-A whisper asks one short question, usually with a fixed set of
-answers, for a decision the agent needs within seconds. A decision on finished work,
-with an artefact to approve or edit, is a review (see 6.5).
+```bash
+python examples/run.py 06
+```
+
+<details>
+<summary>The calls that set the workspace up</summary>
+
+```json
+[
+  { "jsonrpc": "2.0", "id": "06-a", "method": "workspace.create",
+    "params": { "workspace": "wsp_support_triage", "from": "human:alice@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T08:58:00.000Z",
+      "profiles": ["core/1.0", "review/1.0", "whisper/1.0"], "mode": "production" } },
+  { "jsonrpc": "2.0", "id": "06-b", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "human:alice@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T08:58:01.000Z",
+      "type": "human", "role": "reviewer" } },
+  { "jsonrpc": "2.0", "id": "06-c", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "agent:triage-bot#v3.2",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T09:00:00.012Z",
+      "type": "agent", "role": "drafter" } }
+]
+```
+
+</details>
 
 ---
 
 ## 6.1 The agent's situation
 
-The agent is drafting a response to a customer who wrote:
+The agent is working on this task:
 
-> "Cancel order #ORD-91331."
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "06-1",
+  "method": "task.create",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:alice@example.org",
+    "to": "agent:triage-bot#v3.2",
+    "ts": "2026-05-17T14:21:40.000Z",
+    "kind": "draft_response",
+    "assignee": "agent:triage-bot#v3.2",
+    "input": { "ticket_id": "INC-48302", "customer_message": "Cancel order #ORD-91331." }
+  }
+}
+```
 
-…on a customer record that has two active orders. The agent has the
-order numbers but the customer mentioned only one. The agent's
-options:
+The customer has two active orders, and the message names one of them. The
+agent can:
 
-1. Cancel only the named order and reply.
-2. Reply asking for confirmation about both.
-3. Send a whisper to the on-duty human.
+1. Cancel the named order and reply.
+2. Reply, and ask the customer about both orders.
+3. Send a whisper to the person on duty.
 
-The agent picks (3). Option 1 may leave an order the customer wanted
-cancelled, option 2 adds a round trip with the customer, and a whisper
-costs the on-duty human a few seconds.
+It picks the third. The first may leave an order in place that the customer
+wanted cancelled, and the second adds a round trip with the customer. A
+whisper costs the person on duty a few seconds.
 
 ---
 
@@ -41,132 +78,139 @@ costs the on-duty human a few seconds.
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZB7N6K3X8M2V4N6P8R0T8A",
-  "ts": "2026-05-17T14:22:01.014Z",
-  "workspace": "wsp_support_triage",
-  "from": "agent:triage-bot#v3.2",
-  "to":   "human:alice@example.org",
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "06-2",
   "method": "whisper.ask",
   "params": {
-    "task_id": "tsk_01HZB7N6K3X8M2V4N6P8R0T8B",
-    "question": "Customer asked to cancel order #ORD-91331 but has two active orders. Cancel only the named one, or ask the customer to confirm both?",
+    "workspace": "wsp_support_triage",
+    "from": "agent:triage-bot#v3.2",
+    "to": ["human:alice@example.org"],
+    "ts": "2026-05-17T14:22:01.014Z",
+    "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "question": "The customer asks to cancel #ORD-91331 (£87) and also has #ORD-91402 (£212) open. Cancel only the one named, or ask about both?",
     "options": [
       { "id": "cancel_named_only", "label": "Cancel only ORD-91331" },
       { "id": "confirm_with_customer", "label": "Ask the customer about both orders" }
     ],
     "deadline_ms": 60000,
     "default_if_lapsed": "confirm_with_customer",
-    "urgency": "medium",
-    "context_summary": "Customer record CUST-7K2M9; two active orders ORD-91331 (£87) and ORD-91402 (£212)."
-  },
-  "evidence": { "prev_hash": "sha256:7485…8596", "sig": "ed25519:k-2026-05-17a:…" }
+    "urgency": "medium"
+  }
 }
 ```
 
-The Coordinator records the whisper, and its 60-second deadline runs
-from this ask. Getting the question in front of Alice, for example as a
-notification in her client, is up to the deployment: a Coordinator has
-no delivery layer of its own (see
-[SPECIFICATION.md §15.1](../SPECIFICATION.md#151-mandatory-protections)).
-
----
-
-## 6.3 The human answers
-
-Alice taps the response within 12 seconds:
+The coordinator records the question and returns an id for it. The 60 seconds
+run from this call:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZB7N6K3X8M2V4N6P8R0T8C",
-  "ts": "2026-05-17T14:22:13.224Z",
-  "workspace": "wsp_support_triage",
-  "from": "human:alice@example.org",
-  "to":   "agent:triage-bot#v3.2",
-  "type": "request",
+  "result": { "whisper_id": "art_01HF7YAT02000KRVQKEBZ99Y1A" }
+}
+```
+
+Getting the question in front of Alice, as a notification in her client for
+example, is up to the deployment. A coordinator delivers nothing
+([SPECIFICATION.md §15.1](../SPECIFICATION.md#151-mandatory-protections)).
+
+---
+
+## 6.3 Alice answers
+
+Alice taps the first option 12 seconds later, and her client sends
+`whisper.answer`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "06-3",
   "method": "whisper.answer",
   "params": {
-    "whisper_id": "01HZB7N6K3X8M2V4N6P8R0T8A",
-    "task_id": "tsk_01HZB7N6K3X8M2V4N6P8R0T8B",
+    "workspace": "wsp_support_triage",
+    "from": "human:alice@example.org",
+    "to": "agent:triage-bot#v3.2",
+    "ts": "2026-05-17T14:22:13.224Z",
+    "whisper_id": "art_01HF7YAT02000KRVQKEBZ99Y1A",
     "answer_option": "cancel_named_only",
-    "comment": "Customer was explicit. If the second order matters, they'll tell us."
-  },
-  "evidence": { "prev_hash": "sha256:8596…9607", "sig": "ed25519:alice-2026-05-17:…" }
+    "comment": "The message is clear. If the second order matters, they will tell us."
+  }
 }
 ```
 
-The agent resumes, cancels ORD-91331, and drafts a reply. Both the
-whisper and the answer are recorded in the chain.
-
----
-
-## 6.4 What if no one answers?
-
-Whispers are deadline-bound. If no answer is recorded within 60
-seconds, the first lapse check after the deadline records:
+The agent cancels ORD-91331 and hands in its reply:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZB7N6K3X8M2V4N6P8R0T8D",
-  "ts": "2026-05-17T14:23:01.014Z",
-  "workspace": "wsp_support_triage",
-  "from": "service:coordinator@example.org",
-  "to":   ["agent:triage-bot#v3.2", "human:alice@example.org"],
-  "type": "notification",
-  "method": "notify.message",
+  "jsonrpc": "2.0",
+  "id": "06-4",
+  "method": "task.complete",
   "params": {
-    "kind": "whisper_lapsed",
-    "whisper_id": "01HZB7N6K3X8M2V4N6P8R0T8A",
-    "task_id": "tsk_01HZB7N6K3X8M2V4N6P8R0T8B",
-    "default_applied": "confirm_with_customer"
-  },
-  "evidence": { "prev_hash": "sha256:…", "sig": "ed25519:coord-2026-05:…" }
+    "workspace": "wsp_support_triage",
+    "from": "agent:triage-bot#v3.2",
+    "to": "human:alice@example.org",
+    "ts": "2026-05-17T14:22:20.500Z",
+    "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "output": { "body": "Your order #ORD-91331 is cancelled, and £87 will go back to your card within five working days. Your other order, #ORD-91402, is unchanged." }
+  }
 }
 ```
 
-The agent proceeds with the default. The lapse is an entry on the
-chain, so an auditor can see that no answer came in time and which
-default was applied. It does not say why: a person
-who saw the question and let it lapse and a person who was never
-notified leave the same record, because delivery is left to the
-deployment (see [`profiles/whisper.md`](../profiles/whisper.md) §4).
+The question, the answer and the reply are all in the log.
 
 ---
 
-## 6.5 When to use whispers vs. reviews
+## 6.4 What if nobody answers?
 
-| Use a whisper when…                         | Use a review when…                          |
-|---------------------------------------------|---------------------------------------------|
-| One human's answer is enough.               | Multiple humans must weigh in.              |
-| The answer fits in a closed set of options. | The output needs editing/approving.         |
-| Latency matters (seconds).                  | Quality matters (minutes-to-hours).         |
-| The agent will continue working after.      | The task is essentially done.               |
-| No artefact is needed.                      | An artefact is the unit of approval.        |
+Suppose the 60 seconds pass with no answer. When the coordinator next checks
+for lapsed whispers it adds this entry to the log:
 
-Whispers and reviews work together. An agent can whisper to settle an
-ambiguity early, complete the task, and send the result to a review.
-The whisper and its answer appear in the audit chain before the
-`task.complete` entry.
+```jsonc
+{
+  "method": "notify.message",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "service:coordinator",
+    "to": ["agent:triage-bot#v3.2", "human:alice@example.org"],
+    "kind": "whisper_lapsed",
+    "whisper_id": "art_…",
+    "task_id": "tsk_…",
+    "default_applied": "confirm_with_customer"
+  }
+}
+```
+
+The agent goes on with the default it gave in `default_if_lapsed`, and asks
+the customer about both orders. The deployment decides how often the check
+runs, so it sets how long the agent can wait.
+
+An auditor can see from this entry that no answer came before the check, and
+which default was applied. The entry gives no reason. A person who saw the
+question and let it pass leaves the same record as a person who was never told
+of it, because delivery is left to the deployment
+([`profiles/whisper.md`](../profiles/whisper.md) §4).
+
+---
+
+## 6.5 When to use a whisper and when a review
+
+| Use a whisper when | Use a review when |
+|---|---|
+| one person's answer is enough | several people must weigh in |
+| the answer is one of a few options | the output needs editing or approval |
+| the agent needs the answer in seconds | the decision can take minutes or hours |
+| the agent will carry on working afterwards | the work is essentially done |
+| there is no artefact | the artefact is what people approve |
+
+An agent can use both on one task. It settles an ambiguity with a whisper,
+completes the task and has the result reviewed.
 
 ---
 
 ## What this gives you
 
-- **The question and its outcome on the record.** The ask, and then
-  the answer or the lapse with the default applied, are entries in the
-  audit log.
-- **A default for every whisper.** `default_if_lapsed` names the answer
-  that applies when a lapse check finds the deadline passed. The
-  deployment schedules that check, so it sets how long the agent can
-  wait.
-- **Whispers you can query.** "What fraction of cancellations involve a
-  whisper?" can be answered from the audit log by matching each
-  `whisper.ask` to its task.
-- **What a lapse shows.** It records that no answer arrived before the
-  lapse check ran, and gives no reason.
+Every whisper leaves its question in the log with what became of it, either an
+answer or a lapse with the default that applied. Matching each `whisper.ask`
+to its task answers questions such as "How many cancellations needed a
+person's answer?"
 
-Move on to [`07-handoff-shift-change.md`](./07-handoff-shift-change.md)
-for transferring an in-progress task between humans.
+Continue with [`07-handoff-shift-change.md`](./07-handoff-shift-change.md),
+where one person hands open tasks to another.

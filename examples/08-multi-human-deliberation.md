@@ -1,304 +1,371 @@
-# Example 08: Multi-human deliberation
+# Example 08: Deliberation among several people
 
-**Scenario.** Three engineers must decide together whether to ship a
-hotfix that closes a low-severity bug at the cost of a small risk of
-new behaviour in a high-traffic code path. Engineering lead, security,
-and product weigh in. The decision rule is **weighted vote with
-veto**, security can block, engineering and product carry weight.
-The thread runs over the protocol from open to close.
+Three people have to decide together whether to ship a hotfix. It closes a
+low-severity bug, at the cost of a small risk in a code path that carries
+heavy traffic. The engineering lead, security and product each have a vote,
+and security can also veto.
 
-This example shows:
+A review approves one artefact. A deliberation reaches a group's decision, and
+may have no artefact at all.
 
-- `deliberate.open` opening a thread with a defined rule and quorum.
-- `deliberate.comment` notifications adding context.
-- `deliberate.vote` requests carrying votes.
-- `deliberate.close` computing the outcome.
+To send the calls on this page to a coordinator and see each answer, run this
+from a clone:
 
-Multi-human deliberation is the protocol's answer to *"three of us
-need to agree on this."* It is intentionally separate from review: a
-review approves a single artefact; a deliberation reaches a group
-decision and may produce no artefact at all.
+```bash
+python examples/run.py 08
+```
+
+<details>
+<summary>The calls that set the workspace up</summary>
+
+```json
+[
+  { "jsonrpc": "2.0", "id": "08-a", "method": "workspace.create",
+    "params": { "workspace": "wsp_release_decisions", "from": "human:lee@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T15:00:00.000Z",
+      "profiles": ["core/1.0", "deliberation/1.0"], "mode": "production" } },
+  { "jsonrpc": "2.0", "id": "08-b", "method": "participant.join",
+    "params": { "workspace": "wsp_release_decisions", "from": "human:lee@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T15:00:01.000Z",
+      "type": "human", "role": "engineering lead" } },
+  { "jsonrpc": "2.0", "id": "08-c", "method": "participant.join",
+    "params": { "workspace": "wsp_release_decisions", "from": "human:morgan@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T15:00:02.000Z",
+      "type": "human", "role": "security" } },
+  { "jsonrpc": "2.0", "id": "08-d", "method": "participant.join",
+    "params": { "workspace": "wsp_release_decisions", "from": "human:sam@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T15:00:03.000Z",
+      "type": "human", "role": "product" } }
+]
+```
+
+</details>
 
 ---
 
-## 8.1 Opening the thread
-
-The engineering lead opens the deliberation:
+## 8.1 Lee opens the thread
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZBC9P8K3X8M2V4N6P8R0TAA",
-  "ts": "2026-05-17T15:10:01.001Z",
-  "workspace": "wsp_release_decisions",
-  "from": "human:lee-eng-lead@example.org",
-  "to":   ["human:morgan-security@example.org", "human:sam-product@example.org"],
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "08-1",
   "method": "deliberate.open",
   "params": {
-    "deliberation_id": "del_01HZBC9P8K3X8M2V4N6P8R0TAB",
-    "question": "Ship hotfix v4.2.1 today? Closes #1187 (low-severity rendering bug) but touches the order-confirmation path.",
+    "workspace": "wsp_release_decisions",
+    "from": "human:lee@example.org",
+    "to": ["human:lee@example.org", "human:morgan@example.org", "human:sam@example.org"],
+    "ts": "2026-05-17T15:10:01.001Z",
+    "question": "Ship hotfix v4.2.1 today? It closes #1187, a low-severity rendering bug, and touches the order-confirmation path.",
     "context": {
-      "patch_summary": "Three-line fix in confirmation-template rendering. Adds a null-guard on display_name.",
-      "test_summary": "Unit + integration green. Manual smoke pass on staging. Coverage of confirmation path: 84% line, 78% branch.",
-      "risk_summary": "If something goes wrong here, customers may see broken order confirmations during checkout.",
-      "alternatives": "Wait for the regular Tuesday release (4 days)."
+      "patch": "Three lines in the confirmation template. Adds a null check on display_name.",
+      "tests": "Unit and integration tests pass. Staging looks right.",
+      "risk": "A mistake here would show customers a broken order confirmation.",
+      "alternative": "Wait four days for the Tuesday release."
     },
-    "rule": "weighted_vote_with_veto:2.0",
+    "rule": "weighted_vote_with_veto:2",
     "weights": {
-      "human:lee-eng-lead@example.org":    1.0,
-      "human:morgan-security@example.org": 1.0,
-      "human:sam-product@example.org":     1.0
+      "human:lee@example.org": 1,
+      "human:morgan@example.org": 1,
+      "human:sam@example.org": 1
     },
-    "veto": {
-      "human:morgan-security@example.org": true
-    },
+    "veto": { "human:morgan@example.org": true },
     "deadline": "2026-05-17T16:00:00Z"
-  },
-  "evidence": { "prev_hash": "sha256:3041…4152", "sig": "ed25519:lee-eng-lead-2026-05-17:…" }
-}
-```
-
-The Coordinator:
-
-- Validates the rule and weights against workspace policy.
-- Notifies the named participants.
-- Creates a thread that will close on `deliberate.close` or at the
-  deadline.
-
----
-
-## 8.2 Comments
-
-The participants discuss in the thread. Comments are notifications;
-they do not vote and do not affect the outcome.
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZBC9P8K3X8M2V4N6P8R0TAC",
-  "ts": "2026-05-17T15:12:42.108Z",
-  "workspace": "wsp_release_decisions",
-  "from": "human:morgan-security@example.org",
-  "to":   "workspace:wsp_release_decisions",
-  "type": "notification",
-  "method": "deliberate.comment",
-  "params": {
-    "deliberation_id": "del_01HZBC9P8K3X8M2V4N6P8R0TAB",
-    "text": "The patch itself looks safe. My concern is unrelated: we're in a quiet maintenance window per the change-management policy until Wednesday."
-  },
-  "evidence": { "prev_hash": "sha256:…", "sig": "ed25519:morgan-2026-05-17:…" }
-}
-```
-
-```json
-{
-  "params": {
-    "deliberation_id": "del_01HZBC9P8K3X8M2V4N6P8R0TAB",
-    "text": "Quiet window doesn't include explicit-allow-list hotfixes   bug #1187 was on the pre-approved list when we filed it last week."
-  },
-  "from": "human:lee-eng-lead@example.org"
-}
-```
-
-```json
-{
-  "params": {
-    "deliberation_id": "del_01HZBC9P8K3X8M2V4N6P8R0TAB",
-    "text": "From a CSAT angle, the bug is visible to about 200 customers/day on confirmation emails. Waiting four days is a real cost."
-  },
-  "from": "human:sam-product@example.org"
-}
-```
-
----
-
-## 8.3 Votes
-
-Each participant casts a vote. Votes are `request` messages so they
-get an explicit accept-or-error from the Coordinator (a comment can
-fail silently; a vote cannot).
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZBC9P8K3X8M2V4N6P8R0TAD",
-  "ts": "2026-05-17T15:18:01.011Z",
-  "workspace": "wsp_release_decisions",
-  "from": "human:lee-eng-lead@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
-  "method": "deliberate.vote",
-  "params": {
-    "deliberation_id": "del_01HZBC9P8K3X8M2V4N6P8R0TAB",
-    "vote": "yea",
-    "weight": 1.0,
-    "comment": "Risk acceptable; pre-approved category."
-  },
-  "evidence": { "prev_hash": "sha256:…", "sig": "ed25519:lee-eng-lead-2026-05-17:…" }
-}
-```
-
-```json
-{
-  "params": {
-    "deliberation_id": "del_01HZBC9P8K3X8M2V4N6P8R0TAB",
-    "vote": "yea",
-    "weight": 1.0,
-    "comment": "Customer-impact reasoning persuades me."
-  },
-  "from": "human:sam-product@example.org"
-}
-```
-
-Security votes yea but without the explicit veto:
-
-```json
-{
-  "params": {
-    "deliberation_id": "del_01HZBC9P8K3X8M2V4N6P8R0TAB",
-    "vote": "yea",
-    "weight": 1.0,
-    "comment": "Pre-approval check confirmed. Ship.",
-    "veto_invoked": false
-  },
-  "from": "human:morgan-security@example.org"
-}
-```
-
----
-
-## 8.4 Closing the thread
-
-Once the participants have voted, the originator (or any admin)
-closes the thread. The Coordinator computes the outcome:
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZBC9P8K3X8M2V4N6P8R0TAE",
-  "ts": "2026-05-17T15:19:00.000Z",
-  "workspace": "wsp_release_decisions",
-  "from": "human:lee-eng-lead@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
-  "method": "deliberate.close",
-  "params": { "deliberation_id": "del_01HZBC9P8K3X8M2V4N6P8R0TAB" },
-  "evidence": { "prev_hash": "sha256:…", "sig": "ed25519:lee-eng-lead-2026-05-17:…" }
-}
-```
-
-The Coordinator responds:
-
-```json
-{
-  "result": {
-    "deliberation_id": "del_01HZBC9P8K3X8M2V4N6P8R0TAB",
-    "outcome": "approved",
-    "rule": "weighted_vote_with_veto:2.0",
-    "votes": [
-      { "voter": "human:lee-eng-lead@example.org",    "vote": "yea", "weight": 1.0, "veto_invoked": false },
-      { "voter": "human:sam-product@example.org",     "vote": "yea", "weight": 1.0, "veto_invoked": false },
-      { "voter": "human:morgan-security@example.org", "vote": "yea", "weight": 1.0, "veto_invoked": false }
-    ],
-    "tally":  { "yea": 3.0, "nay": 0.0, "abstain": 0.0 },
-    "vetoes": [],
-    "outcome_artefact_id": "art_01HZBC9P8K3X8M2V4N6P8R0TAF"
   }
 }
 ```
 
-The outcome artefact:
-
 ```json
 {
-  "id": "art_01HZBC9P8K3X8M2V4N6P8R0TAF",
-  "kind": "decision",
-  "produced_by": "service:coordinator@example.org",
-  "produced_at": "2026-05-17T15:19:00.090Z",
-  "content": {
-    "deliberation_id": "del_01HZBC9P8K3X8M2V4N6P8R0TAB",
-    "question": "Ship hotfix v4.2.1 today?",
-    "outcome": "approved",
-    "rule": "weighted_vote_with_veto:2.0",
-    "tally": { "yea": 3.0, "nay": 0.0, "abstain": 0.0 },
-    "voters": [
-      "human:lee-eng-lead@example.org",
-      "human:sam-product@example.org",
-      "human:morgan-security@example.org"
-    ]
-  },
-  "content_hash": "sha256:…"
+  "result": { "deliberation_id": "dlb_01HF7YAT010009WDVSQ5ZMMZ0N" }
 }
 ```
 
-The release agent (or a human, depending on workflow) reads the
-outcome artefact and triggers the deploy. The deploy itself is a
-separate task whose `delegator` field points back to the
-deliberation's decision artefact, so the chain link from "we agreed"
-to "we shipped" is one hop.
+The people named in `to` are the ones who may vote, so Lee names herself as
+well. The rule asks for yea votes that weigh 2 or more, and Morgan's vote can
+carry a veto. The coordinator notifies nobody. It records the `deadline`, and
+the thread stays open until someone closes it.
+
+---
+
+## 8.2 They discuss it
+
+A `deliberate.comment` has no effect on the outcome. Morgan raises a policy:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "08-2",
+  "method": "deliberate.comment",
+  "params": {
+    "workspace": "wsp_release_decisions",
+    "from": "human:morgan@example.org",
+    "to": "workspace:wsp_release_decisions",
+    "ts": "2026-05-17T15:12:42.108Z",
+    "deliberation_id": "dlb_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "comment": "The patch looks safe. We are in a quiet window until Wednesday under the change policy, though."
+  }
+}
+```
+
+Lee and Sam answer:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "08-3",
+  "method": "deliberate.comment",
+  "params": {
+    "workspace": "wsp_release_decisions",
+    "from": "human:lee@example.org",
+    "to": "workspace:wsp_release_decisions",
+    "ts": "2026-05-17T15:14:03.000Z",
+    "deliberation_id": "dlb_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "comment": "The quiet window lets through hotfixes on the pre-approved list. #1187 has been on it since last week."
+  }
+}
+```
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "08-4",
+  "method": "deliberate.comment",
+  "params": {
+    "workspace": "wsp_release_decisions",
+    "from": "human:sam@example.org",
+    "to": "workspace:wsp_release_decisions",
+    "ts": "2026-05-17T15:15:20.000Z",
+    "deliberation_id": "dlb_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "comment": "About 200 customers a day see this bug in their confirmation email. Four more days would cost us."
+  }
+}
+```
+
+---
+
+## 8.3 They vote
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "08-5",
+  "method": "deliberate.vote",
+  "params": {
+    "workspace": "wsp_release_decisions",
+    "from": "human:lee@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T15:18:01.011Z",
+    "deliberation_id": "dlb_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "vote": "yea",
+    "comment": "The risk is acceptable, and the fix is pre-approved."
+  }
+}
+```
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "08-6",
+  "method": "deliberate.vote",
+  "params": {
+    "workspace": "wsp_release_decisions",
+    "from": "human:sam@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T15:18:22.000Z",
+    "deliberation_id": "dlb_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "vote": "yea",
+    "comment": "The effect on customers persuades me."
+  }
+}
+```
+
+Morgan votes yea and leaves the veto unused:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "08-7",
+  "method": "deliberate.vote",
+  "params": {
+    "workspace": "wsp_release_decisions",
+    "from": "human:morgan@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T15:18:47.000Z",
+    "deliberation_id": "dlb_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "vote": "yea",
+    "veto_invoked": false,
+    "comment": "I have checked the pre-approval. Ship it."
+  }
+}
+```
+
+Each person votes once. The weights come from `deliberate.open`, so a vote
+does not need to repeat them.
+
+---
+
+## 8.4 Lee closes the thread
+
+Any member of the workspace may close a thread, at any time:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "08-8",
+  "method": "deliberate.close",
+  "params": {
+    "workspace": "wsp_release_decisions",
+    "from": "human:lee@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T15:19:00.000Z",
+    "deliberation_id": "dlb_01HF7YAT010009WDVSQ5ZMMZ0N"
+  }
+}
+```
+
+The coordinator works out the outcome:
+
+```json
+{
+  "result": {
+    "outcome": "approved",
+    "rule": "weighted_vote_with_veto:2",
+    "tally": { "yea": 3, "nay": 0 },
+    "vetoes": []
+  }
+}
+```
+
+The log keeps the rule, the weights and each vote, so anyone can work the
+outcome out again.
+
+A release agent, or a person, then starts the deployment as a separate task.
+Naming the deliberation in the task's `input` puts the release one step from
+the decision in the log.
 
 ---
 
 ## 8.5 What if security had vetoed?
 
-The same flow, but with:
+The same three people take up a second hotfix, and this time Morgan objects:
 
 ```json
 {
+  "jsonrpc": "2.0",
+  "id": "08-9",
+  "method": "deliberate.open",
   "params": {
-    "deliberation_id": "del_01HZBC9P8K3X8M2V4N6P8R0TAB",
-    "vote": "nay",
-    "weight": 1.0,
-    "veto_invoked": true,
-    "comment": "Pre-approval was for fixes inside the auth subsystem only. Confirmation-template fix is outside that scope."
-  },
-  "from": "human:morgan-security@example.org"
+    "workspace": "wsp_release_decisions",
+    "from": "human:lee@example.org",
+    "to": ["human:lee@example.org", "human:morgan@example.org", "human:sam@example.org"],
+    "ts": "2026-05-17T15:30:00.000Z",
+    "question": "Ship hotfix v4.2.2 today?",
+    "rule": "weighted_vote_with_veto:2",
+    "veto": { "human:morgan@example.org": true }
+  }
 }
 ```
 
-The rule `weighted_vote_with_veto:2.0` is short-circuited by the
-veto. The Coordinator emits the close immediately:
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "08-10",
+  "method": "deliberate.vote",
+  "params": {
+    "workspace": "wsp_release_decisions",
+    "from": "human:lee@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T15:31:10.000Z",
+    "deliberation_id": "dlb_01HF7YAT02000KRVQKEBZ99Y1A",
+    "vote": "yea"
+  }
+}
+```
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "08-11",
+  "method": "deliberate.vote",
+  "params": {
+    "workspace": "wsp_release_decisions",
+    "from": "human:sam@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T15:31:40.000Z",
+    "deliberation_id": "dlb_01HF7YAT02000KRVQKEBZ99Y1A",
+    "vote": "yea"
+  }
+}
+```
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "08-12",
+  "method": "deliberate.vote",
+  "params": {
+    "workspace": "wsp_release_decisions",
+    "from": "human:morgan@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T15:32:05.000Z",
+    "deliberation_id": "dlb_01HF7YAT02000KRVQKEBZ99Y1A",
+    "vote": "nay",
+    "veto_invoked": true,
+    "comment": "The pre-approval covers the sign-in code. This fix is outside it."
+  }
+}
+```
+
+A veto decides the outcome whatever the other votes say. Someone still has to
+close the thread:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "08-13",
+  "method": "deliberate.close",
+  "params": {
+    "workspace": "wsp_release_decisions",
+    "from": "human:lee@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T15:33:00.000Z",
+    "deliberation_id": "dlb_01HF7YAT02000KRVQKEBZ99Y1A"
+  }
+}
+```
 
 ```json
 {
   "result": {
     "outcome": "rejected",
-    "tally": { "yea": 2.0, "nay": 1.0 },
-    "vetoes": [
-      { "voter": "human:morgan-security@example.org", "comment": "Pre-approval was for fixes inside the auth subsystem only…" }
-    ]
+    "vetoes": ["human:morgan@example.org"]
   }
 }
 ```
 
-The veto's reason is part of the chain. The team has both the answer
-and the reason on the record.
+After a veto the reference coordinators return a `tally` of zeros. The votes
+and Morgan's reason are in the log.
 
 ---
 
-## 8.6 Decision rules at a glance
+## 8.6 The rules
 
-| Rule                                       | When to use                                     |
-|--------------------------------------------|-------------------------------------------------|
-| `any_one_approves`                         | Routine, low-stakes, first ack wins.           |
-| `all_approve`                              | Small, cross-functional decisions.              |
-| `quorum:n`                                 | Boards or committees needing minimum attendance.|
-| `weighted_vote:threshold`                  | When some voices weigh more (seniority, accountability). |
-| `weighted_vote_with_veto:threshold`        | Senior + safety: typical for security/compliance gates. |
+| Rule | When to use it |
+|---|---|
+| `any_one_approves` | Routine decisions with low stakes, where one yea is enough |
+| `all_approve` | Small decisions that everyone must agree to |
+| `quorum:<n>` | Boards and committees that need a minimum turnout |
+| `weighted_vote:<t>` | Decisions where some voices weigh more |
+| `weighted_vote_with_veto:<t>` | Weighted votes that security or compliance can block |
 
 ---
 
 ## What this gives you
 
-- **A multi-human decision** captured as a typed object, question,
-  rule, weights, comments, votes, outcome, reasons.
-- **Audit-ready reasoning.** Why a hotfix shipped (or didn't) is
-  permanent and queryable.
-- **Vetoes preserve dissent.** A veto with reasoning is in the chain;
-  the minority view is not erased.
-- **Mechanism, not policy.** The rule set is small but covers the
-  patterns most organisations use; new rules can be added in policy.
+The log keeps the question, the rule, the comments and every vote, the
+minority's included, so the reason a hotfix shipped can be found later. A
+coordinator refuses a rule it does not know with `-32033`.
 
-Move on to [`09-pause-resume-rollback.md`](./09-pause-resume-rollback.md)
-for the operational control surface.
+Continue with
+[`09-pause-resume-rollback.md`](./09-pause-resume-rollback.md), where an
+operator stops an agent that has gone wrong.

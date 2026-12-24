@@ -1,217 +1,284 @@
 # Example 07: Shift-change handoff
 
-**Scenario.** An incident-response workspace is staffed around the
-clock. A senior responder, Daniel, is wrapping up his shift at 17:00
-local. He has three open incidents in mid-investigation. Rather than
-abandoning them or having his replacement, Priya, hunt through chat
-scrollback, he uses `handoff.propose` to pass the open work over with
-a structured summary.
+An incident-response workspace is staffed around the clock. Daniel, a senior
+responder, finishes his shift at 17:00 with three incidents still open. He
+passes them to Priya with a handoff that says where each one stands, so she
+does not have to search the chat to find out.
 
-This example shows:
+The same calls suit an escalation between specialist teams, cover that follows
+the sun from one region to the next, and a person who has to go offline.
 
-- `handoff.propose` carrying summaries and pending decisions.
-- `handoff.accept` from the receiving human.
-- Mid-task assignee transition in the task descriptor.
-- How the handoff appears in the chain.
+To send the calls on this page to a coordinator and see each answer, run this
+from a clone:
 
-This pattern generalises beyond shift changes: it covers escalations
-between specialist teams, transfers between geographies for "follow
-the sun" coverage, and graceful re-routing when a human goes offline.
+```bash
+python examples/run.py 07
+```
+
+<details>
+<summary>The calls that set the workspace up, with Daniel's three tasks</summary>
+
+```json
+[
+  { "jsonrpc": "2.0", "id": "07-a", "method": "workspace.create",
+    "params": { "workspace": "wsp_incident_response", "from": "human:daniel@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T09:00:00.000Z",
+      "profiles": ["core/1.0", "handoff/1.0"], "mode": "production" } },
+  { "jsonrpc": "2.0", "id": "07-b", "method": "participant.join",
+    "params": { "workspace": "wsp_incident_response", "from": "human:daniel@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T09:00:01.000Z",
+      "type": "human", "role": "responder" } },
+  { "jsonrpc": "2.0", "id": "07-c", "method": "participant.join",
+    "params": { "workspace": "wsp_incident_response", "from": "human:priya@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T09:00:02.000Z",
+      "type": "human", "role": "responder" } },
+  { "jsonrpc": "2.0", "id": "07-d", "method": "participant.join",
+    "params": { "workspace": "wsp_incident_response", "from": "human:sam@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T09:00:03.000Z",
+      "type": "human", "role": "responder" } },
+  { "jsonrpc": "2.0", "id": "07-e", "method": "participant.join",
+    "params": { "workspace": "wsp_incident_response", "from": "service:pager@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T09:00:04.000Z",
+      "type": "service", "role": "alerting" } },
+  { "jsonrpc": "2.0", "id": "07-f", "method": "task.create",
+    "params": { "workspace": "wsp_incident_response", "from": "service:pager@example.org",
+      "to": "human:daniel@example.org", "ts": "2026-05-17T15:50:00.000Z",
+      "kind": "incident", "assignee": "human:daniel@example.org",
+      "input": { "title": "Third-party API outage" } } },
+  { "jsonrpc": "2.0", "id": "07-g", "method": "task.create",
+    "params": { "workspace": "wsp_incident_response", "from": "service:pager@example.org",
+      "to": "human:daniel@example.org", "ts": "2026-05-17T16:05:00.000Z",
+      "kind": "incident", "assignee": "human:daniel@example.org",
+      "input": { "title": "Raised error rate in checkout" } } },
+  { "jsonrpc": "2.0", "id": "07-h", "method": "task.create",
+    "params": { "workspace": "wsp_incident_response", "from": "human:daniel@example.org",
+      "to": "human:daniel@example.org", "ts": "2026-05-17T16:40:00.000Z",
+      "kind": "status_page_update", "assignee": "human:daniel@example.org",
+      "input": { "title": "Status page for the checkout incident" } } }
+]
+```
+
+</details>
 
 ---
 
-## 7.1 The outgoing situation
+## 7.1 Daniel proposes a handoff
 
-Daniel has three tasks in `in_progress`:
-
-```
-tsk_…A1   Investigating elevated error rates in checkout service (45m in)
-tsk_…A2   Drafting incident comms for status page (10m in, awaiting legal review)
-tsk_…A3   Coordinating with vendor on third-party API outage (1h in)
-```
-
-He proposes a single handoff covering all three:
+One `handoff.propose` covers all three tasks, and says for each one where the
+work stands and what to do next:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZBA8O7K3X8M2V4N6P8R0T9A",
-  "ts": "2026-05-17T16:50:14.001Z",
-  "workspace": "wsp_incident_response",
-  "from": "human:daniel@example.org",
-  "to":   "human:priya@example.org",
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "07-1",
   "method": "handoff.propose",
   "params": {
-    "summary": "End-of-shift handoff. Three open incidents. Checkout error rate is trending down but vendor outage may still surprise us.",
+    "workspace": "wsp_incident_response",
+    "from": "human:daniel@example.org",
+    "to": "human:priya@example.org",
+    "ts": "2026-05-17T16:50:14.001Z",
+    "summary": "End of my shift, with three open incidents. The checkout error rate is falling. The vendor outage may still surprise us.",
     "tasks": [
       {
-        "task_id": "tsk_01HZB8P7K3X8M2V4N6P8R0T9A1",
-        "title": "Elevated checkout error rate",
-        "status_summary": "Started 16:05. Rate peaked at 4.2% at 16:18, currently 1.1%. Root cause looks like the cache-warm step on the order-history service. Mitigation in progress.",
-        "next_action": "Confirm cache-warm fix lands in 17:30 deploy window; verify error rate <0.5% sustained for 30 minutes.",
-        "blockers": [],
-        "watchlist": ["order-history-service p99 latency", "checkout-error-rate"]
+        "task_id": "tsk_01HF7YAT02000KRVQKEBZ99Y1A",
+        "title": "Raised error rate in checkout",
+        "status_summary": "It began at 16:05, peaked at 4.2% at 16:18 and is now 1.1%. The likely cause is the cache-warm step in the order-history service.",
+        "next_action": "Check that the cache-warm fix goes out at 17:30, and that the rate stays below 0.5% for 30 minutes.",
+        "blockers": []
       },
       {
-        "task_id": "tsk_01HZB8P7K3X8M2V4N6P8R0T9A2",
-        "title": "Status-page incident comms",
-        "status_summary": "Draft posted at 16:40 in review.request to legal. Awaiting decision; deadline 17:15.",
-        "next_action": "Pick up legal's decision; publish to status page on approve, revise on reject.",
-        "blockers": ["legal review pending: tsk_01HZB8P7K3X8M2V4N6P8R0T9A2 review"]
+        "task_id": "tsk_01HF7YAT03000XN9KD5HYXYX1Z",
+        "title": "Status page for the checkout incident",
+        "status_summary": "The draft went to legal at 16:40.",
+        "next_action": "Publish it when legal approves, or revise it when they do not.",
+        "blockers": ["Legal has until 17:15 to answer"]
       },
       {
-        "task_id": "tsk_01HZB8P7K3X8M2V4N6P8R0T9A3",
-        "title": "Third-party API outage coordination",
-        "status_summary": "Vendor confirmed at 16:30   ETA for restoration 18:00 local. We are degrading gracefully; affected feature is exports. No customer-facing alarms.",
-        "next_action": "Sit on it. If vendor misses 18:00, send the prepared user-comms message in art_01HZB8P7K3X8M2V4N6P8R0T9A4.",
-        "blockers": ["vendor restoration"],
-        "watchlist": ["vendor-api-status-page"]
+        "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
+        "title": "Third-party API outage",
+        "status_summary": "The vendor expects to be back at 18:00. Exports are off, and customers see no alarms.",
+        "next_action": "If the vendor misses 18:00, send customers the prepared message.",
+        "blockers": ["The vendor's repair"]
       }
     ],
-    "context_links": [
-      "art_01HZB8P7K3X8M2V4N6P8R0T9A4",
-      "art_01HZB8P7K3X8M2V4N6P8R0T9A5"
-    ],
-    "rationale": "End-of-shift; available again 08:00 tomorrow."
-  },
-  "evidence": { "prev_hash": "sha256:0718…1829", "sig": "ed25519:daniel-2026-05-17:…" }
+    "context_links": ["https://status.example.org/incidents/4412"]
+  }
 }
 ```
 
-The Coordinator routes the proposal to Priya. It does **not** transfer
-ownership yet; ownership transfers only on acceptance.
+```json
+{
+  "result": { "handoff_id": "hnd_01HF7YAT040017HQF6WQYJKW2M" }
+}
+```
+
+The coordinator refuses the proposal with `-32050` if any of the tasks is not
+Daniel's to give. Until Priya accepts, all three stay with him. Telling her
+about the proposal is up to the deployment, because the coordinator sends no
+notifications.
 
 ---
 
-## 7.2 Receiving human accepts
-
-Priya skims the summaries, asks a single clarifying whisper (omitted
-here for brevity), and accepts:
+## 7.2 Priya accepts
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZBA8O7K3X8M2V4N6P8R0T9B",
-  "ts": "2026-05-17T16:54:02.221Z",
-  "workspace": "wsp_incident_response",
-  "from": "human:priya@example.org",
-  "to":   "human:daniel@example.org",
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "07-2",
   "method": "handoff.accept",
   "params": {
-    "handoff_id": "01HZBA8O7K3X8M2V4N6P8R0T9A",
-    "accepted_task_ids": [
-      "tsk_01HZB8P7K3X8M2V4N6P8R0T9A1",
-      "tsk_01HZB8P7K3X8M2V4N6P8R0T9A2",
-      "tsk_01HZB8P7K3X8M2V4N6P8R0T9A3"
-    ],
-    "comment": "Have it. Will ping if vendor slips."
-  },
-  "evidence": { "prev_hash": "sha256:1829…2937", "sig": "ed25519:priya-2026-05-17:…" }
+    "workspace": "wsp_incident_response",
+    "from": "human:priya@example.org",
+    "to": "human:daniel@example.org",
+    "ts": "2026-05-17T16:54:02.221Z",
+    "handoff_id": "hnd_01HF7YAT040017HQF6WQYJKW2M",
+    "accepted_task_ids": ["tsk_01HF7YAT02000KRVQKEBZ99Y1A", "tsk_01HF7YAT03000XN9KD5HYXYX1Z", "tsk_01HF7YAT010009WDVSQ5ZMMZ0N"],
+    "comment": "I have them. I will call you if the vendor slips."
+  }
 }
 ```
 
-The Coordinator atomically updates each task's `assignee` field from
-`human:daniel@example.org` to `human:priya@example.org` and emits a
-notification to every interested participant:
+In one step the coordinator makes Priya the assignee of all three:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZBA8O7K3X8M2V4N6P8R0T9C",
-  "ts": "2026-05-17T16:54:02.305Z",
-  "workspace": "wsp_incident_response",
-  "from": "service:coordinator@example.org",
-  "to":   "workspace:wsp_incident_response",
-  "type": "notification",
-  "method": "notify.message",
-  "params": {
-    "kind": "handoff_complete",
-    "handoff_id": "01HZBA8O7K3X8M2V4N6P8R0T9A",
-    "transferred_tasks": [
-      "tsk_01HZB8P7K3X8M2V4N6P8R0T9A1",
-      "tsk_01HZB8P7K3X8M2V4N6P8R0T9A2",
-      "tsk_01HZB8P7K3X8M2V4N6P8R0T9A3"
-    ],
-    "previous_assignee": "human:daniel@example.org",
-    "new_assignee": "human:priya@example.org"
-  },
-  "evidence": { "prev_hash": "sha256:2937…3041", "sig": "ed25519:coord-2026-05:…" }
+  "result": {
+    "accepted": true,
+    "task_ids": ["tsk_01HF7YAT02000KRVQKEBZ99Y1A", "tsk_01HF7YAT03000XN9KD5HYXYX1Z", "tsk_01HF7YAT010009WDVSQ5ZMMZ0N"],
+    "assignee": "human:priya@example.org"
+  }
 }
 ```
 
-Three things happen in the chain as a result:
-
-1. A `handoff.propose` entry (Daniel's signed summary).
-2. A `handoff.accept` entry (Priya's signed acceptance).
-3. A `notify.message` entry (the Coordinator's atomic transfer record).
-
-If Daniel had taken any action on the tasks between proposing and
-Priya accepting, those entries would interleave normally. Until Priya
-accepts, Daniel remains the assignee and is on the hook.
+The log gains two entries, Daniel's proposal with its summaries and Priya's
+acceptance. Until she accepts, Daniel is still responsible for the tasks, and
+anything he does to them appears between the two.
 
 ---
 
-## 7.3 What if Priya declines?
+## 7.3 What if the other person declines?
 
-If Priya declines, the tasks stay with Daniel until he proposes a
-different recipient or escalates:
+The next morning the vendor's outage is still open. Priya offers it back to
+Daniel:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZBA8O7K3X8M2V4N6P8R0T9D",
-  "ts": "2026-05-17T16:53:30.000Z",
-  "workspace": "wsp_incident_response",
-  "from": "human:priya@example.org",
-  "to":   "human:daniel@example.org",
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "07-3",
+  "method": "handoff.propose",
+  "params": {
+    "workspace": "wsp_incident_response",
+    "from": "human:priya@example.org",
+    "to": "human:daniel@example.org",
+    "ts": "2026-05-18T07:55:00.000Z",
+    "summary": "The vendor is still down.",
+    "tasks": [
+      { "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N", "status_summary": "The customer message went out at 18:10. The vendor now says noon." }
+    ]
+  }
+}
+```
+
+Daniel cannot take it, and says who might:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "07-4",
   "method": "handoff.decline",
   "params": {
-    "handoff_id": "01HZBA8O7K3X8M2V4N6P8R0T9A",
-    "reason": "I'm covering for Jamie and just took on the database-migration incident. Can you escalate to the on-call backup?",
-    "suggested_target": "group:on-call-backup@example.org"
-  },
-  "evidence": { "prev_hash": "sha256:…", "sig": "ed25519:priya-2026-05-17:…" }
+    "workspace": "wsp_incident_response",
+    "from": "human:daniel@example.org",
+    "to": "human:priya@example.org",
+    "ts": "2026-05-18T07:58:30.000Z",
+    "handoff_id": "hnd_01HF7YAT05001HE5B0KXY78V39",
+    "reason": "I have just taken on the database migration incident.",
+    "suggested_target": "human:sam@example.org"
+  }
 }
 ```
-
-Declines are also evidence. Patterns of decline (which roles, what
-reasons) are visible to operations leadership.
-
----
-
-## 7.4 Group handoffs
-
-Handoff targets can be groups. The Coordinator routes the proposal
-to every member; the first to accept wins, and the others see a
-`handoff_already_accepted` notification:
 
 ```json
 {
-  "params": {
-    "summary": "End-of-shift handoff to whoever is up next.",
-    "tasks": [ /* … */ ]
-  },
-  "to": "group:incident-on-call@example.org"
+  "result": { "recorded": true, "state": "declined" }
 }
 ```
 
-This is how follow-the-sun coverage works without a human dispatcher.
+The task stays with Priya. The decline and its reason are in the log, so the
+people who run operations can see who declines and why.
+
+---
+
+## 7.4 A handoff to a group
+
+Priya offers the task to the group on call, and the first to accept takes it:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "07-5",
+  "method": "handoff.propose",
+  "params": {
+    "workspace": "wsp_incident_response",
+    "from": "human:priya@example.org",
+    "to": "group:incident-on-call@example.org",
+    "ts": "2026-05-18T08:00:00.000Z",
+    "summary": "The vendor is still down. I finish at 08:15.",
+    "tasks": [
+      { "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N", "next_action": "Call the vendor at noon." }
+    ]
+  }
+}
+```
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "07-6",
+  "method": "handoff.accept",
+  "params": {
+    "workspace": "wsp_incident_response",
+    "from": "human:sam@example.org",
+    "to": "human:priya@example.org",
+    "ts": "2026-05-18T08:02:41.000Z",
+    "handoff_id": "hnd_01HF7YAT06001VAK6TB3XVXT3Y"
+  }
+}
+```
+
+The coordinator does not know who belongs to a group, so any member of the
+workspace can accept. It refuses a second acceptance:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "07-7",
+  "method": "handoff.accept",
+  "params": {
+    "workspace": "wsp_incident_response",
+    "from": "human:daniel@example.org",
+    "to": "human:priya@example.org",
+    "ts": "2026-05-18T08:02:55.000Z",
+    "handoff_id": "hnd_01HF7YAT06001VAK6TB3XVXT3Y"
+  }
+}
+```
+
+```json
+{
+  "error": { "code": -32051, "message": "Handoff already accepted" }
+}
+```
 
 ---
 
 ## What this gives you
 
-- **No more shift-change scrollback hunts.** Status, blockers, and
-  next actions arrive as structured fields.
-- **Atomic assignee transfer** recorded in the chain. Auditors can
-  see exactly when responsibility moved, by whose action.
-- **Declines and lapses are visible.** Coverage gaps stop being
-  invisible.
-- **Group routing for on-call.** The protocol natively supports
-  "whoever is up" rather than requiring a custom dispatcher.
+Priya starts from the status, the blockers and the next action of each task,
+in fields a program can read too. An auditor can see when responsibility moved
+and by whose action. A handoff that nobody accepts stays open in the log,
+where a gap in cover can be seen.
 
-Move on to [`08-multi-human-deliberation.md`](./08-multi-human-deliberation.md)
-for multi-party decisions.
+Continue with
+[`08-multi-human-deliberation.md`](./08-multi-human-deliberation.md), where
+three people decide something together.

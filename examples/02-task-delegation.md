@@ -1,252 +1,265 @@
 # Example 02: Task delegation
 
-**Scenario.** A customer-support agent (human) has a stack of incoming
-tickets and delegates drafting the response for a non-urgent refund query
-to the triage bot. The bot picks it up, works on it, and reports back. We
-also show the reverse direction: an agent delegating a follow-up question
-to a human.
+Alice works in customer support, and she has a stack of tickets. She hands
+one that is not urgent, from a customer whose order is late, to the triage
+bot. The bot drafts the reply and reports back. Later it meets a case it may
+not decide, and hands that one to a person.
 
-This example shows:
+To send the calls on this page to a coordinator and see each answer, run this
+from a clone:
 
-- `task.create` from a human to an agent.
-- `task.update` from the agent, moving the task to `in_progress`.
-- Further `task.update` notifications carrying progress notes.
-- `task.complete` returning an artefact.
-- `task.create` from the agent back to a human (e.g. a specialist).
+```bash
+python examples/run.py 02
+```
+
+<details>
+<summary>The calls that set the workspace up</summary>
+
+```json
+[
+  { "jsonrpc": "2.0", "id": "02-a", "method": "workspace.create",
+    "params": { "workspace": "wsp_support_triage", "from": "human:alice@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T08:58:00.000Z",
+      "profiles": ["core/1.0", "review/1.0"], "mode": "production" } },
+  { "jsonrpc": "2.0", "id": "02-b", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "human:alice@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T08:58:01.000Z",
+      "type": "human", "role": "reviewer" } },
+  { "jsonrpc": "2.0", "id": "02-c", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "human:carol@example.org",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T08:58:02.000Z",
+      "type": "human", "role": "warranty specialist" } },
+  { "jsonrpc": "2.0", "id": "02-d", "method": "participant.join",
+    "params": { "workspace": "wsp_support_triage", "from": "agent:triage-bot#v3.2",
+      "to": "service:coordinator@example.org", "ts": "2026-05-17T09:00:00.012Z",
+      "type": "agent", "role": "drafter" } }
+]
+```
+
+</details>
 
 ---
 
-## 2.1 Human delegates to agent
+## 2.1 A person delegates to an agent
+
+Alice's client sends a `task.create`:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZ9YX7K3X8M2V4N6P8R0T2F1",
-  "ts": "2026-05-17T09:14:22.184Z",
-  "workspace": "wsp_support_triage",
-  "from": "human:alice@example.org",
-  "to":   "agent:triage-bot#v3.2",
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "02-1",
   "method": "task.create",
   "params": {
     "workspace": "wsp_support_triage",
     "from": "human:alice@example.org",
+    "to": "agent:triage-bot#v3.2",
+    "ts": "2026-05-17T09:14:22.184Z",
     "kind": "draft_response",
-    "mode": "production",
     "assignee": "agent:triage-bot#v3.2",
     "input": {
       "ticket_id": "INC-48219",
       "customer_message": "Hi, my order #ORD-91204 hasn't arrived after 10 days. Tracking just shows 'in transit'. Please advise.",
-      "customer_email": "customer@example.com",
       "language": "en",
       "intent_hint": "delivery_delay"
     },
     "deadline": "2026-05-17T09:30:00Z",
     "review_required": true,
     "idempotency_key": "alice-INC-48219-draft"
-  },
-  "evidence": {
-    "prev_hash": "sha256:d7e8…f9a0",
-    "sig": "ed25519:alice-2026-05-17:Z8nR…u3JK=="
   }
 }
 ```
 
-The Coordinator validates: Alice is a member of the workspace; the
-agent is a member, is not paused, and has declared `task.update`; the
-task mode (`production`) does not exceed the workspace ceiling. All
-clear, it mints the task and routes it to the agent:
+The coordinator checks that Alice and the agent are members, that the agent is
+not paused, and that the task's mode is within the workspace's ceiling. It then
+creates the task and answers with its id:
 
 ```json
 {
-  "result": {
-    "task_id": "tsk_01HZ9YX7K3X8M2V4N6P8R0T3B",
-    "state":   "created"
-  }
+  "result": { "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N", "state": "created" }
 }
 ```
 
-The `idempotency_key` makes the delegation safe to retry: a repeat
-carrying a key the workspace has already seen returns this same
-`task_id` rather than opening a second draft.
+A second `task.create` with the same `idempotency_key` gets the same `task_id`
+and makes no second task, so Alice's client can retry safely. The coordinator
+sends the agent nothing. The agent learns of the task from the deployment, or
+by reading the log.
 
 ---
 
-## 2.2 Agent takes the task
+## 2.2 The agent takes the task
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZ9YX7K3X8M2V4N6P8R0T3C",
-  "ts": "2026-05-17T09:14:22.612Z",
-  "workspace": "wsp_support_triage",
-  "from": "agent:triage-bot#v3.2",
-  "to":   "human:alice@example.org",
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "02-2",
   "method": "task.update",
   "params": {
     "workspace": "wsp_support_triage",
     "from": "agent:triage-bot#v3.2",
-    "task_id": "tsk_01HZ9YX7K3X8M2V4N6P8R0T3B",
+    "to": "human:alice@example.org",
+    "ts": "2026-05-17T09:14:22.612Z",
+    "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
     "state": "in_progress",
-    "progress_note": "Picked up; expecting to draft within 5 seconds."
-  },
-  "evidence": {
-    "prev_hash": "sha256:e9f0…a1b2",
-    "sig": "ed25519:k-2026-05-17a:Y7pT…v4HL=="
+    "progress_note": "Picked up. A draft should take about five seconds."
   }
 }
 ```
 
-The task moves from `created` to `in_progress`. An agent that will not
-take the work sends the same call with `state: "declined"` instead.
+```json
+{
+  "result": { "state": "in_progress" }
+}
+```
+
+An agent that will not take the work sends the same call with `declined` as
+the state.
 
 ---
 
-## 2.3 Agent reports progress
+## 2.3 The agent reports progress
 
-The agent works. It calls two MCP tools and reports progress along the
-way, each report another `task.update` on a task already in progress:
+As it works the agent calls two MCP tools. It reports each one with another
+`task.update`, which leaves the state as it is:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZ9YX7K3X8M2V4N6P8R0T3E",
-  "ts": "2026-05-17T09:14:24.103Z",
-  "workspace": "wsp_support_triage",
-  "from": "agent:triage-bot#v3.2",
-  "to":   "human:alice@example.org",
-  "type": "notification",
+  "jsonrpc": "2.0",
+  "id": "02-3",
   "method": "task.update",
   "params": {
     "workspace": "wsp_support_triage",
     "from": "agent:triage-bot#v3.2",
-    "task_id": "tsk_01HZ9YX7K3X8M2V4N6P8R0T3B",
+    "to": "human:alice@example.org",
+    "ts": "2026-05-17T09:14:24.103Z",
+    "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
     "state": "in_progress",
-    "progress_note": "Looked up order; checking shipping status."
-  },
-  "evidence": { "prev_hash": "sha256:c3d4…e5f6", "sig": "ed25519:…" }
+    "progress_note": "Looked up the order. Checking the shipping status."
+  }
 }
 ```
 
-Every note lands in the task's history, so the record of how the draft
-came together survives the draft itself.
+Every note stays in the log, so anyone can see later how the draft came
+together.
 
 ---
 
-## 2.4 Agent completes with an artefact
+## 2.4 The agent hands in its draft
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZ9YX7K3X8M2V4N6P8R0T3F",
-  "ts": "2026-05-17T09:14:27.012Z",
-  "workspace": "wsp_support_triage",
-  "from": "agent:triage-bot#v3.2",
-  "to":   "human:alice@example.org",
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "02-4",
   "method": "task.complete",
   "params": {
-    "task_id": "tsk_01HZ9YX7K3X8M2V4N6P8R0T3B",
-    "artefact": {
-      "id": "art_01HZ9YX7K3X8M2V4N6P8R0T3G",
-      "kind": "draft_response",
-      "produced_by": "agent:triage-bot#v3.2",
-      "produced_at": "2026-05-17T09:14:27.001Z",
-      "task": "tsk_01HZ9YX7K3X8M2V4N6P8R0T3B",
-      "content": {
-        "subject": "Re: order ORD-91204 delivery delay",
-        "body": "Hi, thanks for reaching out about order #ORD-91204.\n\nI checked the carrier tracking   the parcel left our regional sorting facility on May 12 and is currently with the local carrier in your area. The carrier shows a delivery attempt scheduled for tomorrow, May 18. If it doesn't arrive by end of day, please reply to this email and I'll open a missing-parcel investigation right away.\n\nApologies for the delay,\nSupport team",
-        "tone": "apologetic",
-        "next_action_if_unresolved": "open_investigation"
-      },
+    "workspace": "wsp_support_triage",
+    "from": "agent:triage-bot#v3.2",
+    "to": "human:alice@example.org",
+    "ts": "2026-05-17T09:14:27.012Z",
+    "task_id": "tsk_01HF7YAT010009WDVSQ5ZMMZ0N",
+    "output": {
+      "subject": "Re: order ORD-91204",
+      "body": "Hi, thank you for writing to us about order #ORD-91204. The parcel left our regional sorting facility on 12 May and is with the local carrier in your area, who will try to deliver it tomorrow, 18 May. If it does not arrive by the end of the day, please reply to this email and I will open a missing-parcel investigation. I am sorry for the delay.",
+      "tone": "apologetic",
       "citations": [
         {
           "kind": "mcp_tool_invocation",
-          "server": "mcp+https://tools.example.org/orders",
+          "server": "https://tools.example.org/orders",
           "tool": "lookup_order",
           "call_id": "call_01HZ9YX7K3X8M2V4N6P8R0T3H",
-          "input_hash":  "sha256:b2c3d4e5f6071829304152637485960718293041526374859607182930415263",
+          "input_hash": "sha256:b2c3d4e5f6071829304152637485960718293041526374859607182930415263",
           "output_hash": "sha256:d4e5f607182930415263748596071829304152637485960718293041526374a4"
         },
         {
           "kind": "mcp_tool_invocation",
-          "server": "mcp+https://tools.example.org/shipping",
+          "server": "https://tools.example.org/shipping",
           "tool": "carrier_tracking",
           "call_id": "call_01HZ9YX7K3X8M2V4N6P8R0T3J",
-          "input_hash":  "sha256:e5f607182930415263748596071829304152637485960718293041526374a4b5",
+          "input_hash": "sha256:e5f607182930415263748596071829304152637485960718293041526374a4b5",
           "output_hash": "sha256:f6071829304152637485960718293041526374859607182930415263748596c6"
         }
-      ],
-      "confidence": "0.91",
-      "content_hash": "sha256:071829304152637485960718293041526374859607182930415263748596a4b5"
-    }
-  },
-  "evidence": { "prev_hash": "sha256:e5f6…0718", "sig": "ed25519:…" }
+      ]
+    },
+    "confidence": "0.91"
+  }
 }
 ```
 
-Alice's client receives the completion and shows her the draft. She
-moves on to review (see [`03-review-and-approve.md`](./03-review-and-approve.md)).
+```json
+{
+  "result": { "state": "review_requested" }
+}
+```
+
+Alice asked for a review, so the task does not complete yet. The draft waits
+for a person to decide on it, which is where
+[example 03](./03-review-and-approve.md) begins.
+
+The output is any JSON the two sides agree on, and here it names the tool
+calls the draft rests on. CHAP hashes whole numbers only, so the confidence is
+a string.
 
 ---
 
-## 2.5 Reverse direction: agent delegates to human
+## 2.5 An agent delegates to a person
 
-Sometimes an agent encounters a case it shouldn't handle alone, say, a
-warranty exception on a non-standard product. It opens a follow-up
-task addressed to a human specialist:
+Some cases are beyond what an agent may decide, such as an exception to a
+product's warranty. The agent opens a task for Carol, who is a member of the
+workspace:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZ9YZ7K3X8M2V4N6P8R0T3K",
-  "ts": "2026-05-17T10:02:11.510Z",
-  "workspace": "wsp_support_triage",
-  "from": "agent:triage-bot#v3.2",
-  "to":   "human:carol@example.org",
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "02-5",
   "method": "task.create",
   "params": {
     "workspace": "wsp_support_triage",
     "from": "agent:triage-bot#v3.2",
+    "to": "human:carol@example.org",
+    "ts": "2026-05-17T10:02:11.510Z",
     "kind": "warranty_review",
-    "mode": "production",
     "assignee": "human:carol@example.org",
     "input": {
       "ticket_id": "INC-48227",
       "product_id": "PROD-WX-220",
       "purchase_date": "2024-09-04",
-      "issue_summary": "Backlight failure outside standard 12-month warranty; customer cites 18-month statutory protection in their region.",
-      "agent_summary": "Customer's region has consumer-protection rules that may extend the warranty. I am not authorised to grant exceptions.",
-      "regional_consumer_protection_summary": "Per local statute, electronics carry a 2-year defect liability for the seller."
+      "issue": "The backlight failed after the standard 12-month warranty. The customer cites an 18-month statutory protection in their region.",
+      "note": "I am not authorised to grant exceptions."
     },
-    "deadline": "2026-05-17T18:00:00Z",
-    "review_required": false
-  },
-  "evidence": { "prev_hash": "sha256:0718…29c3", "sig": "ed25519:…" }
+    "deadline": "2026-05-17T18:00:00Z"
+  }
 }
 ```
 
-Carol takes it in progress (`task.update`) and works on it like any
-other assignment.
-The protocol is symmetric: from the wire, an agent-to-human task looks
-identical to a human-to-agent task. Only the URIs reveal who is doing
+Carol starts it with a `task.update`, as the agent did:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "02-6",
+  "method": "task.update",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:carol@example.org",
+    "to": "agent:triage-bot#v3.2",
+    "ts": "2026-05-17T10:20:40.000Z",
+    "task_id": "tsk_01HF7YAT02000KRVQKEBZ99Y1A",
+    "state": "in_progress"
+  }
+}
+```
+
+A task has the same shape whoever opens it, and the URIs show who is doing
 what.
 
 ---
 
 ## What this gives you
 
-After this exchange:
+Alice's task has four entries in the log, for its creation, its start, the
+progress note and the draft. The hashes travel with the draft, so anyone who
+can read the MCP servers' logs can check later that the draft rests on what
+the tools returned. The deadline is recorded, and the coordinator does not act
+on it.
 
-- **A delegated task with a deadline and a required review.**
-- **A completed artefact with citation hashes**: anyone can later
-  fetch the MCP server's audit log and confirm the recorded
-  input/output hashes match.
-- **Four evidence entries** (create, the in-progress update, the
-  progress note, complete) forming an auditable record of what
-  happened, by whom, with what tools.
-
-Move on to [`03-review-and-approve.md`](./03-review-and-approve.md) for
-the happy-path review of Alice's draft.
+Continue with [`03-review-and-approve.md`](./03-review-and-approve.md), where
+Alice reviews the draft.

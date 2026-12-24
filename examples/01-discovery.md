@@ -1,39 +1,120 @@
 # Example 01: Discovery
 
-**Scenario.** A new agent comes online and joins a customer-support triage
-workspace. Before it can accept work, it announces itself, and an admin
-fetches its descriptor to verify its capabilities and signing key.
+Alice looks after a workspace that triages customer support, and a new agent
+is about to join it. She invites the agent and names the key it will use. The
+agent joins and says what it can do, and Alice reads the workspace's
+descriptor to check.
 
-This example shows the three discovery operations:
+To send the calls on this page to a coordinator and see each answer, run this
+from a clone:
 
-1. `participant.announce`: an agent advertises itself.
-2. `workspace.describe`: fetching the workspace state.
-3. `participant.describe`: fetching a specific Participant's descriptor.
-
-All messages are signed; signatures are abbreviated for readability.
+```bash
+python examples/run.py 01
+```
 
 ---
 
-## 1.1 The agent announces itself
+## 1.1 Alice opens the workspace
 
-The agent connects to the workspace's WebSocket endpoint, presents its OIDC
-client credential, and sends a notification:
+Every CHAP message is a JSON-RPC 2.0 call. Its `params` name the workspace,
+the sender, the recipient and the sender's time
+([`core/SPEC.md` §2](../core/SPEC.md#2-the-wire-must)). Alice's client creates
+the workspace and asks for invitations:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZ9YWQ7K3X8M2V4N6P8R0T2A",
-  "ts": "2026-05-17T09:00:00.012Z",
-  "workspace": "wsp_support_triage",
-  "from": "agent:triage-bot#v3.2",
-  "to":   "service:coordinator@example.org",
-  "type": "notification",
-  "method": "participant.announce",
+  "jsonrpc": "2.0",
+  "id": "01-1",
+  "method": "workspace.create",
   "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:alice@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T08:58:00.000Z",
+    "profiles": ["core/1.0", "review/1.0", "whisper/1.0"],
+    "mode": "production",
+    "join_policy": "invite"
+  }
+}
+```
+
+The first member of a workspace that admits by invitation becomes its admin,
+so Alice joins next:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "01-2",
+  "method": "participant.join",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:alice@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T08:58:01.000Z",
+    "type": "human",
+    "display_name": "Alice"
+  }
+}
+```
+
+---
+
+## 1.2 Alice invites the agent
+
+The agent's owner has sent Alice the agent's public key. Her invitation names
+the agent, the role it will have and that key:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "01-3",
+  "method": "workspace.invite",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:alice@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T08:59:12.000Z",
     "uri": "agent:triage-bot#v3.2",
     "type": "agent",
-    "display_name": "Support Triage Bot",
-    "version": "3.2.0",
+    "role": "drafter",
+    "jwks": {
+      "keys": [
+        { "kty": "OKP", "crv": "Ed25519", "kid": "k-2026-05-17a",
+          "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" }
+      ]
+    }
+  }
+}
+```
+
+```json
+{
+  "result": { "invited": true, "uri": "agent:triage-bot#v3.2" }
+}
+```
+
+The answers on these pages leave out `jsonrpc` and `id`. A coordinator repeats
+the call's `id` in its answer, so a client can match the two.
+
+---
+
+## 1.3 The agent joins
+
+The agent joins with the same key, and says which kinds of work it can do and
+which calls it expects to make:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "01-4",
+  "method": "participant.join",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "agent:triage-bot#v3.2",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T09:00:00.012Z",
+    "type": "agent",
+    "display_name": "Support triage bot",
     "jwks": {
       "keys": [
         { "kty": "OKP", "crv": "Ed25519", "kid": "k-2026-05-17a",
@@ -44,194 +125,124 @@ client credential, and sends a notification:
       "kinds": ["draft_response", "classify_intent", "extract_entities"],
       "modes": ["shadow", "trial", "production"],
       "max_concurrent": 32,
-      "avg_latency_ms": 480,
       "tool_inventory": ["order-lookup", "shipping-status", "knowledge-base"]
     },
-    "scopes": [
-      "task.update", "task.complete", "review.request",
-      "whisper.ask", "abstain.declare"
-    ],
-    "mcp_servers": [
-      { "uri": "mcp+https://tools.example.org/orders",   "name": "order-lookup" },
-      { "uri": "mcp+https://tools.example.org/shipping", "name": "shipping-status" }
-    ]
-  },
-  "evidence": {
-    "prev_hash": "sha256:8b1c…d9e0",
-    "sig": "ed25519:k-2026-05-17a:V8M2…q0kg=="
+    "scopes": ["task.update", "task.complete", "whisper.ask"]
   }
 }
 ```
 
-The Coordinator verifies the signature against the JWK in the announce
-itself (a chicken-and-egg situation resolved by trust-on-first-use for
-the *first* announce, then pinning the key for subsequent messages).
-After acceptance, the Coordinator appends the announce to the evidence
-chain and updates the workspace's `members[]` list.
+```json
+{
+  "result": { "joined": true, "as": "agent:triage-bot#v3.2" }
+}
+```
 
-> **Note on TOFU.** The first-announce key is trusted only if the
-> transport-level identity (OIDC client credentials, mTLS) matches the
-> workspace's policy for permitted agents. Subsequent key rotations
-> require `participant.rotate_key` signed with the old key.
+The coordinator lets the agent in because Alice invited it and the key is the
+one she named. It refuses a participant nobody invited:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "01-5",
+  "method": "participant.join",
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "agent:refund-bot",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T09:00:02.300Z",
+    "type": "agent"
+  }
+}
+```
+
+```json
+{
+  "error": {
+    "code": -32011,
+    "message": "agent:refund-bot has no invitation to this workspace"
+  }
+}
+```
 
 ---
 
-## 1.2 An admin fetches the workspace descriptor
+## 1.4 Alice checks what joined
 
-The admin's client sends:
+Alice reads the workspace's descriptor:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZ9YWQ7K3X8M2V4N6P8R0T2B",
-  "ts": "2026-05-17T09:00:05.412Z",
-  "workspace": "wsp_support_triage",
-  "from": "human:alice@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
+  "jsonrpc": "2.0",
+  "id": "01-6",
   "method": "workspace.describe",
-  "params": {},
-  "evidence": {
-    "prev_hash": "sha256:9c2d…e1f0",
-    "sig": "ed25519:alice-2026-05-17:Q3wD…r4HK=="
+  "params": {
+    "workspace": "wsp_support_triage",
+    "from": "human:alice@example.org",
+    "to": "service:coordinator@example.org",
+    "ts": "2026-05-17T09:00:05.412Z"
   }
 }
 ```
 
-The Coordinator returns the descriptor:
+The coordinator's answer includes these fields:
 
 ```json
 {
-  "chap": "0.2",
-  "id": "01HZ9YWQ7K3X8M2V4N6P8R0T2C",
-  "ts": "2026-05-17T09:00:05.418Z",
-  "workspace": "wsp_support_triage",
-  "from": "service:coordinator@example.org",
-  "to":   "human:alice@example.org",
-  "type": "response",
-  "reply_to": "01HZ9YWQ7K3X8M2V4N6P8R0T2B",
   "result": {
     "id": "wsp_support_triage",
-    "name": "Customer support triage",
-    "created": "2026-05-01T09:00:00Z",
     "state": "active",
     "mode": "production",
     "mode_ceiling": "production",
-    "step_up_window_sec": 300,
+    "join_policy": "invite",
+    "review_rule": "any_one_approves",
     "max_envelope_bytes": 1048576,
-    "coordinator": "service:coordinator@example.org",
-    "policy_uri": "https://example.org/policies/support-triage.json",
-    "policy_hash": "sha256:abcd…1234",
+    "profiles": ["core/1.0", "review/1.0", "whisper/1.0"],
     "members": [
-      { "uri": "human:alice@example.org",    "role": "reviewer", "joined": "2026-05-01T09:00:00Z" },
-      { "uri": "human:bob@example.org",      "role": "approver", "joined": "2026-05-01T09:00:00Z" },
-      { "uri": "agent:triage-bot#v3.2",      "role": "drafter",  "joined": "2026-05-17T09:00:00Z" },
-      { "uri": "service:coordinator@example.org", "role": "coordinator", "joined": "2026-05-01T09:00:00Z" }
+      { "uri": "human:alice@example.org", "type": "human", "role": "admin",
+        "display_name": "Alice", "joined": "2026-05-17T08:58:01.004Z" },
+      {
+        "uri": "agent:triage-bot#v3.2",
+        "type": "agent",
+        "role": "drafter",
+        "display_name": "Support triage bot",
+        "joined": "2026-05-17T09:00:00.019Z",
+        "capabilities": {
+          "kinds": ["draft_response", "classify_intent", "extract_entities"],
+          "modes": ["shadow", "trial", "production"],
+          "max_concurrent": 32,
+          "tool_inventory": ["order-lookup", "shipping-status", "knowledge-base"]
+        },
+        "scopes": ["task.update", "task.complete", "whisper.ask"]
+      }
     ],
-    "shadow_observers": [],
-    "evidence_head": "sha256:a1b2…c3d4",
-    "evidence_count": 14823,
-    "permitted_mcp_servers": [
-      "mcp+https://tools.example.org/orders",
-      "mcp+https://tools.example.org/shipping",
-      "mcp+https://tools.example.org/knowledge-base"
-    ]
-  },
-  "evidence": {
-    "prev_hash": "sha256:a1b2…c3d4",
-    "sig": "ed25519:coord-2026-05:Wm7Q…s5JH=="
+    "audit_count": 4,
+    "task_count": 0
   }
 }
 ```
 
----
-
-## 1.3 The admin fetches the new agent's descriptor
-
-To verify the agent's claimed capabilities and key:
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZ9YWQ7K3X8M2V4N6P8R0T2D",
-  "ts": "2026-05-17T09:00:08.221Z",
-  "workspace": "wsp_support_triage",
-  "from": "human:alice@example.org",
-  "to":   "service:coordinator@example.org",
-  "type": "request",
-  "method": "participant.describe",
-  "params": { "uri": "agent:triage-bot#v3.2" },
-  "evidence": {
-    "prev_hash": "sha256:b3c4…d5e6",
-    "sig": "ed25519:alice-2026-05-17:T8nP…u9LK=="
-  }
-}
-```
-
-The Coordinator returns the descriptor it pinned at announce time, plus
-operational metadata it has gathered (last heartbeat, current load):
-
-```json
-{
-  "chap": "0.2",
-  "id": "01HZ9YWQ7K3X8M2V4N6P8R0T2E",
-  "ts": "2026-05-17T09:00:08.228Z",
-  "workspace": "wsp_support_triage",
-  "from": "service:coordinator@example.org",
-  "to":   "human:alice@example.org",
-  "type": "response",
-  "reply_to": "01HZ9YWQ7K3X8M2V4N6P8R0T2D",
-  "result": {
-    "uri": "agent:triage-bot#v3.2",
-    "type": "agent",
-    "display_name": "Support Triage Bot",
-    "version": "3.2.0",
-    "jwks": {
-      "keys": [
-        { "kty": "OKP", "crv": "Ed25519", "kid": "k-2026-05-17a",
-          "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" }
-      ]
-    },
-    "capabilities": {
-      "kinds": ["draft_response", "classify_intent", "extract_entities"],
-      "modes": ["shadow", "trial", "production"],
-      "max_concurrent": 32,
-      "avg_latency_ms": 480,
-      "tool_inventory": ["order-lookup", "shipping-status", "knowledge-base"]
-    },
-    "scopes": [
-      "task.update", "task.complete", "review.request",
-      "whisper.ask", "abstain.declare"
-    ],
-    "metadata": {
-      "last_heartbeat": "2026-05-17T09:00:07.500Z",
-      "current_load":   0,
-      "status":         "ready"
-    }
-  },
-  "evidence": {
-    "prev_hash": "sha256:c5d6…e7f8",
-    "sig": "ed25519:coord-2026-05:Xn8R…t6KM=="
-  }
-}
-```
+Capabilities and scopes are what the agent says about itself. The coordinator
+records them and checks no call against them, so Alice reads them to decide
+what work to send.
 
 ---
 
 ## What this gives you
 
-After these three exchanges:
+Alice knows who is in the workspace, what the new agent says it can do, and
+that it holds the key she was sent. The log has four entries, for the
+workspace, her join, the invitation and the agent's join. A coordinator logs
+neither reads nor refused joins.
 
-- **The agent is discoverable.** Anyone in the workspace can fetch
-  its descriptor and decide whether to route work to it.
-- **The agent's key is pinned.** Subsequent messages from
-  `agent:triage-bot#v3.2` will be verified against the JWK announced
-  here. A new key requires `participant.rotate_key` signed with the old.
-- **The workspace state is queryable.** Any member can inspect the
-  mode, ceiling, members, evidence head, and policy reference.
-- **Three evidence entries exist.** The announce, the workspace
-  describe response (informational, but recorded), and the participant
-  describe response.
+The calls here are unsigned, so the agent's key is on record and unused. Where
+a workspace has the
+[`security-signed/1.0`](../profiles/security-signed.md) profile, each call
+carries a signature and the coordinator checks it against the member's key.
+The specification also describes `participant.announce` and
+`participant.describe`
+([SPECIFICATION.md §12.2](../SPECIFICATION.md#122-participant)), which no
+coordinator has yet.
 
-Continue with [`02-task-delegation.md`](./02-task-delegation.md) to see
-the agent get its first task.
+Continue with [`02-task-delegation.md`](./02-task-delegation.md), where the
+agent gets its first task.

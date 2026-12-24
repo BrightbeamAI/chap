@@ -1,28 +1,24 @@
-# 5-Minute Start
+# Five-minute start
 
-The shortest path from "I've heard of CHAP" to "I've sent CHAP
-envelopes and read back the audit log", with the envelopes in plain
-sight. It uses the Core reference server at
-[`../reference/core/`](../reference/core/) and plain `curl`. No SDK,
-no client library.
+Send your first CHAP envelopes with plain `curl`, and read them back
+from the audit log. They go to the Core reference server in
+[`../reference/core/`](../reference/core/), and you need no SDK or
+client library.
 
-If you want a first decision rather than a first envelope, and would
-rather not install anything, start at
-[`../START_HERE.md`](../START_HERE.md).
-
-If you'd rather watch the same flow run as a scripted client, see
-[`../reference/core/client.ts`](../reference/core/client.ts).
+To make a first decision in a browser, with nothing to install, start at
+[`../START_HERE.md`](../START_HERE.md). To watch the same calls made by a
+script, see [`../reference/core/client.ts`](../reference/core/client.ts).
 
 ## What you need
 
-- A clone of this repository:
+- A clone of this repository. Run
   `git clone https://github.com/BrightbeamAI/chap.git`, then `cd chap`.
-  The commands below run from there.
-- Node.js 22 or later, which runs the reference server. Confirm with
+  The commands below start from there.
+- Node.js 22 or later, which runs the reference server. Check it with
   `node --version`.
 - `curl`, and `jq` to print the responses and to read the task's id out of
-  one. Without jq, leave off `| jq`, and in step 4 run the `curl` on its
-  own and set `TASK` to the `task_id` it returns.
+  one. Without `jq`, leave off `| jq` and what follows it, and in step 4
+  set `TASK` by hand to the `task_id` in the answer.
 
 ---
 
@@ -34,7 +30,7 @@ npm install
 npm run start:demo
 ```
 
-You should see:
+The server prints:
 
 ```
 CHAP Core reference listening on http://localhost:8080/chap
@@ -42,11 +38,11 @@ Try: curl -X POST http://localhost:8080/chap -H 'Content-Type: application/json'
      -d '{"jsonrpc":"2.0","id":"1","method":"workspace.describe","params":{"workspace":"wsp_demo"}}'
 ```
 
-Leave it running. In another terminal:
+Leave it running and open another terminal.
 
 ---
 
-## Step 1: alice joins
+## Step 1: Alice joins
 
 ```bash
 curl -s -X POST http://localhost:8080/chap \
@@ -73,7 +69,7 @@ Response:
 {
   "jsonrpc": "2.0",
   "id": "1",
-  "result": { "joined": true, "as": "human:alice@example.org", "role": "reviewer" }
+  "result": { "joined": true, "as": "human:alice@example.org" }
 }
 ```
 
@@ -103,7 +99,7 @@ curl -s -X POST http://localhost:8080/chap \
 
 ---
 
-## Step 3: see who's in the room
+## Step 3: see who is in the room
 
 ```bash
 curl -s -X POST http://localhost:8080/chap \
@@ -121,14 +117,15 @@ curl -s -X POST http://localhost:8080/chap \
   }' | jq
 ```
 
-You'll see both members, the workspace state, and `profiles: ["core/1.0"]`.
+The answer lists both members, the workspace's state and
+`profiles: ["core/1.0"]`.
 
 ---
 
-## Step 4: alice delegates a task to the bot
+## Step 4: Alice delegates a task to the bot
 
-The response is `{ "task_id": "tsk_…", "state": "created" }`. This keeps
-the `task_id` for the next steps:
+The response is `{ "task_id": "tsk_…", "state": "created" }`. This command
+keeps the `task_id` for the next steps:
 
 ```bash
 TASK=$(curl -s -X POST http://localhost:8080/chap \
@@ -221,30 +218,31 @@ curl -s -X POST http://localhost:8080/chap \
   }' | jq '.result.entries | length, map((.envelope // .request).method)'
 ```
 
-You get back the full ordered list of envelopes, every join, every
-task transition, every progress note. A refused call the coordinator
-recorded is held under `request`, with an `outcome` beside it. The
-audit log is the source of truth.
+The command prints the number of entries, then the method of each. There
+are five, because reads such as step 3 are not logged. In the full answer
+each entry holds the whole envelope, progress note included. The filter
+also reads `request`, where the server keeps a member's refused call with
+an `outcome` beside it.
 
 ---
 
-## What just happened
+## The methods you called
 
-You exercised every one of CHAP Core's 7 methods:
+You called six of CHAP Core's seven methods:
 
 | Method                | What it did                                |
 |-----------------------|--------------------------------------------|
-| `participant.join`    | Two participants entered the workspace.    |
+| `participant.join`    | Alice and the bot entered the workspace.   |
 | `workspace.describe`  | The workspace returned its state.          |
-| `task.create`         | A task was created and assigned.           |
-| `task.update`         | The assignee reported progress.            |
-| `task.complete`       | The assignee delivered output.             |
-| `audit.read`          | The full history was readable as a log.    |
-| `participant.leave`   | (Skipped here; called by the demo client.) |
+| `task.create`         | Alice created a task and assigned it.      |
+| `task.update`         | The bot reported progress.                 |
+| `task.complete`       | The bot delivered its output.              |
+| `audit.read`          | The log came back as a list.               |
+| `participant.leave`   | Skipped here. The demo client calls it.    |
 
-That's it. **No crypto. No identity provider. No external services.**
-This is a real, useful deployment shape, internal team chatbot,
-solo-operator agent farm, structured-task queue.
+None of this needed cryptography, an identity provider or an external
+service. Core alone is enough for an internal team's chatbot, one person's
+agents or a queue of structured tasks.
 
 ---
 
@@ -252,15 +250,15 @@ solo-operator agent farm, structured-task queue.
 
 | You want…                                          | Read                                              |
 |----------------------------------------------------|---------------------------------------------------|
-| Humans to approve / override agent output          | [`../profiles/review.md`](../profiles/review.md) |
-| Mid-task disambiguation questions                  | [`../profiles/whisper.md`](../profiles/whisper.md) |
-| Multi-party voting                                 | [`../profiles/deliberation.md`](../profiles/deliberation.md) |
-| Safely roll out new agents (shadow → trial → prod) | [`../profiles/modes.md`](../profiles/modes.md) |
-| Shift handoffs and follow-the-sun                  | [`../profiles/handoff.md`](../profiles/handoff.md) |
-| Pause / supersede / snapshot / rollback            | [`../profiles/control.md`](../profiles/control.md) |
+| People to approve or override agent output         | [`../profiles/review.md`](../profiles/review.md) |
+| Quick questions during a task                      | [`../profiles/whisper.md`](../profiles/whisper.md) |
+| A vote among participants                          | [`../profiles/deliberation.md`](../profiles/deliberation.md) |
+| Safe rollout of new agents (shadow → trial → prod) | [`../profiles/modes.md`](../profiles/modes.md) |
+| Handoffs between shifts or time zones              | [`../profiles/handoff.md`](../profiles/handoff.md) |
+| Pause, supersede, snapshot and rollback            | [`../profiles/control.md`](../profiles/control.md) |
 | Non-repudiation and signed messages                | [`../profiles/security-signed.md`](../profiles/security-signed.md) |
-| Cryptographic transparency log                     | [`../profiles/audit-scitt.md`](../profiles/audit-scitt.md) |
-| Verified human identity                            | [`../profiles/identity-oidc.md`](../profiles/identity-oidc.md) · [`identity-vc.md`](../profiles/identity-vc.md) |
-| Cite MCP tool calls inside artefacts               | [`../integrations/CHAP-with-MCP.md`](../integrations/CHAP-with-MCP.md) |
-| Cross-organisation peers (A2A bridge)              | [`../integrations/CHAP-with-A2A.md`](../integrations/CHAP-with-A2A.md) |
-| Build Core in your favourite language              | [`../core/SPEC.md`](../core/SPEC.md) |
+| A cryptographic transparency log                   | [`../profiles/audit-scitt.md`](../profiles/audit-scitt.md) |
+| Verified identity for people                       | [`../profiles/identity-oidc.md`](../profiles/identity-oidc.md) · [`identity-vc.md`](../profiles/identity-vc.md) |
+| MCP tool calls cited inside artefacts              | [`../integrations/CHAP-with-MCP.md`](../integrations/CHAP-with-MCP.md) |
+| Peers in other organisations (A2A bridge)          | [`../integrations/CHAP-with-A2A.md`](../integrations/CHAP-with-A2A.md) |
+| To build Core in another language                  | [`../core/SPEC.md`](../core/SPEC.md) |
