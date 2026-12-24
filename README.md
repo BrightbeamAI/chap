@@ -45,7 +45,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/img/chap-story.gif" alt="An animation in five scenes. Hundreds of people, agents and services share one CHAP workspace and one record of the work. Each kind of worker brings something different and needs something different from the others. An agent's ability rises and falls from task to task, so each task runs in its own mode. The same verbs describe every step of a shared job, and every step lands in the record." width="100%">
+  <img src="docs/img/chap-story.gif" alt="An animation that follows one job. It opens over hundreds of people, agents and services in many small workspaces, and moves into one of them. A service opens the job, an agent asks which date applies, a person answers, the agent hands in a draft, and the person corrects it and says why. Each step joins one record, whose links are then checked. The record goes on to show which kinds of task an agent does well, and each kind of task runs in production, trial or shadow mode to suit. The view moves back over eight kinds of workspace, from the studio to the rehearsal hall, and on to where it began." width="100%">
 </p>
 
 ## Why CHAP

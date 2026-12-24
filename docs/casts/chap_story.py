@@ -1,17 +1,20 @@
 """
-Draw the animation that opens the CHAP README, docs/img/chap-story.gif, and on
-request the four still pictures it is made of.
+Draws the animation that opens the CHAP README, docs/img/chap-story.gif.
 
-    pip install vl-convert-python pillow
-    python docs/casts/chap_story.py                  # writes docs/img/chap-story.gif
-    python docs/casts/chap_story.py --stills         # adds the four stills, for slides
-    python docs/casts/chap_story.py --fonts DIR      # sets the type in the TTF fonts in DIR
+    pip install vl-convert-python pillow numpy
+    python docs/casts/chap_story.py --fonts DIR             # writes docs/img/chap-story.gif
+    python docs/casts/chap_story.py --still 16.8 still.png  # writes one moment as a picture
 
-The animation runs in five scenes: one workspace shared by people, agents and
-services; who does the work; agents are jagged; one notation for how work
-moves; and what CHAP gives them. The pictures are set in Zalando Sans with
-light display weights. Pass a folder of its static TTF instances (300 to 700)
-with ``--fonts`` to match them. Without it, any sans font stands in.
+The animation follows one job. The camera starts over hundreds of people,
+agents and services and moves into one workspace. A service opens a job there,
+an agent asks a question and hands in a draft, and a person answers and then
+corrects the draft. Each step joins the record, which goes on to show what the
+agent does well. The camera then moves back over the kinds of workspace to
+where it began, so the animation runs round without a cut.
+
+A person is a head and shoulders, an agent a cube and a service two slabs, as
+in the other figures. The type is Zalando Sans. Put its static TTF files in a
+folder and name it with ``--fonts``, or another sans font stands in.
 """
 from __future__ import annotations
 
@@ -19,609 +22,688 @@ import argparse
 import io
 import math
 import random
+import struct
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-IMAGES = HERE.parent / "img"
+#: The page is laid out at this size, and the GIF is drawn at WIDTH.
+W, H = 1440, 810
+WIDTH = 1280
+FPS = 25
+FONT = "'Zalando Sans', 'Liberation Sans', Helvetica, Arial, sans-serif"
 
-W, H = 1200, 675
-#: The animation's own size: wide enough for a README, small enough to load quickly.
-GIF_W, GIF_H = 1080, 608
-FPS = 10
-FONT = "'Zalando Sans', 'DejaVu Sans', Helvetica, Arial, sans-serif"
-M = 72
-X1 = W - M
+INK, INK_LIT, BODY, PAPER, WHITE = "#1A1A1C", "#5A5A60", "#55524F", "#FFF8F2", "#FFFFFF"
+EMBER, EMBER_LIT, EMBER_DARK, EMBER_PALE = "#EA4700", "#FF8247", "#BC3900", "#FFE3D5"
+SIDE, SIDE_DARK, SHADOW, CONTACT, RIM, RULE = "#F1E3D8", "#E4D1C2", "#F8EADE", "#EFE2D7", "#F3EAE3", "#DCCFC4"
+CASE, CASE_DARK, SLOT, LINE, CROWD = "#F6EEE8", "#E9DDD3", "#B9AEA5", "#D8D0C9", "#8A8580"
+GREEN, AMBER, GREY = "#1B7F4B", "#B86A00", "#7C7671"
+COLOURS = (PAPER, INK, INK_LIT, BODY, WHITE, EMBER, EMBER_LIT, EMBER_DARK, EMBER_PALE, SIDE, SIDE_DARK, SHADOW, CONTACT,
+           RIM, RULE, CASE, CASE_DARK, SLOT, LINE, CROWD, GREEN, AMBER, GREY)
 
-INK, BODY, MUTED, FAINT = "#232324", "#3c3c3b", "#6b6b68", "#a3a39e"
-PAPER, PANEL, PANEL_2, LINE = "#fbfaf7", "#f4f2ec", "#e8e5df", "#e2e0da"
-EMBER, EMBER_INK, AMBER, GREEN, BROWN = "#ea4700", "#b63800", "#ff9900", "#1b834e", "#ab6300"
-GREEN_SOFT, AMBER_SOFT, GREY_SOFT = "#e6f2ea", "#fff2dc", "#eeede9"
-
-#: The type scale: light display weights with tight tracking.
-DISPLAY = dict(weight=350, spacing=-0.045)
-TITLE = dict(size=46, weight=350, spacing=-0.04)
-SUBTITLE = dict(size=21, weight=400)
-HEAD = dict(weight=450, spacing=-0.02)
-LABEL = dict(weight=600)
-
-#: The agent figure: a model tied to its memory and its tools, with a review gate below.
-AGENT = (
-    '<symbol id="agent-fig" viewBox="4 30 192 156" overflow="visible">'
-    '<path d="M52 78H74M126 78H148M100 108V133" stroke="#E8561B" stroke-width="5" stroke-linecap="round" fill="none"/>'
-    '<path d="M59.6 60.3A45 45 0 0 1 139.0 57.5" fill="none" stroke="#E8561B" stroke-width="4" stroke-linecap="round"/>'
-    '<path d="M141.2 61.4L130.8 55.3L141.2 49.3z" fill="#E8561B"/>'
-    '<path d="M140.4 99.7A45 45 0 0 1 61.0 102.5" fill="none" stroke="#E8561B" stroke-width="4" stroke-linecap="round"/>'
-    '<path d="M58.8 98.6L69.2 104.7L58.8 110.7z" fill="#E8561B"/>'
-    '<path d="M100 52l26 14-26 14-26-14z" fill="#F68D46"/>'
-    '<path d="M74 66l26 14v28L74 94z" fill="#EC6224"/><path d="M100 80l26-14v28l-26 14z" fill="#D24B14"/>'
-    '<rect x="8" y="56" width="44" height="44" rx="11" fill="#FDF0E7" stroke="#E8561B" stroke-width="3.2"/>'
-    '<rect x="21" y="65" width="18" height="25" rx="2.6" fill="#FFFFFF" stroke="#1C1714" stroke-width="2.2"/>'
-    '<path d="M25.5 72h9M25.5 77.5h9M25.5 83h6" stroke="#1C1714" stroke-width="1.9" stroke-linecap="round"/>'
-    '<circle cx="21" cy="70" r="1.9" fill="#E8561B"/><circle cx="21" cy="77.5" r="1.9" fill="#E8561B"/>'
-    '<circle cx="21" cy="85" r="1.9" fill="#E8561B"/>'
-    '<rect x="148" y="56" width="44" height="44" rx="11" fill="#FDF0E7" stroke="#E8561B" stroke-width="3.2"/>'
-    '<g transform="translate(158 66)">'
-    '<path d="M7 10h3v-3l-3.5 -3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1 -3 3l-6 -6a6 6 0 0 1 -8 -8l3.5 3.5" fill="none" stroke="#1C1714" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>'
-    '</g><path d="M100 134l24 24-24 24-24-24z" fill="#FDF0E7" stroke="#E8561B" stroke-width="3.2"/>'
-    '<path d="M89 158l7.5 7.5 14-14" fill="none" stroke="#E8561B" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>'
-    '</symbol>'
-)
-
-DEFS = ('<filter id="soft" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="10" '
-        'stdDeviation="14" flood-color="#232324" flood-opacity="0.09"/></filter>'
-        '<filter id="lift" x="-20%" y="-20%" width="140%" height="170%"><feDropShadow dx="0" dy="4" '
-        'stdDeviation="6" flood-color="#232324" flood-opacity="0.09"/></filter>'
-        '<radialGradient id="bg" cx="50%" cy="30%" r="85%"><stop offset="0" stop-color="#fffefb"/>'
-        '<stop offset="1" stop-color="#f1eee7"/></radialGradient>')
+#: One unit of a workspace's floor, in pixels when the camera is close.
+UNIT = 46.0
+ACROSS, DOWN = math.cos(math.radians(30)), 0.5
 
 
-# ----------------------------------------------------------------- drawing
+# ------------------------------------------------------------------- movement
 
-def esc(s: str) -> str:
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def ease(t: float) -> float:
-    t = min(1.0, max(0.0, t))
-    return 1 - (1 - t) ** 3
+def smooth(p: float) -> float:
+    """Slow at both ends."""
+    return 4 * p ** 3 if p < 0.5 else 1 - (2 - 2 * p) ** 3 / 2
 
 
-def span(p: float, start: float, end: float) -> float:
-    """How far, eased, a step running from ``start`` to ``end`` of a scene has got at ``p``."""
-    return ease((p - start) / (end - start))
+def glide(p: float) -> float:
+    """Slow at both ends, and soon at speed. The camera moves this way."""
+    return 0.5 - 0.5 * math.cos(math.pi * p)
 
 
-def text(x, y, s, size=18, weight=400, fill=INK, anchor="start", opacity=1.0, spacing=0.0):
-    """Text, with ``spacing`` as letter spacing in em."""
-    if opacity <= 0:
+def settle(p: float) -> float:
+    """Fast at first, then slow."""
+    return 1 - (1 - p) ** 3
+
+
+def spring(p: float) -> float:
+    """A little past the mark, and back to it."""
+    return 1 + 2.4 * (p - 1) ** 3 + 1.4 * (p - 1) ** 2
+
+
+def go(t: float, start: float, end: float, a: float = 0.0, b: float = 1.0, ease=settle) -> float:
+    """Where something is at ``t`` that moves from ``a`` to ``b`` between ``start`` and ``end``."""
+    if t <= start:
+        return a
+    return b if t >= end else a + (b - a) * ease((t - start) / (end - start))
+
+
+def shown(t: float, start: float, end: float, fade: float = 0.28) -> float:
+    """How visible something is that appears at ``start`` and has gone by ``end``."""
+    return min(go(t, start, start + fade), go(t, end - 0.7 * fade, end, 1, 0))
+
+
+# -------------------------------------------------------------------- drawing
+
+def num(v: float) -> str:
+    return f"{v:.1f}".rstrip("0").rstrip(".")
+
+
+def at(x: float, y: float, z: float = 0.0) -> tuple[float, float]:
+    """Where a point falls on the page. On the floor ``x`` runs down to the right and ``y`` down to the left."""
+    return (x - y) * ACROSS * UNIT, (x + y) * DOWN * UNIT - z * UNIT
+
+
+def path(points, fill="none", stroke="none", width=0.0, close=True, extra="") -> str:
+    d = "M" + "L".join(f"{num(x)} {num(y)}" for x, y in points) + ("Z" if close else "")
+    line = (f' stroke="{stroke}" stroke-width="{num(width)}" stroke-linejoin="round" stroke-linecap="round"'
+            if width else "")
+    return f'<path d="{d}" fill="{fill}"{line}{extra}/>'
+
+
+def group(body: str, x=0.0, y=0.0, size=1.0, opacity=1.0) -> str:
+    if opacity <= 0.004 or size <= 0 or not body:
         return ""
-    ls = f' letter-spacing="{spacing * size:.2f}"' if spacing else ""
-    return (f'<text x="{x:.1f}" y="{y:.1f}" font-family="{FONT}" font-size="{size}" font-weight="{weight}" '
-            f'fill="{fill}" text-anchor="{anchor}" opacity="{opacity:.3f}"{ls}>{esc(s)}</text>')
+    fade = f' opacity="{opacity:.3f}"' if opacity < 0.996 else ""
+    return f'<g transform="translate({num(x)} {num(y)}) scale({size:.4f})"{fade}>{body}</g>'
 
 
-def width_of(s: str, size: float, weight: int = 400, spacing: float = 0.0) -> float:
-    """The width ``s`` takes, by an average glyph width a little above Zalando Sans's own."""
-    return len(s) * size * ((0.52 if weight >= 600 else 0.49 if weight >= 450 else 0.47) + spacing)
+def words(x, y, s, size, weight=500, fill=INK, anchor="start", spacing=-0.02) -> str:
+    """Text, with ``spacing`` between its letters as a share of its size."""
+    return (f'<text x="{num(x)}" y="{num(y)}" font-family="{FONT}" font-size="{num(size)}" font-weight="{weight}" '
+            f'fill="{fill}" text-anchor="{anchor}" letter-spacing="{spacing * size:.2f}">{s}</text>')
 
 
-def lines_of(s: str, size: float, width: float, weight: int = 400, spacing: float = 0.0) -> list[str]:
-    out, line = [], ""
-    for word in s.split():
-        trial = f"{line} {word}".strip()
-        if line and width_of(trial, size, weight, spacing) > width:
-            out.append(line)
-            line = word
-        else:
-            line = trial
-    return out + [line] if line else out
+def panel(x, y, w, h, r, fill=WHITE, stroke=RULE, width=2.5) -> str:
+    return (f'<rect x="{num(x)}" y="{num(y)}" width="{num(w)}" height="{num(h)}" rx="{num(r)}" fill="{fill}" '
+            f'stroke="{stroke}" stroke-width="{num(width)}"/>')
 
 
-def wrapped(x, y, s, size, weight, fill, width, leading=None, opacity=1.0, anchor="start", spacing=0.0):
-    leading = leading or size * 1.32
-    return "".join(text(x, y + k * leading, ln, size, weight, fill, anchor, opacity, spacing)
-                   for k, ln in enumerate(lines_of(s, size, width, weight, spacing)))
+def dot(x, y, r, fill, stroke="none", width=0.0) -> str:
+    return (f'<circle cx="{num(x)}" cy="{num(y)}" r="{num(r)}" fill="{fill}" stroke="{stroke}" '
+            f'stroke-width="{num(width)}"/>')
 
 
-def rect(x, y, w, h, rx=14, fill="#fff", stroke=LINE, sw=1.2, opacity=1.0, shadow=""):
-    if opacity <= 0:
-        return ""
-    f = f' filter="url(#{shadow})"' if shadow else ""
-    return (f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" fill="{fill}" '
-            f'stroke="{stroke}" stroke-width="{sw}" opacity="{opacity:.3f}"{f}/>')
+def edge(across: float, along: float, corner: float) -> list[tuple[float, float, float]]:
+    """The outline of a rounded rectangle on the floor, as (angle, x, y)."""
+    a, b, points = across - corner, along - corner, []
+    for cx, cy, first in ((a, -b, -90), (a, b, 0), (-a, b, 90), (-a, -b, 180)):
+        for k in range(7):
+            turn = math.radians(first + 15 * k)
+            points.append((first + 15 * k, cx + corner * math.cos(turn), cy + corner * math.sin(turn)))
+    return points
 
 
-def bar(x, y, w, h, colour, opacity=1.0):
-    if opacity <= 0:
-        return ""
-    return (f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{min(w, h) / 2:.1f}" '
-            f'fill="{colour}" opacity="{opacity:.3f}"/>')
+def slab(x, y, z, across, along, height, corner, top=WHITE, left=SIDE, right=SIDE_DARK, line="", width=0.8) -> str:
+    """A block with rounded corners, lit from above. ``line`` outlines it."""
+    ring, parts = edge(across, along, corner), []
+    for low, high, colour in ((45, 135, left), (-45, 45, right)):
+        side = [(px, py) for turn, px, py in ring if low <= turn <= high]
+        parts.append(path([at(x + px, y + py, z + height) for px, py in side]
+                          + [at(x + px, y + py, z) for px, py in reversed(side)], colour, line or colour, width))
+    return "".join(parts) + path([at(x + px, y + py, z + height) for _, px, py in ring], top, line or top, width)
 
 
-def dot(x, y, r, fill, opacity=1.0):
-    if opacity <= 0:
-        return ""
-    return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{fill}" opacity="{opacity:.3f}"/>'
+def disc(x, y, r, fill, stroke="none", width=0.0, z=0.0) -> str:
+    """A circle lying on the floor."""
+    cx, cy = at(x, y, z)
+    return (f'<ellipse cx="{num(cx)}" cy="{num(cy)}" rx="{num(r * UNIT * 1.2247)}" ry="{num(r * UNIT * 0.7071)}" '
+            f'fill="{fill}" stroke="{stroke}" stroke-width="{num(width)}"/>')
 
 
-def ring(x, y, r, colour, opacity=1.0, width=2.0, dash=""):
-    if opacity <= 0:
-        return ""
-    d = f' stroke-dasharray="{dash}"' if dash else ""
-    return (f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r:.1f}" fill="none" stroke="{colour}" '
-            f'stroke-width="{width}" opacity="{opacity:.3f}"{d}/>')
+def trail(*points, colour=INK, width=5.0, dash="") -> str:
+    """A line on the floor."""
+    extra = f' stroke-dasharray="{dash}"' if dash else ""
+    return path([at(*p) for p in points], "none", colour, width, close=False, extra=extra)
 
 
-def person(x, y, r=15, opacity=1.0):
-    """A person: an ember disc in a soft ring."""
-    if opacity <= 0:
-        return ""
-    return (f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r * 1.55:.1f}" fill="{EMBER}" opacity="{0.12 * opacity:.3f}"/>'
-            + dot(x, y, r, EMBER, opacity))
+def arrow(start, end, colour=INK, width=5.0, size=0.5) -> str:
+    turn = math.atan2(end[1] - start[1], end[0] - start[0])
+    barbs = [at(end[0] + size * math.cos(turn + d), end[1] + size * math.sin(turn + d)) for d in (2.6, -2.6)]
+    neck = end[0] - size / 2 * math.cos(turn), end[1] - size / 2 * math.sin(turn)
+    return trail(start, neck, colour=colour, width=width) + path([at(*end), *barbs], colour, colour, width / 2)
 
 
-def agent(x, y, w=70, opacity=1.0):
-    if opacity <= 0:
-        return ""
-    h = w * 156 / 192
-    return (f'<use href="#agent-fig" x="{x - w / 2:.1f}" y="{y - h / 2:.1f}" width="{w:.1f}" height="{h:.1f}" '
-            f'opacity="{opacity:.3f}"/>')
+# ---------------------------------------------------------- who and what is there
+
+def person(x, y, size=1.0) -> str:
+    body = (f'<path d="M-45 -8C-45 -50 -30 -76 0 -76C30 -76 45 -50 45 -8A45 18 0 0 1 -45 -8Z" fill="{INK}"/>'
+            + dot(0, -105, 27, INK)
+            + f'<path d="M-33 -14C-33 -44 -24 -62 -9 -68M-15 -108A15 15 0 0 1 -5 -119" fill="none" stroke="{INK_LIT}" '
+            'stroke-width="6" stroke-linecap="round"/>')
+    return disc(x, y, 0.98 * size, CONTACT) + group(body, *at(x, y), size)
 
 
-def service(x, y, s=40, opacity=1.0, sw=2.2):
-    if opacity <= 0:
-        return ""
-    k = s * 0.32
-    return (f'<g opacity="{opacity:.3f}">{rect(x - s / 2, y - s / 2, s, s, rx=s / 4, fill="#fff", stroke=INK, sw=sw)}'
-            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{s * 0.17:.1f}" fill="none" stroke="{INK}" stroke-width="{sw}"/>'
-            f'<path d="M{x:.1f} {y - k:.1f}V{y - k * 0.6:.1f}M{x:.1f} {y + k * 0.6:.1f}V{y + k:.1f}'
-            f'M{x - k:.1f} {y:.1f}H{x - k * 0.6:.1f}M{x + k * 0.6:.1f} {y:.1f}H{x + k:.1f}" '
-            f'stroke="{INK}" stroke-width="{sw}" stroke-linecap="round"/></g>')
+def cube(x, y, z, side) -> str:
+    h = side / 2
+    top = [at(x + a * h, y + b * h, z + side) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    left = [at(x - h, y + h, z + side), at(x + h, y + h, z + side), at(x + h, y + h, z), at(x - h, y + h, z)]
+    right = [at(x + h, y - h, z + side), at(x + h, y + h, z + side), at(x + h, y + h, z), at(x + h, y - h, z)]
+    return (path(left, EMBER, EMBER, 5) + path(right, EMBER_DARK, EMBER_DARK, 5) + path(top, EMBER_LIT, EMBER_LIT, 5))
 
 
-def control(x1, y1, x2, y2, bend):
-    mx, my = (x1 + x2) / 2, (y1 + y2) / 2
-    return mx - (y2 - y1) * bend, my + (x2 - x1) * bend
+def agent(x, y, side=1.9) -> str:
+    return disc(x, y, 0.33 * side + 0.32, CONTACT) + cube(x, y, 0.32, side)
 
 
-def curve(x1, y1, x2, y2, progress=1.0, colour=INK, width=2.0, bend=0.15, opacity=1.0, arrow=False):
-    if progress <= 0 or opacity <= 0:
-        return ""
-    cx, cy = control(x1, y1, x2, y2, bend)
-    length = math.hypot(x2 - x1, y2 - y1) * (1 + 2 * bend * bend) + 2
-    shown = length * min(1.0, progress)
-    out = (f'<path d="M{x1:.1f} {y1:.1f}Q{cx:.1f} {cy:.1f} {x2:.1f} {y2:.1f}" fill="none" stroke="{colour}" '
-           f'stroke-width="{width}" stroke-linecap="round" stroke-dasharray="{shown:.1f} {length:.1f}" '
-           f'opacity="{opacity:.3f}"/>')
-    if arrow and progress >= 1:
-        angle = math.atan2(y2 - cy, x2 - cx)
-        a1, a2 = angle + math.pi * 0.83, angle - math.pi * 0.83
-        out += (f'<path d="M{x2 + 10 * math.cos(a1):.1f} {y2 + 10 * math.sin(a1):.1f}L{x2:.1f} {y2:.1f}'
-                f'L{x2 + 10 * math.cos(a2):.1f} {y2 + 10 * math.sin(a2):.1f}" fill="none" stroke="{colour}" '
-                f'stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round" opacity="{opacity:.3f}"/>')
-    return out
+def service(x, y, size=1.0) -> str:
+    half, height, parts = 1.06 * size, 0.72 * size, [disc(x, y, 1.25 * size, CONTACT)]
+    for level in (0, 1):
+        z = level * (height + 0.16 * size)
+        lamp, a, b = (at(x + d * size, y + half, z + height / 2) for d in (-0.62, -0.2, 0.5))
+        parts += [slab(x, y, z, half, half, height, 0.24 * size, WHITE, CASE, CASE_DARK, INK, 3.6 * max(size, 0.8)),
+                  path([lamp, lamp], "none", EMBER, 9 * size, close=False),
+                  path([a, b], "none", SLOT, 5 * size, close=False)]
+    return "".join(parts)
 
 
-def verb_card(cx, cy, verb, w=112, h=60, opacity=1.0, accent=False, shadow="lift"):
-    """A step in the notation: the verb's family above its name."""
-    if opacity <= 0:
-        return ""
-    family, name = verb.split(".")
-    return (rect(cx - w / 2, cy - h / 2, w, h, rx=14, fill="#fff", stroke=EMBER if accent else LINE,
-                 sw=1.8 if accent else 1.2, opacity=opacity, shadow=shadow)
-            + text(cx, cy - 6, f"{family}.", 14, 400, MUTED, "middle", opacity)
-            + text(cx, cy + 16, name, 19, 500, INK, "middle", opacity, -0.01))
+def page(x, y, size=1.0, rows=()) -> str:
+    """A page on the floor. A row is (how far down, start, end, colour, thickness), in shares of the page."""
+    across, along = 1.75 * size, 2.25 * size
+    body = slab(x, y, 0.04, across, along, 0.1, 0.22, WHITE, SIDE, SIDE_DARK, INK, 3.4)
+    for far, a, b, colour, width in rows:
+        if b > a:
+            line = [at(x + across * (2 * share - 1), y + along * (2 * far - 1), 0.14) for share in (a, b)]
+            body += path(line, "none", colour, width, close=False)
+    return body
 
 
-def heading(title: str, subtitle: str, opacity: float = 1.0) -> str:
-    return (text(M, 112, title, TITLE["size"], TITLE["weight"], INK, opacity=opacity, spacing=TITLE["spacing"])
-            + text(M, 154, subtitle, SUBTITLE["size"], SUBTITLE["weight"], MUTED, opacity=opacity))
+def note(x, y, size=1.0, mark=None) -> str:
+    """A small page with a few lines on it, one of them marked."""
+    rows = [(0.2 + 0.2 * k, 0.16, 0.66 if k % 2 else 0.84, EMBER if k == mark else LINE, 11 * size) for k in range(4)]
+    return page(x, y, 0.68 * size, rows)
 
 
-def frame(body: str, flat: bool = False) -> str:
-    """A picture. ``flat`` paints the background in one colour, which a GIF's palette holds without bands."""
-    background = PAPER if flat else "url(#bg)"
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{W}" '
-            f'height="{H}" viewBox="0 0 {W} {H}"><defs>{AGENT}{DEFS}</defs>'
-            f'<rect width="{W}" height="{H}" fill="{background}"/>{body}</svg>')
+def ground() -> str:
+    """A workspace's floor."""
+    ring = [(x, y) for _, x, y in edge(5.0, 5.0, 1.15)]
+    shade = path([(1.03 * px, 1.03 * py + 40) for px, py in (at(x, y) for x, y in ring)], SHADOW)
+    return shade + slab(0, 0, -0.5, 5.0, 5.0, 0.5, 1.15) + path([at(0.93 * x, 0.93 * y) for x, y in ring], "none", RIM, 3)
 
 
-# ------------------------------------------------------------------- the cover
+# ---------------------------------------------------------- the kinds of workspace
 
-COVER_HEADLINE = "Hundreds of people, agents and services share one workspace."
-COVER_LINE = "CHAP gives them one notation for how work moves between them and one record of every step."
-COVER_RECORD = ["task.create", "whisper.ask", "review.request", "decide.override", "handoff.propose"]
-CARD = (634, 112, 506, 352)
-
-
-def _crowd() -> list[tuple[float, float, int]]:
-    """The faint crowd behind the workspace: people, agents and services in their hundreds."""
-    rnd = random.Random(11)
-    x0, y0, w, h = CARD
-    clear = [(x0 - 14, y0 - 14, x0 + w + 14, y0 + h + 14), (x0 - 14, y0 + h + 14, x0 + w + 14, y0 + h + 140)]
-    out = []
-    for r in range(15):
-        for c in range(17):
-            x = 600 + c * 36 + (18 if r % 2 else 0) + rnd.uniform(-5, 5)
-            y = 40 + r * 40 + rnd.uniform(-5, 5)
-            kind = rnd.choice((0, 0, 0, 1, 2))
-            if not any(a <= x <= c2 and b <= y <= d for a, b, c2, d in clear):
-                out.append((x, y, kind))
-    return out
+#: Where the studio's workers stand, and where its page lies.
+STAND = {"person": (-2.95, 2.95), "agent": (2.95, -2.95), "service": (-3.0, -3.0)}
+PAGE = (0.55, 0.55)
 
 
-def cover(p: float) -> str:
-    out = []
-    for i, (x, y, kind) in enumerate(_crowd()):
-        a = 0.16 * span(p, 0.0 + (i % 40) * 0.004, 0.2 + (i % 40) * 0.004)
-        if kind == 0:
-            out.append(dot(x, y, 3.2, EMBER, a))
-        elif kind == 1:
-            out.append(f'<path d="M{x:.1f} {y - 4:.1f}l4 2.2-4 2.2-4-2.2z" fill="{EMBER_INK}" opacity="{a:.3f}"/>')
-        else:
-            out.append(rect(x - 3.5, y - 3.5, 7, 7, rx=1.5, fill="none", stroke=INK, sw=1.2, opacity=a))
-    a = span(p, 0, 0.12)
-    out += [wrapped(M, 232, COVER_HEADLINE, 56, DISPLAY["weight"], INK, 520, 62, a, spacing=DISPLAY["spacing"]),
-            wrapped(M, 424, COVER_LINE, 21, 400, MUTED, 500, 32, span(p, 0.05, 0.18))]
-    x0, y0, w, h = CARD
-    out += [rect(x0, y0, w, h, rx=28, fill="#fff", stroke=LINE, opacity=span(p, 0.04, 0.16), shadow="soft"),
-            text(x0 + 30, y0 + 44, "One CHAP workspace", 17, 500, MUTED, opacity=span(p, 0.06, 0.16))]
-    la = span(p, 0.2, 0.32)
-    lx = x0 + 30
-    for label in ("people", "agents", "services"):
-        if label == "people":
-            out.append(dot(lx + 6, y0 + 72, 6, EMBER, la))
-            lx += 18
-        elif label == "agents":
-            out.append(agent(lx + 14, y0 + 72, 30, la))
-            lx += 34
-        else:
-            out.append(service(lx + 9, y0 + 72, 17, la, 1.4))
-            lx += 24
-        out.append(text(lx, y0 + 77, label, 15, 500, MUTED, opacity=la))
-        lx += width_of(label, 15, 500) + 22
-    task = (x0 + 140, y0 + 150, 226, 92)
-    tx, ty, tw, th = task
-    ga = span(p, 0.12, 0.24)
-    # When every worker has joined the job, it glows once.
-    glow = span(p, 0.62, 0.7) * (1 - span(p, 0.74, 0.92))
-    if glow > 0:
-        out.append(rect(tx - 10 * glow, ty - 10 * glow, tw + 20 * glow, th + 20 * glow, rx=24, fill="none",
-                        stroke=EMBER, sw=2.5, opacity=0.5 * glow))
-    out += [rect(tx, ty, tw, th, rx=18, fill=PANEL, stroke=LINE, opacity=ga),
-            text(tx + tw / 2, ty + th / 2 + 8, "A shared job", 24, HEAD["weight"], INK, "middle", ga, HEAD["spacing"])]
-    workers = [("p", x0 + 66, y0 + 130), ("p", x0 + 66, y0 + 202), ("p", x0 + 66, y0 + 274),
-               ("a", x0 + w - 70, y0 + 128), ("a", x0 + w - 70, y0 + 214), ("s", x0 + w - 70, y0 + 294),
-               ("s", tx + tw / 2, y0 + h - 44)]
-    for i, (kind, x, y) in enumerate(workers):
-        a = span(p, 0.14 + i * 0.03, 0.26 + i * 0.03)
-        out.append(person(x, y, 15, a) if kind == "p" else agent(x, y, 74, a) if kind == "a" else service(x, y, 42, a))
-    for i, (kind, x, y) in enumerate(workers):
-        g = span(p, 0.3 + i * 0.04, 0.46 + i * 0.04)
-        if kind == "p":
-            sx, sy, ex, ey, bend = x + 26, y, tx, ty + th / 2, 0.12
-        elif kind == "a":
-            sx, sy, ex, ey, bend = x - 42, y, tx + tw, ty + th / 2, -0.12
-        elif x < x0 + w - 100:
-            sx, sy, ex, ey, bend = x, y - 26, x, ty + th, 0.0
-        else:
-            sx, sy, ex, ey, bend = x - 26, y, tx + tw, ty + th - 14, -0.1
-        out.append(curve(sx, sy, ex, ey, g, FAINT, 2, bend, 0.9))
-    # Every step lands in one record, in the same notation.
-    ry = y0 + h + 66
-    out.append(text(x0, ry - 46, "One record", 17, 500, MUTED, opacity=span(p, 0.6, 0.7)))
-    step = (w + 14) / len(COVER_RECORD)
-    for i, verb in enumerate(COVER_RECORD):
-        a = span(p, 0.62 + i * 0.05, 0.74 + i * 0.05)
-        cx = x0 + i * step + (step - 14) / 2
-        out.append(verb_card(cx, ry, verb, step - 14, 60, a))
-        if i:
-            lx = cx - step / 2
-            out.append(f'<path d="M{lx - 7:.1f} {ry:.1f}H{lx + 7:.1f}" stroke="{FAINT}" stroke-width="1.8" '
-                       f'opacity="{a:.3f}"/>')
-    return "".join(out)
+def seat(angle: float, r: float) -> tuple[float, float]:
+    return r * math.cos(math.radians(angle)), r * math.sin(math.radians(angle))
 
 
-# --------------------------------------------------------------- who does the work
+def draft(written=(1, 1, 1, 1, 1), handed_in=True, struck=1.0, moved=1.0, added=1.0) -> list:
+    """The lines of the studio's page. The middle one is struck out and a new one put in below it."""
+    rows = []
+    for k, end in enumerate((0.8, 0.66, 0.84, 0.6, 0.76)):
+        far = 0.17 + 0.165 * k + {3: 0.075, 4: 0.045}.get(k, 0) * moved
+        rows.append((far, 0.13, 0.13 + (end - 0.13) * written[k], LINE if handed_in else EMBER, 13))
+    return rows + [(0.5, 0.09, 0.09 + 0.79 * struck, EMBER, 5.5), (0.62, 0.13, 0.13 + 0.62 * added, INK, 13)]
 
-WORKERS = [
-    ("People", "human:alice@example.org", ["judgement on hard cases", "answers for the outcome"],
-     ["a clear question", "the evidence in one place"]),
-    ("Agents", "agent:triage", ["speed at any hour", "many tasks at once"],
-     ["review where they are weak", "a way to ask a person"]),
-    ("Services", "service:payments", ["the same result each time", "rules applied in full"],
-     ["a clear contract", "an owner who answers for it"]),
+
+def studio(paper: str | None = None) -> str:
+    paper = page(*PAGE, rows=draft()) if paper is None else paper
+    return service(*STAND["service"]) + agent(*STAND["agent"]) + paper + person(*STAND["person"])
+
+
+def control_room() -> str:
+    belt = slab(-0.2, 0.7, 0, 4.0, 0.75, 0.3, 0.3, CASE)
+    packs = "".join(slab(x, 0.7, 0.3, 0.52, 0.52, 0.75, 0.1, WHITE, CASE, CASE_DARK, INK, 3.2)
+                    for x in (-3.2, -1.3, 0.6, 2.5))
+    x, y = at(-0.7, 3.0, 1.3)
+    bars = path([(x - 11, y - 14), (x - 11, y + 14)], "none", WHITE, 10) + path([(x + 11, y - 14), (x + 11, y + 14)], "none", WHITE, 10)
+    pause = disc(-0.7, 3.0, 0.55, CONTACT) + path([at(-0.7, 3.0), (x, y)], "none", INK, 7) + dot(x, y, 36, EMBER) + bars
+    return service(-2.7, -2.7, 0.95) + agent(2.4, -2.6) + belt + packs + person(-3.2, 3.4, 0.95) + pause
+
+
+def council() -> str:
+    x, y = at(0, 0, 0.75)
+    table = (disc(0, 0, 1.95, CONTACT) + disc(0, 0, 1.75, SIDE_DARK, z=0.5)
+             + path([(x - 98.6, y), (x - 98.6, y + 11.5), (x + 98.6, y + 11.5), (x + 98.6, y)], SIDE_DARK)
+             + disc(0, 0, 1.75, WHITE, INK, 3.6, z=0.75)
+             + path([at(a, b, 0.78) for a, b in ((-0.62, -0.62), (0.62, -0.62), (0.62, 0.62), (-0.62, 0.62))], EMBER, EMBER, 4))
+    behind, front = ("".join(person(*seat(a, 3.45), 0.88) for a in angles) for angles in ((225, 172, 278), (90, 0)))
+    return behind + table + front
+
+
+def exchange() -> str:
+    return (note(-3.0, -3.0, 0.85) + arrow((-1.6, -3.0), (1.6, -3.0)) + arrow((-3.0, -1.4), (-3.0, 1.6))
+            + trail((-1.9, -1.9), (0.1, 0.1), colour=LINE, width=6) + person(3.1, -3.1, 0.95) + person(-3.1, 3.1, 0.95)
+            + agent(1.3, 1.3, 1.75) + arrow((3.3, -1.5), (3.3, 0.7), EMBER, 7, 0.6))
+
+
+def arena() -> str:
+    stands = "".join(slab(x, -0.6, 0, 0.98, 0.98, h, 0.2, WHITE, SIDE, SIDE_DARK, INK, 3.4) + cube(x, -0.6, h + 0.16, 1.4)
+                     for x, h in ((-2.7, 1.0), (0.0, 2.3), (2.7, 0.5)))
+    return stands + person(-2.9, 3.1, 0.95) + note(-0.1, 2.7, 0.85)
+
+
+def commons() -> str:
+    ways = "".join(trail((0, 0), seat(a, 3.3), colour=LINE, width=6) for a in (225, 278, 0, 90, 172))
+    return (ways + person(*seat(225, 3.6), 0.88) + person(*seat(172, 3.5), 0.88) + service(*seat(278, 3.4), 0.76)
+            + note(0, 0, 1.15, 1) + service(*seat(90, 3.4), 0.76) + person(*seat(0, 3.5), 0.88))
+
+
+def guild() -> str:
+    steps = "".join(slab(1.0, y, 0, 1.5, 1.0, h, 0.12, WHITE, SIDE, SIDE_DARK, INK, 3.4) + cube(1.0, y, h + 0.16, side)
+                    for y, h, side in ((-3.0, 2.4, 1.6), (-1.0, 1.6, 1.4), (1.0, 0.8, 1.2)))
+    return steps + person(-2.2, 3.0)
+
+
+def rehearsal_hall() -> str:
+    past = trail((-4.1, -2.4), (4.1, -2.4), width=6) + "".join(disc(x, -2.4, 0.32, INK) for x in (-3.0, -1.0, 1.0, 3.0))
+    trial = (trail((-3.0, -1.7), (-3.0, 1.2), (-1.5, 1.2), colour=EMBER, width=7, dash="1 15")
+             + trail((1.2, 1.2), (2.5, 1.2), colour=EMBER, width=7, dash="1 15"))
+    return past + trial + disc(3.1, 1.2, 0.36, WHITE, EMBER, 6) + agent(-0.2, 1.2, 1.75)
+
+
+#: Each kind: its drawing, and how wide its name is.
+KINDS = {"Studio": (studio, 128), "Council": (council, 142), "Control room": (control_room, 210),
+         "Exchange": (exchange, 158), "Arena": (arena, 118), "Guild": (guild, 108),
+         "Rehearsal hall": (rehearsal_hall, 222), "Commons": (commons, 158)}
+#: Where they stand when they are named, with the studio in the middle.
+NAMED = dict(zip(((0, 0), (-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1)), KINDS))
+
+#: The camera: where the middle of the studio falls on the page, and the size it is drawn at.
+FAR, MIDDLE, NEAR = (850.0, 424.0, 0.2), (752.0, 414.0, 0.45), (872.0, 372.0, 1.0)
+
+
+def place(i: int, j: int) -> tuple[float, float]:
+    """Where a workspace stands, in columns and rows from the studio."""
+    return at(13.4 * i, 13.4 * j)
+
+
+def world() -> dict[tuple[int, int], str]:
+    """Every workspace in view from far away, from the back to the front. The words have the top left corner."""
+    in_view = []
+    for i in range(-12, 13):
+        for j in range(-12, 13):
+            x, y = (c + FAR[2] * d for c, d in zip(FAR, place(i, j)))
+            if -90 < x < W + 90 and -60 < y < H + 90 and not (x < 655 and y < 392):
+                in_view.append((i, j))
+    pick, kinds = random.Random(5), dict(NAMED)
+    for i, j in in_view:  # no two neighbours are alike
+        beside = {kinds.get((i + a, j + b)) for a in (-1, 0, 1) for b in (-1, 0, 1)}
+        kinds.setdefault((i, j), pick.choice([k for k in KINDS if k not in beside] or list(KINDS)))
+    return {spot: kinds[spot] for spot in sorted(in_view, key=lambda p: (p[0] + p[1], p[0]))}
+
+
+WORLD = world()
+#: The workspaces that light up as the animation opens, in turn.
+LIT = ((2, 1), (-1, 2), (1, -3), (3, 3), (-3, -5), (0, 4), (4, 1), (2, -1), (0, -4), (3, 6))
+
+
+# ------------------------------------------------------------------ the timetable
+
+END = 32.0
+CAPTIONS = [
+    (-1.0, 2.9, "Hundreds of|people, agents|and services|work together."),
+    (3.45, 6.0, "CHAP gives|each job a shared|workspace."),
+    (6.05, 8.2, "A service|opens the job."),
+    (8.25, 10.2, "An agent asks|a question."),
+    (10.25, 12.2, "A person|answers."),
+    (12.25, 14.5, "The agent hands|in a draft."),
+    (14.55, 17.4, "A person corrects|it and says why."),
+    (17.45, 19.95, "Every step lands|in one record that|can be checked."),
+    (20.1, 23.7, "The record shows|what each agent|does well."),
+    (23.8, 26.8, "Each task runs|in the mode|that suits it."),
+    (27.0, 31.2, "The same calls|run many kinds|of workspace."),
+    (31.62, 99.0, "Hundreds of|people, agents|and services|work together."),
 ]
-WHO = ("Who does the work",
-       "Each kind of worker brings something different and needs something different from the others.")
-WHO_FOOT = "CHAP names each worker with a URI and gives each a role in the same workspace."
-CARD3_W = (W - 2 * M - 2 * 30) / 3
+#: The name CHAP gives each worker, and how far above it the name is written.
+NAMES = (("human:alice", "person", 152), ("agent:drafter", "agent", 166), ("service:orders", "service", 142))
+#: Who takes each step of the job, the call that records it, and when the call joins the record.
+STEPS = [("service", "task.create", 6.75), ("agent", "whisper.ask", 9.0), ("person", "whisper.answer", 11.0),
+         ("agent", "task.complete", 13.55), ("person", "decide.override", 15.9)]
+#: The calls of the jobs that follow.
+LATER = [("service", "task.create"), ("agent", "task.complete"), ("person", "decide.approve"), ("service", "task.create"),
+         ("agent", "whisper.ask"), ("person", "whisper.answer"), ("agent", "task.complete"), ("person", "decide.override"),
+         ("agent", "handoff.propose"), ("person", "handoff.accept"), ("service", "task.create"), ("agent", "task.update"),
+         ("agent", "task.complete"), ("person", "decide.reject")]
+#: When each worker takes a turn, which a ring on the floor shows.
+TURNS = (("service", 6.1, 8.1), ("agent", 8.3, 10.1), ("person", 10.3, 12.1), ("agent", 12.3, 14.4), ("person", 14.6, 17.3))
+#: When the camera moves in to the studio, and out over every workspace.
+IN, OUT = (2.95, 3.6), (31.15, 31.75)
+#: When the job gives way to the longer record, the plot to the kinds of workspace.
+STREAM, CLEAR = (19.65, 21.0), (26.6, 26.88)
+#: When most of the page changes at once, so the frames are drawn in fewer colours.
+BUSY = (IN, (19.6, 21.0), OUT)
+
+#: Kinds of task, how well one agent does each and how well people do. Illustrative.
+TASKS = [("classify", 0.93, 0.70), ("edge cases", 0.34, 0.74), ("translate", 0.97, 0.69), ("citations", 0.55, 0.72),
+         ("summarise", 0.90, 0.68), ("fraud", 0.27, 0.73), ("tagging", 0.95, 0.70), ("judgement", 0.40, 0.76)]
+MODES = (("production", GREEN, 0.8, "The output goes out."), ("trial", AMBER, 0.38, "A person reviews it."),
+         ("shadow", GREY, 0.0, "The output is kept back."))
 
 
-def who(p: float) -> str:
-    out = [heading(*WHO, opacity=span(p, 0, 0.08))]
-    top, height = 214, 386
-    for j, (name, uri, brings, needs) in enumerate(WORKERS):
-        x = M + j * (CARD3_W + 30)
-        a = span(p, 0.05 + j * 0.12, 0.25 + j * 0.12)
-        out += [rect(x, top, CARD3_W, height, rx=24, fill="#fff", stroke=LINE, opacity=a, shadow="soft"),
-                bar(x + 28, top, 64, 4, EMBER, a)]
-        icon = (person(x + 52, top + 66, 20, a) if j == 0 else agent(x + 56, top + 66, 84, a) if j == 1
-                else service(x + 52, top + 66, 50, a))
-        out += [icon, text(x + 108, top + 70, name, 30, HEAD["weight"], INK, opacity=a, spacing=HEAD["spacing"]),
-                text(x + 108, top + 96, uri, 15.5, 400, MUTED, opacity=a),
-                f'<path d="M{x + 28:.1f} {top + 126:.1f}H{x + CARD3_W - 28:.1f}" stroke="{LINE}" stroke-width="1.2" '
-                f'opacity="{a:.3f}"/>']
-        for k, (label, items) in enumerate((("What they bring", brings), ("What they need", needs))):
-            y0 = top + 164 + k * 118
-            g = span(p, 0.2 + j * 0.12 + k * 0.06, 0.4 + j * 0.12 + k * 0.06)
-            out.append(text(x + 30, y0, label, 15.5, LABEL["weight"], EMBER if k == 0 else EMBER_INK, opacity=g))
-            for m, item in enumerate(items):
-                out.append(dot(x + 35, y0 + 30 + m * 34, 3, FAINT, g))
-                out.append(text(x + 50, y0 + 37 + m * 34, item, 19.5, 400, BODY, opacity=g))
-        if j == 1:
-            g = span(p, 0.62, 0.78)
-            pts = [(0, 0.85), (1, 0.2), (2, 0.9), (3, 0.3), (4, 0.95), (5, 0.25), (6, 0.8)]
-            bx = x + CARD3_W - 104
-            path = "M" + " L".join(f"{bx + px * 12.5:.1f} {top + 70 - py * 34:.1f}" for px, py in pts)
-            out.append(f'<path d="{path}" fill="none" stroke="{EMBER}" stroke-width="2.6" stroke-linejoin="round" '
-                       f'stroke-linecap="round" opacity="{g:.3f}"/>')
-            out.append(text(x + CARD3_W - 28, top + 96, "jagged", 15, 500, EMBER, "end", g))
-    out.append(text(W / 2, 648, WHO_FOOT, 21, 450, EMBER_INK, "middle", span(p, 0.8, 0.95), -0.01))
-    return "".join(out)
+# ---------------------------------------------------------------- the job, close up
+
+def job(t: float) -> str:
+    """The studio, with the job as far as it has got."""
+    rings = ""
+    for who, start, end in TURNS:
+        size = min(go(t, start, start + 0.35, ease=spring), go(t, end - 0.25, end, 1, 0))
+        if size > 0:
+            reach = {"person": 1.42, "agent": 1.66, "service": 1.8}[who]
+            rings += disc(*STAND[who], reach * size, EMBER_PALE, EMBER, 5)
+    paper, came = "", go(t, 6.3, 7.05, ease=smooth)
+    if t < IN[1]:  # the last job's page clears as the camera arrives
+        paper = group(page(*PAGE, rows=draft()), opacity=go(t, IN[0], IN[0] + 0.3, 1, 0))
+    elif came > 0:  # the service brings the page to the middle
+        x, y = (a + (b - a) * came for a, b in zip(STAND["service"], PAGE))
+        rows = draft([go(t, 12.45 + 0.2 * k, 12.68 + 0.2 * k) for k in range(5)], t >= 13.6,
+                     go(t, 14.75, 15.05, ease=smooth), go(t, 14.95, 15.3), go(t, 15.25, 15.6))
+        paper = page(x, y, 0.35 + 0.65 * came, rows)
+    return ground() + rings + studio(paper)
 
 
-# ------------------------------------------------------------------ jagged agents
-
-JAGGED = ("Agents are jagged",
-          "An agent can do one task better than most people and fail at the task beside it.")
-#: Each task: its name, an agent's ability at it, and people's.
-TASKS = [
-    ("classify", 0.94, 0.72), ("refunds", 0.34, 0.7), ("summarise", 0.92, 0.69), ("translate", 0.97, 0.74),
-    ("edge cases", 0.4, 0.71), ("routing", 0.9, 0.7), ("fraud", 0.24, 0.73), ("tone", 0.62, 0.71),
-    ("citations", 0.56, 0.68), ("tagging", 0.95, 0.72), ("drafting", 0.86, 0.7), ("judgement", 0.3, 0.75),
-]
-BAR = 0.8
-MODES = [("production", GREEN, "output takes full effect"), ("trial", BROWN, "output is reviewed"),
-         ("shadow", MUTED, "output reaches no one")]
-JAGGED_SIDE = "CHAP sets the mode task by task."
+def above(who: str) -> tuple[float, float]:
+    """Where a worker of the studio stands on the page when the camera is close."""
+    x, y = at(*STAND[who])
+    return NEAR[0] + x, NEAR[1] + y
 
 
-def mode_of(level: float) -> tuple[str, str]:
-    if level >= BAR:
-        return "production", GREEN
-    if level >= 0.5:
-        return "trial", BROWN
-    return "shadow", MUTED
+def bubble(s: str, x: float, y: float, size: float, width: float, below: bool) -> str:
+    """Something said. Its tail ends at (x, y), and hangs below it or points to the right."""
+    h = 78
+    foot = f"H98L64 {h + 24}L60 {h}" if below else ""
+    side = "" if below else f"V{h / 2 - 13}L{width + 24} {h / 2 + 8}L{width} {h / 2 + 13}"
+    shape = (f'<path d="M22 0H{width - 22}A22 22 0 0 1 {width} 22{side}V{h - 22}A22 22 0 0 1 {width - 22} {h}{foot}H22'
+             f'A22 22 0 0 1 0 {h - 22}V22A22 22 0 0 1 22 0Z" fill="{WHITE}" stroke="{INK}" stroke-width="3.4" stroke-linejoin="round"/>')
+    tip = (64, h + 24) if below else (width + 24, h / 2 + 8)
+    return group(group(shape + words(width / 2, 50, s, 34, anchor="middle"), -tip[0], -tip[1]), x, y, size)
 
 
-def _polar(cx, cy, r, i, n):
-    angle = -math.pi / 2 + 2 * math.pi * i / n
-    return cx + r * math.cos(angle), cy + r * math.sin(angle)
+def talk(t: float) -> str:
+    """The names of the workers, and what they say."""
+    parts = []
+    for k, (name, who, up) in enumerate(NAMES):
+        x, y = above(who)
+        a = shown(t, 3.95 + 0.16 * k, 6.05)
+        parts.append(group(words(0, 0, name, 30, 500, BODY, "middle", -0.01), x, y - up + 8 * (1 - a), 1, a))
+    for s, who, start, end, width in (("Which date applies?", "agent", 8.4, 12.2, 364), ("The delivery date.", "person", 10.4, 12.2, 338),
+                                      ("It was too formal.", "person", 15.35, 17.4, 336)):
+        x, y = above(who)
+        size = min(go(t, start, start + 0.35, ease=spring), go(t, end - 0.2, end, 1, 0))
+        parts.append(bubble(s, x - 10, y - 160, size, width, True) if who == "agent" else bubble(s, x - 38, y - 100, size, width, False))
+    return "".join(parts)
 
 
-def jagged(p: float) -> str:
-    out = [heading(*JAGGED, opacity=span(p, 0, 0.08))]
-    cx, cy, radius = 384, 428, 188
-    n = len(TASKS)
-    grid = span(p, 0.04, 0.2)
-    for k in (0.25, 0.5, 0.75, 1.0):
-        out.append(ring(cx, cy, radius * k, LINE, grid, 1.2))
-    for i in range(n):
-        ex, ey = _polar(cx, cy, radius, i, n)
-        out.append(f'<path d="M{cx:.1f} {cy:.1f}L{ex:.1f} {ey:.1f}" stroke="{LINE}" stroke-width="1.2" '
-                   f'opacity="{grid:.3f}"/>')
-    # People: a near circle.
-    g1 = span(p, 0.12, 0.32)
-    pts = [_polar(cx, cy, radius * level * g1, i, n) for i, (_, _, level) in enumerate(TASKS)]
-    out.append('<path d="M' + " L".join(f"{x:.1f} {y:.1f}" for x, y in pts) + 'Z" fill="#a3a39e" '
-               f'fill-opacity="0.12" stroke="{FAINT}" stroke-width="3" stroke-linejoin="round" opacity="{g1:.3f}"/>')
-    # An agent: a jagged star.
-    g2 = span(p, 0.3, 0.55)
-    pts = [_polar(cx, cy, radius * level * g2, i, n) for i, (_, level, _) in enumerate(TASKS)]
-    out.append('<path d="M' + " L".join(f"{x:.1f} {y:.1f}" for x, y in pts) + f'Z" fill="{EMBER}" '
-               f'fill-opacity="0.10" stroke="{EMBER}" stroke-width="3.2" stroke-linejoin="round" opacity="{g2:.3f}"/>')
-    for x, y in pts:
-        out.append(dot(x, y, 6.5, "#fff", g2) + dot(x, y, 4.8, EMBER, g2))
-    # The bar for running without review.
-    gb = span(p, 0.55, 0.68)
-    out.append(ring(cx, cy, radius * BAR, INK, gb, 1.8, "7 6"))
-    # Each task's name, with the mode it runs in.
-    gm = span(p, 0.68, 0.85)
-    for i, (task, level, _) in enumerate(TASKS):
-        lx, ly = _polar(cx, cy, radius + 30, i, n)
-        anchor = "middle" if abs(lx - cx) < 20 else ("start" if lx > cx else "end")
-        _, colour = mode_of(level)
-        tw = width_of(task, 16.5, 450)
-        out.append(text(lx, ly + 6, task, 16.5, 450, BODY, anchor, span(p, 0.04, 0.16)))
-        dx = {"start": -10, "end": 10, "middle": -(tw / 2) - 10}[anchor]
-        out.append(dot(lx + dx, ly, 5, colour, gm))
-    # What it shows, beside the plot.
-    px = 736
-    items = [("an agent", EMBER, "", g2), ("people", FAINT, "", g1),
-             ("the bar for running without review", INK, "7 6", gb)]
-    for k, (label, colour, dash, a) in enumerate(items):
-        y = 250 + k * 40
-        style = f' stroke-dasharray="{dash}"' if dash else ""
-        out.append(f'<path d="M{px:.1f} {y:.1f}H{px + 34:.1f}" stroke="{colour}" stroke-width="{2 if dash else 4}" '
-                   f'stroke-linecap="round"{style} opacity="{a:.3f}"/>')
-        out.append(text(px + 48, y + 6, label, 18, 450, BODY, opacity=a))
-    out.append(text(px, 430, JAGGED_SIDE, 21, 450, INK, opacity=gm, spacing=-0.01))
-    for k, (mode, colour, does) in enumerate(MODES):
-        y = 476 + k * 44
-        out += [dot(px + 7, y - 6, 6, colour, gm), text(px + 24, y, mode, 19, 500, colour, opacity=gm),
-                text(px + 140, y, does, 19, 400, BODY, opacity=gm)]
-    return "".join(out)
+# ------------------------------------------------------------------------ the record
+
+CARD, PITCH, ROW = (306.0, 84.0), 324.7, 730.0
 
 
-# --------------------------------------------------------------- the shared notation
-
-NOTATION = ("One notation for how work moves",
-            "The same verbs describe each step whoever takes it, and every step lands in the record.")
-LANES = [("People", 268), ("Agents", 376), ("Services", 484)]
-#: Each step: the lane it happens in, its verb, and what it does.
-STEPS = [
-    (2, "task.create", "opens the job"),
-    (1, "task.complete", "drafts the work"),
-    (1, "whisper.ask", "asks a question"),
-    (0, "whisper.answer", "answers it"),
-    (1, "review.request", "asks for review"),
-    (0, "decide.override", "corrects the work"),
-    (2, "task.complete", "sends the result"),
-]
-STEP_X0, STEP_GAP, STEP_W, STEP_H = 292, 130, 118, 86
+def card(who: str, call: str) -> str:
+    """An entry on the record, drawn about its middle."""
+    w, h = CARD
+    worker = {"person": group(person(0, 0), 0, 24, 0.42), "agent": group(cube(0, 0, 0, 1.0), 0, 12.5, 0.55),
+              "service": group(service(0, 0), 0, 12, 0.31)}[who]
+    return panel(-w / 2, -h / 2, w, h, 20) + group(worker, 42 - w / 2, 0) + words(76 - w / 2, 10.5, call, 29.5, spacing=-0.015)
 
 
-def step_card(cx, cy, verb, does, opacity=1.0, accent=False):
-    """A step: the verb's family, its name, and what the step does."""
-    if opacity <= 0:
+def record(t: float) -> str:
+    """The row of entries along the foot of the page."""
+    last = STEPS[-1][2]
+    along = go(t, last - 0.1, last + 0.5, ease=smooth) + go(t, *STREAM, 0, len(LATER), smooth)
+    cards, links = [], []
+    for k, (who, call, when) in enumerate(STEPS + [(who, call, STREAM[0]) for who, call in LATER]):
+        x, new = 80 + CARD[0] / 2 + (k - along) * PITCH, k >= len(STEPS)
+        came = float(t > when) if new else go(t, when, when + 0.62, ease=smooth)
+        if came <= 0 or not -CARD[0] < x < W + CARD[0]:
+            continue
+        # The entry goes from the worker who made it to the end of the record.
+        sx, sy = above(who)
+        cards.append(group(card(who, call), sx + (x - sx) * came, sy - UNIT + (ROW - sy + UNIT) * came - 40 * math.sin(math.pi * came),
+                           0.35 + 0.65 * came, min(1.0, 5 * came)))
+        if k:
+            tied = 1.0 if new else go(t, when + 0.55, when + 0.8)
+            links.append(group(path([(-9.5, 0), (9.5, 0)], "none", INK, 5, close=False), x - PITCH / 2, ROW, 1, tied))
+            tick = 0.0 if new else go(t, 17.6 + 0.22 * k, 17.95 + 0.22 * k, ease=spring)
+            links.append(group(dot(0, 0, 21, GREEN, PAPER, 5) + path([(-8, 0.5), (-2.5, 6.5), (8.5, -6)], "none", WHITE, 5, close=False),
+                               x - PITCH / 2, ROW, tick))
+    return group("".join(cards + links), opacity=go(t, 23.6, 23.95, 1, 0))
+
+
+# ------------------------------------------------------------- what the record shows
+
+def mode_of(level: float) -> str:
+    """The colour of the mode a task runs in when an agent does it this well."""
+    return next(colour for _, colour, least, _ in MODES if level >= least)
+
+
+def plot(t: float) -> str:
+    """How well one agent and a group of people do each kind of task."""
+    grid = go(t, 19.95, 20.4)
+    if grid <= 0:
         return ""
-    family, name = verb.split(".")
-    return (rect(cx - STEP_W / 2, cy - STEP_H / 2, STEP_W, STEP_H, rx=14, fill="#fff",
-                 stroke=EMBER if accent else LINE, sw=1.8 if accent else 1.2, opacity=opacity, shadow="lift")
-            + text(cx, cy - 18, f"{family}.", 13.5, 400, MUTED, "middle", opacity)
-            + text(cx, cy + 5, name, 19, 500, INK, "middle", opacity, -0.01)
-            + text(cx, cy + 28, does, 13, 400, BODY, "middle", opacity))
+    cx, cy, reach = 890.0, 356.0, 222.0
+
+    def spoke(r: float, k: int) -> tuple[float, float]:
+        turn = 2 * math.pi * k / len(TASKS) - math.pi / 2
+        return cx + r * math.cos(turn), cy + r * math.sin(turn)
+
+    parts = [dot(cx, cy, reach * share * (0.9 + 0.1 * grid), WHITE if share == 1 else "none", RULE, 2.4) for share in (1, 0.75, 0.5, 0.25)]
+    parts += [path([(cx, cy), spoke(reach * grid, k)], "none", RULE, 2.4, close=False) for k in range(len(TASKS))]
+    people, one, judged = go(t, 20.5, 21.1), go(t, 21.1, 21.8, ease=spring), go(t, 23.95, 24.4)
+    if people > 0:
+        parts.append(path([spoke(reach * level * people, k) for k, (_, _, level) in enumerate(TASKS)], CROWD, CROWD, 5,
+                          extra=' fill-opacity="0.10"'))
+    if one > 0:
+        tips = [spoke(reach * level * one, k) for k, (_, level, _) in enumerate(TASKS)]
+        parts.append(path(tips, EMBER, EMBER, 7, extra=' fill-opacity="0.14"'))
+        for (x, y), (_, level, _) in zip(tips, TASKS):
+            parts.append(dot(x, y, 11 + 8 * math.sin(math.pi * judged) + 3 * judged, mode_of(level) if judged >= 0.5 else EMBER, WHITE, 4))
+    for k, (task, level, _) in enumerate(TASKS):
+        x, y = spoke(reach + 26, k)
+        side = "middle" if abs(x - cx) < 5 else "start" if x > cx else "end"
+        weight, colour = (600, mode_of(level)) if judged >= 0.5 else (500, BODY)
+        parts.append(words(x, y + {0: -4, 4: 26}.get(k, 10), task, 31, weight, colour, side))
+    for k, (who, colour, start) in enumerate((("people", CROWD, 20.7), ("one agent", EMBER, 21.4))):
+        parts.append(group(path([(0, 0), (52, 0)], "none", colour, 8, close=False) + words(72, 11, who, 32, 500, BODY), 84, 350 + 58 * k, 1,
+                           min(go(t, start, start + 0.4), go(t, 23.5, 23.8, 1, 0))))
+    for k, (mode, colour, _, does) in enumerate(MODES):
+        came = go(t, 24.0 + 0.16 * k, 24.4 + 0.16 * k)
+        parts.append(group(panel(0, 0, 408, 112, 22) + dot(42, 40, 14, colour) + words(72, 51, mode, 34, 600, colour)
+                           + words(72, 88, does, 27.5, 400, BODY, spacing=-0.01), 80 + 436 * k, 664 + 22 * (1 - came), 1, came))
+    return group("".join(parts), opacity=go(t, *CLEAR, 1, 0))
 
 
-def notation(p: float) -> str:
-    out = [heading(*NOTATION, opacity=span(p, 0, 0.08))]
-    for k, (name, y) in enumerate(LANES):
-        a = span(p, 0.02 + k * 0.04, 0.12 + k * 0.04)
-        out.append(rect(M, y - 50, W - 2 * M, 100, rx=22, fill=PANEL, stroke=PANEL, sw=0, opacity=a))
-        icon = (person(M + 34, y, 12, a) if k == 0 else agent(M + 36, y, 56, a) if k == 1
-                else service(M + 34, y, 32, a, 1.9))
-        out += [icon, text(M + 70, y + 7, name, 21, HEAD["weight"], INK, opacity=a, spacing=HEAD["spacing"])]
-    points = [(STEP_X0 + i * STEP_GAP, LANES[lane][1]) for i, (lane, _, _) in enumerate(STEPS)]
-    for i in range(1, len(points)):
-        (x1, y1), (x2, y2) = points[i - 1], points[i]
-        g = span(p, 0.16 + i * 0.08, 0.24 + i * 0.08)
-        if y1 == y2:
-            out.append(curve(x1 + STEP_W / 2 + 1, y1, x2 - STEP_W / 2 - 2, y2, g, FAINT, 2, 0.0, 0.95, arrow=True))
+# -------------------------------------------------------------------- every workspace
+
+def camera(t: float) -> tuple[float, float, float]:
+    a, b, (start, end) = (FAR, NEAR, IN) if t < STREAM[1] else (MIDDLE, FAR, OUT)
+    size = a[2] * (b[2] / a[2]) ** go(t, start, end, ease=glide)  # at an even pace
+    share = (size - a[2]) / (b[2] - a[2])
+    return a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share, size
+
+
+def workspaces(t: float) -> str:
+    """The workspaces in view: all of them, the studio with its job, or the eight that are named."""
+    early = t < STREAM[1]
+    x0, y0, size = camera(t)
+    others = go(t, IN[0], IN[0] + 0.32, 1, 0, glide) if early else go(t, OUT[0] + 0.1, OUT[0] + 0.45, 0, 1, glide)
+    behind, middle, front = [], [], []
+    for spot, kind in WORLD.items():
+        x, y = place(*spot)
+        if early and spot == (0, 0) and t > IN[0]:
+            middle.append(job(t))
+        elif not early and spot in NAMED:  # the named ones come up one after another
+            start = 26.95 + 0.17 * list(NAMED).index(spot)
+            came = go(t, start, start + 0.35, ease=spring)
+            middle.append(group(f'<use href="#ground"/><use href="#{kind[:3]}"/>', x, y + 90 * (1 - came), 0.88 + 0.12 * came, min(1.0, 2 * came)))
+        elif others > 0 and abs(x0 + size * x - W / 2) < W / 2 + 420 * size and -240 * size < y0 + size * y < H + 400 * size:
+            start = 0.15 + 0.17 * LIT.index(spot) if spot in LIT else 99
+            light = min(go(t, start, start + 0.2), go(t, start + 0.45, start + 0.8, 1, 0))
+            (front if middle else behind).append(group(f'<use href="#ground"/>{group(GLOW, opacity=light)}<use href="#{kind[:3]}"/>', x, y))
+    body = group("".join(behind), opacity=others) + "".join(middle) + group("".join(front), opacity=others)
+    return group(body, x0, y0, size, go(t, 19.6, 19.88, 1, 0) if early else 1.0)
+
+
+def labels(t: float) -> str:
+    """The names of the kinds of workspace."""
+    parts = []
+    for k, (spot, kind) in enumerate(NAMED.items()):
+        size = min(go(t, 27.2 + 0.17 * k, 27.5 + 0.17 * k, ease=spring), go(t, OUT[0] - 0.2, OUT[0], 1, 0))
+        x, y = (c + MIDDLE[2] * d for c, d in zip(MIDDLE, place(*spot)))
+        w = KINDS[kind][1]
+        parts.append(group(panel(-w / 2, -24.5, w, 49, 24.5, INK, "none", 0) + words(0, 10.5, kind, 30, 500, WHITE, "middle", -0.01), x, y + 80, size))
+    return "".join(parts)
+
+
+def caption(t: float) -> str:
+    parts = []
+    for start, end, s in CAPTIONS:
+        lines = "".join(words(0, 62 * k, line, 55, spacing=-0.032) for k, line in enumerate(s.split("|")))
+        parts.append(group(lines, 80, 138 - 16 * go(t, start, start + 0.4), 1, shown(t, start, end, 0.32)))
+    return "".join(parts)
+
+
+GLOW = path([at(0.955 * x, 0.955 * y) for _, x, y in edge(5.0, 5.0, 1.15)], "none", EMBER, 16)
+DEFS = (f'<defs><g id="ground">{ground()}</g>' + "".join(f'<g id="{kind[:3]}">{draw()}</g>' for kind, (draw, _) in KINDS.items()) + "</defs>")
+
+
+def picture(t: float) -> str:
+    """The page at ``t`` seconds, as SVG."""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">{DEFS}'
+            f'<rect width="{W}" height="{H}" fill="{PAPER}"/>{workspaces(t)}{plot(t)}{record(t)}{talk(t)}{labels(t)}{caption(t)}</svg>')
+
+
+# --------------------------------------------------------------------------- the GIF
+
+def frames(draw, end: float, busy) -> list[list[float]]:
+    """When each frame starts and how long it stays. While nothing moves, one frame is enough."""
+    kept, last, t = [], None, 0.0
+    while t < end - 0.001:
+        svg, step = draw(t), 0.05 if busy(t) or busy(t + 0.04) else 1 / FPS
+        if svg == last:
+            kept[-1][1] += step
         else:
-            up = y2 < y1
-            sy = y1 - STEP_H / 2 if up else y1 + STEP_H / 2
-            ey = y2 + STEP_H / 2 + 2 if up else y2 - STEP_H / 2 - 2
-            out.append(curve(x1 + 26, sy, x2 - 26, ey, g, FAINT, 2, 0.0, 0.95, arrow=True))
-    for i, ((x, y), (_, verb, does)) in enumerate(zip(points, STEPS)):
-        a = span(p, 0.12 + i * 0.08, 0.2 + i * 0.08)
-        out.append(step_card(x, y, verb, does, a, accent=verb.startswith("decide")))
-    # The record, with one entry under each step.
-    ry = 608
-    out.append(text(M, ry + 7, "The record", 19, 500, MUTED, opacity=span(p, 0.15, 0.25)))
-    for i, (x, _) in enumerate(points):
-        a = span(p, 0.2 + i * 0.08, 0.28 + i * 0.08)
-        out.append(verb_card(x, ry, STEPS[i][1], STEP_W, 54, a, shadow=""))
-        if i:
-            lx = x - STEP_GAP / 2
-            out.append(f'<path d="M{lx - 5:.1f} {ry:.1f}H{lx + 5:.1f}" stroke="{FAINT}" stroke-width="1.8" '
-                       f'opacity="{a:.3f}"/>')
-    return "".join(out)
+            kept.append([t, step])
+            last = svg
+        t = round(t + step, 3)
+    return kept
 
 
-# --------------------------------------------------------------------- the film
-
-CLOSING = "CHAP gives people, agents and services one workspace, one notation and one record of the work."
-
-
-def closing(p: float) -> str:
-    return wrapped(W / 2, 318, CLOSING, 42, DISPLAY["weight"], INK, 1000, 54, span(p, 0.05, 0.45), "middle",
-                   DISPLAY["spacing"] + 0.015)
-
-
-def film() -> list[tuple[float, float, object]]:
-    """Each scene's seconds of movement, the seconds it holds, and its drawing."""
-    return [(4.2, 2.4, cover), (3.4, 3.2, who), (4.0, 3.6, jagged), (4.2, 3.4, notation), (2.0, 2.6, closing)]
-
-
-def overflows() -> list[str]:
-    """Every piece of text that would run past the room it has."""
-    found = []
-
-    def check(s, size, weight, width, most=1, spacing=0.0):
-        if len(lines_of(s, size, width, weight, spacing)) > most:
-            found.append(s)
-
-    check(COVER_HEADLINE, 56, 350, 520, 3, DISPLAY["spacing"])
-    check(COVER_LINE, 21, 400, 500, 2)
-    for t, s in (WHO, JAGGED, NOTATION):
-        check(t, TITLE["size"], 350, W - 2 * M)
-        check(s, SUBTITLE["size"], 400, W - 2 * M)
-    check(WHO_FOOT, 21, 450, W - 2 * M)
-    check(CLOSING, 42, 350, 1000, 2, DISPLAY["spacing"] + 0.015)
-    for _, _, brings, needs in WORKERS:
-        for item in brings + needs:
-            check(item, 19.5, 400, CARD3_W - 70)
-    for _, _, does in MODES:
-        check(does, 19, 400, X1 - 736 - 140)
-    for _, _, does in STEPS:
-        check(does, 13, 400, STEP_W - 10)
-    return found
-
-
-def render(svg: str, scale: float = 1.0) -> bytes:
-    import vl_convert as vlc
-    return vlc.svg_to_png(svg, scale=scale)
-
-
-STILLS = {"chap-cover.png": cover, "chap-who-does-the-work.png": who, "chap-agents-are-jagged.png": jagged,
-          "chap-one-notation.png": notation}
-
-
-def build(fonts: str | None = None, out: Path = IMAGES, fps: int = FPS, stills: bool = False) -> list[Path]:
+def render(svg: str):
+    """A page, as rows of red, green and blue."""
+    import numpy as np
     import vl_convert as vlc
     from PIL import Image
-
-    if fonts:
-        vlc.register_font_directory(str(fonts))
-    out.mkdir(parents=True, exist_ok=True)
-    written = []
-    for name, draw in STILLS.items() if stills else ():
-        still = Image.open(io.BytesIO(render(frame(draw(1.0)), scale=2.0))).convert("RGB")
-        path = out / name
-        still.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(
-            path, optimize=True)
-        written.append(path)
-
-    def picture(body: str) -> Image.Image:
-        # Drawn at twice the size and scaled down, so the light type keeps smooth edges.
-        big = Image.open(io.BytesIO(render(frame(body, flat=True), scale=2 * GIF_W / W))).convert("RGB")
-        return big.resize((GIF_W, GIF_H), Image.Resampling.LANCZOS)
-
-    plan = film()
-    frames, durations = [], []
-    for n, (moving, held, draw) in enumerate(plan):
-        count = max(2, int(moving * fps))
-        for f in range(count):
-            im = picture(draw(f / (count - 1)))
-            if n and f < 3:
-                im = Image.blend(picture(plan[n - 1][2](1.0)), im, (f + 1) / 4)
-            frames.append(im)
-            durations.append(round(1000 / fps))
-        durations[-1] += round(held * 1000)
-    ends = [picture(draw(1.0)) for _, _, draw in plan]
-    sheet = Image.new("RGB", (GIF_W, GIF_H * len(ends)))
-    for k, im in enumerate(ends):
-        sheet.paste(im, (0, GIF_H * k))
-    palette = sheet.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    paletted = [im.quantize(palette=palette, dither=Image.Dither.NONE) for im in frames]
-    gif = out / "chap-story.gif"
-    paletted[0].save(gif, save_all=True, append_images=paletted[1:], duration=durations, loop=0,
-                     optimize=False, disposal=1)
-    written.append(gif)
-    return written
+    png = vlc.svg_to_png(svg, scale=WIDTH / W)
+    return np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).astype("int32")
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--fonts", help="a folder of TTF fonts to draw in, such as Zalando Sans")
-    parser.add_argument("--out", default=str(IMAGES), help="where to write the pictures")
-    parser.add_argument("--stills", action="store_true", help="also write the four still pictures")
+def choose_palette(pages: list[str]):
+    """The colours the animation is drawn in, then the blends its soft edges need most."""
+    import numpy as np
+    from PIL import Image
+    known = np.array([[int(c[k:k + 2], 16) for k in (1, 3, 5)] for c in COLOURS])
+    seen, counts = np.unique(np.concatenate([render(svg).reshape(-1, 3) for svg in pages]), axis=0, return_counts=True)
+    new = np.array([((known - c) ** 2).sum(1).min() for c in seen]) > 90
+    strip = np.repeat(seen[new], np.maximum(1, np.minimum(counts[new], 4000) // 8), axis=0).astype("uint8")
+    room = 255 - len(known)
+    blends = Image.fromarray(strip.reshape(1, -1, 3)).quantize(room, Image.Quantize.MEDIANCUT).getpalette()
+    return np.concatenate([known, np.array(blends).reshape(-1, 3)[:room]]).astype("int32")
+
+
+def in_palette(pixels, palette, cache: dict):
+    """Each pixel as the number of the nearest colour in the palette."""
+    import numpy as np
+    codes, where = np.unique(pixels[..., 0] << 16 | pixels[..., 1] << 8 | pixels[..., 2], return_inverse=True)
+    for code in codes.tolist():
+        if code not in cache:
+            colour = np.array([code >> 16, code >> 8 & 255, code & 255])
+            cache[code] = int(((palette - colour) ** 2 * (3, 4, 2)).sum(1).argmin())
+    return np.array([cache[c] for c in codes.tolist()], dtype="uint8")[where].reshape(pixels.shape[:2])
+
+
+def lighten(frame, palette, blends: int = 72):
+    """A frame that stays for a twentieth of a second, in fewer colours. Flat areas keep theirs, and the soft
+    edges between them are evened out along each row, which halves the frame's size."""
+    import numpy as np
+    gap = np.sqrt(((palette[:, None] - palette[None]) ** 2).sum(2))
+    fewer = np.where(np.arange(len(palette)) < blends, np.arange(len(palette)), gap[:, :blends].argmin(1)).astype("uint8")
+    row = np.pad(fewer[frame], ((0, 0), (2, 2)), mode="edge")
+    here, left, right = row[:, 2:-2], row[:, 1:-3] == row[:, 2:-2], row[:, 3:-1] == row[:, 2:-2]
+    flat = (left & right) | (left & (row[:, :-4] == here)) | (right & (row[:, 4:] == here))
+    even = here.copy()
+    for x in range(1, frame.shape[1]):
+        same = ~flat[:, x] & (gap[even[:, x], even[:, x - 1]] < 60)
+        even[same, x] = even[same, x - 1]
+    return even
+
+
+def packed(frame, table: bytes) -> bytes:
+    """The pixels of a frame as a GIF holds them, compressed by Pillow."""
+    from PIL import Image
+    im, buffer = Image.fromarray(frame), io.BytesIO()
+    im.putpalette(table)
+    im.save(buffer, "GIF", optimize=False, interlace=False)
+    raw = buffer.getvalue()
+    start = 13 + 3 * (2 << (raw[10] & 7))
+    while raw[start] == 0x21:  # step over the extensions
+        start += 2
+        while raw[start]:
+            start += raw[start] + 1
+        start += 1
+    return raw[start + 10:-1]
+
+
+def write_gif(to: Path, pictures: list, stays: list[float], palette) -> None:
+    """A GIF that runs round. Each frame holds the pixels that changed and lets the others show through."""
+    import numpy as np
+    clear, table = len(palette), palette.astype("uint8").tobytes().ljust(768, b"\0")
+    high, wide = pictures[0].shape
+    data = [b"GIF89a", struct.pack("<HHBBB", wide, high, 0xF7, 0, 0), table, b"!\xff\x0bNETSCAPE2.0\x03\x01\0\0\0"]
+    before, clock, spent = None, 0.0, 0
+    for now, stay in zip(pictures, stays):
+        clock += stay
+        delay = round(100 * clock) - spent
+        spent += delay
+        x = y = 0
+        body = now
+        if before is not None:
+            changed = now != before
+            rows, columns = np.flatnonzero(changed.any(1)), np.flatnonzero(changed.any(0))
+            if len(rows):
+                y, x = rows[0], columns[0]
+                body = np.where(changed, now, clear)[y:rows[-1] + 1, x:columns[-1] + 1].astype("uint8")
+            else:
+                body = np.full((1, 1), clear, dtype="uint8")
+        data += [b"!\xf9\x04", struct.pack("<BHB", 4 if before is None else 5, delay, clear), b"\0,",
+                 struct.pack("<HHHHB", x, y, body.shape[1], body.shape[0], 0), packed(body, table)]
+        before = now
+    to.write_bytes(b"".join(data) + b";")
+
+
+def build(to: Path, draw, end: float, moments, spells=()) -> None:
+    """Draw an animation. ``draw`` gives the page at a time, as SVG. The colours are chosen from the pages at
+    ``moments``, and most of the page changes at once during the ``spells``."""
+    def busy(t: float) -> bool:
+        return any(start < t < stop for start, stop in spells)
+
+    plan, cache, pictures = frames(draw, end, busy), {}, []
+    palette = choose_palette([draw(t) for t in moments])
+    for t, _ in plan:
+        frame = in_palette(render(draw(t)), palette, cache)
+        pictures.append(lighten(frame, palette) if busy(t) else frame)
+    write_gif(to, pictures, [stay for _, stay in plan], palette)
+
+
+def main(draw, end: float, moments, spells=(), name: str = "chap-story.gif", about: str = "", argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=about)
+    parser.add_argument("--fonts", help="a folder with the static TTF files of Zalando Sans")
+    parser.add_argument("--out", default=str(Path(__file__).resolve().parents[1] / "img" / name), help="where to write it")
+    parser.add_argument("--still", nargs=2, metavar=("SECONDS", "FILE"), help="write one moment as a PNG")
     args = parser.parse_args(argv)
-    for path in build(args.fonts, Path(args.out), stills=args.stills):
-        print(f"wrote {path.name} ({path.stat().st_size // 1024} KB)")
+    import vl_convert as vlc
+    if args.fonts:
+        vlc.register_font_directory(args.fonts)
+    if args.still:
+        Path(args.still[1]).write_bytes(vlc.svg_to_png(draw(float(args.still[0])), scale=2))
+        return 0
+    made = Path(args.out)
+    build(made, draw, end, moments, spells)
+    print(f"wrote {made} ({made.stat().st_size // 1024} KB)")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(picture, END, (0.0, 5.5, 11.9, 13.2, 16.9, 18.9, 22.9, 26.0, 30.0), BUSY,
+                          about="Draws the animation that opens the CHAP README."))
