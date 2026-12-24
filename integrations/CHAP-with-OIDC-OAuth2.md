@@ -34,15 +34,24 @@ browser never does:
 %%{init: {
   "theme": "base",
   "themeVariables": {
-    "fontSize": "15px",
-    "fontFamily": "Helvetica, Arial, sans-serif",
-    "primaryColor": "#ffffff",
-    "primaryTextColor": "#111111",
-    "primaryBorderColor": "#111111",
-    "lineColor": "#111111",
-    "actorBkg": "#f3f4f6",
-    "actorTextColor": "#111111",
-    "actorBorder": "#111111"
+    "fontSize": "18px",
+    "fontFamily": "Arial, Helvetica",
+    "primaryColor": "#FFFFFF",
+    "primaryTextColor": "#1A1A1C",
+    "primaryBorderColor": "#1A1A1C",
+    "lineColor": "#8A8580",
+    "edgeLabelBackground": "#FFF8F2",
+    "actorBkg": "#1A1A1C",
+    "actorTextColor": "#FFFFFF",
+    "actorBorder": "#1A1A1C",
+    "actorLineColor": "#8A8580",
+    "signalColor": "#1A1A1C",
+    "signalTextColor": "#1A1A1C",
+    "sequenceNumberColor": "#FFFFFF",
+    "labelTextColor": "#1A1A1C",
+    "noteBkgColor": "#FFE3D5",
+    "noteTextColor": "#1A1A1C",
+    "noteBorderColor": "#EA4700"
   }
 }}%%
 sequenceDiagram
@@ -53,18 +62,20 @@ sequenceDiagram
     participant IdP as OpenID provider
     participant C as Coordinator
 
-    D->>D: hold key K: a passkey, or a key kept in the browser
-    D->>IdP: authorisation request: response_type=code,<br/>scope=openid email, state,<br/>code_challenge (S256), nonce = thumbprint(K)
-    IdP->>U: authenticate (password, MFA, ...)
-    IdP-->>D: redirect back with code and state
-    D->>S: POST /api/oidc/token: code, code_verifier, nonce
-    S->>IdP: token endpoint: code, code_verifier<br/>(and the client secret, where one is set)
-    IdP-->>S: ID token
-    S->>S: check the token, its nonce,<br/>and that it is for someone the config names
-    S-->>D: the ID token
-    D->>C: participant.join: type human,<br/>oidc_token, jwks = [pub(K)]
-    C->>C: verify the token, check the URI,<br/>bind the key whose thumbprint is the nonce
-    D->>C: each decision, signed with K
+    rect rgb(255, 248, 242)
+      D->>D: hold key K: a passkey, or a key kept in the browser
+      D->>IdP: authorisation request: response_type=code,<br/>scope=openid email, state,<br/>code_challenge (S256), nonce = thumbprint(K)
+      IdP->>U: authenticate (password, MFA, ...)
+      IdP-->>D: redirect back with code and state
+      D->>S: POST /api/oidc/token: code, code_verifier, nonce
+      S->>IdP: token endpoint: code, code_verifier<br/>(and the client secret, where one is set)
+      IdP-->>S: ID token
+      S->>S: check the token, its nonce,<br/>and that it is for someone the config names
+      S-->>D: the ID token
+      D->>C: participant.join: type human,<br/>oidc_token, jwks = [pub(K)]
+      C->>C: verify the token, check the URI,<br/>bind the key whose thumbprint is the nonce
+      D->>C: each decision, signed with K
+    end
 ```
 
 1. The desk holds a signing key. Where `desk_signing` is `auto`, as in the

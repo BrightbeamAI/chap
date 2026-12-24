@@ -1,14 +1,14 @@
 # The 90-second tour
 
 A solo developer reviews pull requests with Cursor, and the bot flags a warning
-that the developer disagrees with. This page records the exchange in TypeScript
-and Python. The clip shows a similar exchange over a triage bot's draft, in six
-steps and about 23 seconds.
+that the developer disagrees with. The clip follows that review in 23 seconds,
+and the code below records it in TypeScript and Python. The counts in the clip
+and in the report at the end are illustrative.
 [`IN_PRACTICE.md`](../IN_PRACTICE.md#1-the-solo-dev-who-cannot-remember-what-they-overrode)
 tells the developer's story at more length.
 
 <p align="center">
-  <img src="img/hero.gif" alt="A terminal runs the CHAP demo in six steps. A person and a triage agent join a workspace, and a task is created. The agent sends its draft with review.request. The person overrides it with a diff, a rationale and tags. The log is replayed and its hash chain verifies. Two months later, a report on 47 overrides shows false-positive as the most common tag and names framework-pattern as the next thing to fix in the prompt." width="100%">
+  <img src="img/hero.gif" alt="A clip of one review. A person and an agent share a workspace. The agent reviews a pull request, flags an unused parameter as a warning and asks the person to decide. The person lowers it to info, because the parameter follows a framework convention. The four calls join the record and the links between them are checked. Two months later the tags on 47 overrides show a pattern, with 31 marked false-positive, 22 framework-pattern-misread and 8 cosmetic-pref, and the next prompt names the framework pattern as what to fix." width="100%">
 </p>
 
 ## 1. Spin up a workspace

@@ -92,15 +92,24 @@ two MCP tools, `lookup_order` and `carrier_tracking`, while it drafts a reply:
 %%{init: {
   "theme": "base",
   "themeVariables": {
-    "fontSize": "16px",
-    "fontFamily": "Helvetica, Arial, sans-serif",
-    "primaryColor": "#ffffff",
-    "primaryTextColor": "#111111",
-    "primaryBorderColor": "#111111",
-    "lineColor": "#111111",
-    "actorBkg": "#f3f4f6",
-    "actorTextColor": "#111111",
-    "actorBorder": "#111111"
+    "fontSize": "18px",
+    "fontFamily": "Arial, Helvetica",
+    "primaryColor": "#FFFFFF",
+    "primaryTextColor": "#1A1A1C",
+    "primaryBorderColor": "#1A1A1C",
+    "lineColor": "#8A8580",
+    "edgeLabelBackground": "#FFF8F2",
+    "actorBkg": "#1A1A1C",
+    "actorTextColor": "#FFFFFF",
+    "actorBorder": "#1A1A1C",
+    "actorLineColor": "#8A8580",
+    "signalColor": "#1A1A1C",
+    "signalTextColor": "#1A1A1C",
+    "sequenceNumberColor": "#FFFFFF",
+    "labelTextColor": "#1A1A1C",
+    "noteBkgColor": "#FFE3D5",
+    "noteTextColor": "#1A1A1C",
+    "noteBorderColor": "#EA4700"
   }
 }}%%
 sequenceDiagram
@@ -111,14 +120,16 @@ sequenceDiagram
     participant M1 as MCP: orders
     participant M2 as MCP: shipping
 
-    H->>C: task.create (CHAP)
-    C->>A: dispatch (CHAP)
-    A->>M1: tools/call lookup_order (MCP)
-    M1-->>A: order data (MCP)
-    A->>M2: tools/call carrier_tracking (MCP)
-    M2-->>A: tracking data (MCP)
-    A->>C: task.complete with artefact<br/>citing both MCP calls (CHAP)
-    Note over C: chain entry stores<br/>input_hash + output_hash<br/>for each cited call
+    rect rgb(255, 248, 242)
+      H->>C: task.create (CHAP)
+      C->>A: dispatch (CHAP)
+      A->>M1: tools/call lookup_order (MCP)
+      M1-->>A: order data (MCP)
+      A->>M2: tools/call carrier_tracking (MCP)
+      M2-->>A: tracking data (MCP)
+      A->>C: task.complete with artefact<br/>citing both MCP calls (CHAP)
+      Note over C: chain entry stores<br/>input_hash + output_hash<br/>for each cited call
+    end
 ```
 
 ---

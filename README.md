@@ -22,6 +22,7 @@
 
 <p align="center">
   <a href="./START_HERE.md"><strong>Start here</strong></a> ·
+  <a href="#watch">Watch</a> ·
   <a href="#why-chap">Why CHAP</a> ·
   <a href="#concepts">Concepts</a> ·
   <a href="./workspaces/README.md">Workspaces</a> ·
@@ -38,7 +39,7 @@
 
 <p align="center">
   <a href="https://github.com/BrightbeamAI/chap">
-    <img src="./docs/img/star-chap-cta.svg" width="560" alt="Star CHAP on GitHub to help more implementers find and test the protocol">
+    <img src="./docs/img/star-chap-cta.svg" width="560" alt="Star CHAP on GitHub to help more people find and test the protocol">
   </a>
 </p>
 
@@ -46,6 +47,15 @@
 
 <p align="center">
   <img src="docs/img/chap-story.gif" alt="An animation that follows one job. It opens over hundreds of people, agents and services in many small workspaces, and moves into one of them. A service opens the job, an agent asks which date applies, a person answers, the agent hands in a draft, and the person corrects it and says why. Each step joins one record, whose links are then checked. The record goes on to show which kinds of task an agent does well, and each kind of task runs in production, trial or shadow mode to suit. The view moves back over eight kinds of workspace, from the studio to the rehearsal hall, and on to where it began." width="100%">
+</p>
+
+## Watch
+
+Two films introduce CHAP. The first says why the work that people and agents share needs a record, and the second shows how CHAP writes that record down. The [CHAP website](https://brightbeam.works/chap/) has a session to step through, one call at a time.
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=ECGqKo9R7Ng"><img src="docs/img/watch-why-chap.svg" alt="Watch Why CHAP on YouTube. The film runs for two minutes." width="49%"></a>
+  <a href="https://www.youtube.com/watch?v=iPJlNfrCYlc"><img src="docs/img/watch-notation.svg" alt="Watch Notation for the human-agent symphony on YouTube. The film runs for six minutes." width="49%"></a>
 </p>
 
 ## Why CHAP
@@ -62,7 +72,7 @@ Work like this needs a shared workspace, where every worker has a name and a rol
 - CHAP works alongside MCP and A2A. MCP connects agents to tools and A2A connects agents to each other. CHAP records the work that agents share with people and services.
 
 <p align="center">
-  <img src="docs/img/hero-before-after.svg" alt="One question asked of two stacks. A customer disputes a refund that the agent decided last month. Without CHAP, the answer is spread across six tools: OpenAI logs that expired after 30 days, a Zendesk thread with only the final reply, a Slack channel that scrolled past, Linear comments with no reason recorded, a webhook tail whose keys were rotated and a Notion runbook that went stale. Answering takes about 45 minutes. With CHAP, three hash-linked entries hold the answer: task.create, the artefact and decide.override with the reason. One audit.read call returns them in 30 seconds, and the record verifies every link." width="100%">
+  <img src="docs/img/hero-before-after.svg" alt="A customer asks how a refund was decided last month. Without CHAP there are six places to look, and none of them holds the reason. The model logs expired after 30 days, the support thread has only the final reply, the team chat has scrolled past, the tracker has no reason recorded, the webhook log's keys were rotated and the runbook is out of date. With CHAP, one call returns every step in order, from the customer's request in task.create and the agent's draft in task.complete to what a person changed and why in decide.override. The links between the entries are checked." width="100%">
 </p>
 
 ## Concepts
@@ -99,14 +109,14 @@ Both coordinators implement Core and every profile, and a new workspace advertis
 The override envelope records a reviewer's change to an agent's output. The figure explains each field.
 
 <p align="center">
-  <img src="docs/img/override-anatomy.svg" alt="A decide.override envelope with a note on each field. The task_id links to the review, from names the reviewer and logical_id survives revision. The intent_preserved field separates refining overrides from substituting ones. The diff is an RFC 6902 JSON Patch, the rationale gives the reason, and the tags are words the team has agreed." width="100%">
+  <img src="docs/img/override-anatomy.svg" alt="A decide.override call with a note beside each field. The task_id names the task under review, from says who decided, and logical_id says what the work is about and stays the same on every revision. The intent_preserved field is true when the person keeps what the agent decided. The diff is the change as an RFC 6902 JSON Patch, the rationale says why it was made, and the tags are words the team agreed, which can be counted." width="100%">
 </p>
 
 `intent_preserved` separates a refining override, which keeps the agent's decision and rewrites its wording, from a substituting one, which decides differently. `tags` come from a small vocabulary that a team agrees on and counts by later. [`ABOUT.md`](./ABOUT.md#the-override-envelope) says what these two fields can show you.
 
 ## Status
 
-CHAP 0.3 is a public draft, made up of a small Core and optional profiles ([`SPECIFICATION.md`](./SPECIFICATION.md)). A fuzzer checks that its two reference coordinators, in TypeScript and Python, answer and log alike. Before 1.0 a minor release may break things, and its changelog lists each break with a migration. [`ABOUT.md`](./ABOUT.md#status) says what is built so far, and [`ROADMAP.md`](./ROADMAP.md) sets out the milestones to 1.0.
+CHAP 0.3.5 is a public draft, made up of a small Core and optional profiles ([`SPECIFICATION.md`](./SPECIFICATION.md)). A fuzzer checks that its two reference coordinators, in TypeScript and Python, answer and log alike. Before 1.0 a minor release may break things, and its changelog lists each break with a migration. [`ABOUT.md`](./ABOUT.md#status) says what is built so far, and [`ROADMAP.md`](./ROADMAP.md) sets out the milestones to 1.0.
 
 ## Read this next
 

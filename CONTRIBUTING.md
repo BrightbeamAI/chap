@@ -135,9 +135,11 @@ In reference code:
 - Depend on nothing beyond a JCS library, an Ed25519 library and a JSON Schema
   validator. Adding a dependency requires justification.
 
-Commit the Mermaid source of each diagram under `diagrams/` and embed it in
-the prose. Start the source with a high-contrast theme block, so that fonts,
-line weights and colours are legible at presentation scale.
+Write a diagram as a Mermaid block in the page that uses it, and start it with
+the theme block of the diagrams in [ARCHITECTURE.md](./ARCHITECTURE.md), which
+stays legible at presentation scale and on a dark page. The figures and clips
+in `docs/img` are drawn by the scripts in `docs/casts`. To change one, change
+its script and run it.
 
 ---
 
@@ -152,11 +154,11 @@ If your change breaks an existing client or a stored log, say so in
 [CHANGELOG.md](./CHANGELOG.md) under "Unreleased", with a migration. The
 change ships in the next minor release, which lists it under "Breaking".
 
-Releases are tagged `vX.Y.Z`. The protocol packages share one version, which
-CI checks with `scripts/check-versions.mjs`. To prepare a release, run
-`node scripts/check-versions.mjs --set X.Y.Z`, then
-`node packages/create-chap-app/scripts/released-copies.mjs`, which records the
-files the last release's templates wrote so that `create-chap-app upgrade` can
+Releases are tagged `vX.Y.Z`. Every package carries that version, and CI
+checks each place it is written with `scripts/check-versions.mjs`. To prepare
+a release, run `node scripts/check-versions.mjs --set X.Y.Z`, then `node
+packages/create-chap-app/scripts/released-copies.mjs`, which records the files
+the last release's templates wrote so that `create-chap-app upgrade` can
 recognise them.
 
 [ROADMAP.md](./ROADMAP.md#what-10-promises) sets out what 1.0 requires. Until

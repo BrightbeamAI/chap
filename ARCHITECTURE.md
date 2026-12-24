@@ -17,23 +17,22 @@ CHAP holds the workspace in the middle.
 %%{init: {
   "theme": "base",
   "themeVariables": {
-    "fontSize": "22px",
-    "fontFamily": "Arial, Helvetica, sans-serif",
-    "primaryColor": "#ffffff",
-    "primaryTextColor": "#1a1a1c",
-    "primaryBorderColor": "#1a1a1c",
-    "lineColor": "#1a1a1c",
-    "secondaryColor": "#f5f5f7",
-    "tertiaryColor": "#FFF8F2"
+    "fontSize": "20px",
+    "fontFamily": "Arial, Helvetica",
+    "primaryColor": "#FFFFFF",
+    "primaryTextColor": "#1A1A1C",
+    "primaryBorderColor": "#1A1A1C",
+    "lineColor": "#8A8580",
+    "edgeLabelBackground": "#FFF8F2"
   },
   "flowchart": { "curve": "linear", "nodeSpacing": 70, "rankSpacing": 90 }
 }}%%
 flowchart LR
-    classDef human  fill:#FFF8F2,stroke:#1a1a1c,stroke-width:2px,color:#1a1a1c
-    classDef agent  fill:#FFE7DD,stroke:#EA4700,stroke-width:2px,color:#5a1500
-    classDef coord  fill:#EA4700,stroke:#C73D00,stroke-width:2px,color:#ffffff
-    classDef tool   fill:#E8F1ED,stroke:#1f5b39,stroke-width:2px,color:#0a3a1c
-    classDef peer   fill:#EDE0F2,stroke:#6a3d8a,stroke-width:2px,color:#3b0e63
+    classDef human fill:#1A1A1C,stroke:#1A1A1C,stroke-width:2px,color:#FFFFFF
+    classDef agent fill:#FF8247,stroke:#BC3900,stroke-width:2px,color:#1A1A1C
+    classDef coord fill:#FFFFFF,stroke:#1A1A1C,stroke-width:4px,color:#1A1A1C
+    classDef tool fill:#F6EEE8,stroke:#B9AEA5,stroke-width:2px,color:#1A1A1C
+    classDef peer fill:#FFE3D5,stroke:#EA4700,stroke-width:2px,color:#1A1A1C
 
     H1["Human<br/>Reviewer"]:::human
     H2["Human<br/>Approver"]:::human
@@ -63,11 +62,12 @@ produce artefacts, and participants send messages.
   "theme": "base",
   "themeVariables": {
     "fontSize": "20px",
-    "fontFamily": "Arial, Helvetica, sans-serif",
-    "primaryColor": "#FFF8F2",
-    "primaryTextColor": "#1a1a1c",
-    "primaryBorderColor": "#1a1a1c",
-    "lineColor": "#4f4f52"
+    "fontFamily": "Arial, Helvetica",
+    "primaryColor": "#FFFFFF",
+    "primaryTextColor": "#1A1A1C",
+    "primaryBorderColor": "#1A1A1C",
+    "lineColor": "#8A8580",
+    "edgeLabelBackground": "#FFF8F2"
   }
 }}%%
 classDiagram
@@ -170,17 +170,12 @@ exhaustive transition table.
   "theme": "base",
   "themeVariables": {
     "fontSize": "20px",
-    "fontFamily": "Arial, Helvetica, sans-serif",
-    "primaryColor": "#FFE7DD",
-    "primaryTextColor": "#1a1a1c",
-    "primaryBorderColor": "#EA4700",
-    "secondaryColor": "#FFF8F2",
-    "secondaryTextColor": "#1a1a1c",
-    "secondaryBorderColor": "#1a1a1c",
-    "tertiaryColor": "#FFF8F2",
-    "tertiaryTextColor": "#1a1a1c",
-    "tertiaryBorderColor": "#1a1a1c",
-    "lineColor": "#4f4f52"
+    "fontFamily": "Arial, Helvetica",
+    "primaryColor": "#FFFFFF",
+    "primaryTextColor": "#1A1A1C",
+    "primaryBorderColor": "#1A1A1C",
+    "lineColor": "#8A8580",
+    "edgeLabelBackground": "#FFF8F2"
   }
 }}%%
 stateDiagram-v2
@@ -233,25 +228,26 @@ entries are linked by hash when the chain is on.
   "theme": "base",
   "themeVariables": {
     "fontSize": "20px",
-    "fontFamily": "Arial, Helvetica, sans-serif",
-    "primaryColor": "#ffffff",
-    "primaryTextColor": "#1a1a1c",
-    "primaryBorderColor": "#1a1a1c",
-    "lineColor": "#4f4f52"
+    "fontFamily": "Arial, Helvetica",
+    "primaryColor": "#FFFFFF",
+    "primaryTextColor": "#1A1A1C",
+    "primaryBorderColor": "#1A1A1C",
+    "lineColor": "#8A8580",
+    "edgeLabelBackground": "#FFF8F2"
   },
   "flowchart": { "curve": "linear", "nodeSpacing": 50, "rankSpacing": 50, "padding": 16 }
 }}%%
 flowchart TB
-    classDef entry  fill:#FFF8F2,stroke:#1a1a1c,stroke-width:2px,color:#1a1a1c
-    classDef chkpt  fill:#EA4700,stroke:#C73D00,stroke-width:2.5px,color:#ffffff
-    classDef anchor fill:#FFE7DD,stroke:#EA4700,stroke-width:2px,color:#5a1500
+    classDef entry fill:#FFFFFF,stroke:#1A1A1C,stroke-width:2px,color:#1A1A1C
+    classDef chkpt fill:#FFE3D5,stroke:#EA4700,stroke-width:2px,stroke-dasharray:6 5,color:#1A1A1C
+    classDef anchor fill:#F6EEE8,stroke:#B9AEA5,stroke-width:2px,color:#1A1A1C
 
-    E0["<b>entry 0</b> · genesis"]:::entry
-    E1["<b>entry 1</b> · task.create"]:::entry
-    E2["<b>entry 2</b> · task.update"]:::entry
-    E3["<b>entry 3</b> · task.complete"]:::entry
-    E4["<b>entry 4</b> · review.request"]:::entry
-    E5["<b>entry 5</b> · decide.approve"]:::entry
+    E0["<b>entry 0</b><br/>workspace.create"]:::entry
+    E1["<b>entry 1</b><br/>task.create"]:::entry
+    E2["<b>entry 2</b><br/>task.update"]:::entry
+    E3["<b>entry 3</b><br/>task.complete"]:::entry
+    E4["<b>entry 4</b><br/>review.request"]:::entry
+    E5["<b>entry 5</b><br/>decide.approve"]:::entry
     CK["<b>checkpoint</b><br/>specified and unbuilt"]:::chkpt
     AN["<b>external anchor</b>"]:::anchor
 
@@ -282,19 +278,20 @@ Withholding shadow output is the deployment's job.
 %%{init: {
   "theme": "base",
   "themeVariables": {
-    "fontSize": "22px",
-    "fontFamily": "Arial, Helvetica, sans-serif",
-    "primaryColor": "#ffffff",
-    "primaryTextColor": "#1a1a1c",
-    "primaryBorderColor": "#1a1a1c",
-    "lineColor": "#1a1a1c"
+    "fontSize": "20px",
+    "fontFamily": "Arial, Helvetica",
+    "primaryColor": "#FFFFFF",
+    "primaryTextColor": "#1A1A1C",
+    "primaryBorderColor": "#1A1A1C",
+    "lineColor": "#8A8580",
+    "edgeLabelBackground": "#FFF8F2"
   },
   "flowchart": { "curve": "linear", "nodeSpacing": 70, "rankSpacing": 90, "padding": 22 }
 }}%%
 flowchart TB
-    classDef mode  fill:#FFE7DD,stroke:#EA4700,stroke-width:2px,color:#5a1500
-    classDef ok    fill:#E8F1ED,stroke:#1f5b39,stroke-width:2px,color:#0a3a1c
-    classDef block fill:#1a1a1c,stroke:#1a1a1c,stroke-width:2px,color:#ffffff
+    classDef mode fill:#FFFFFF,stroke:#1A1A1C,stroke-width:2px,color:#1A1A1C
+    classDef ok fill:#E3F2E9,stroke:#1B7F4B,stroke-width:2px,color:#1A1A1C
+    classDef block fill:#1A1A1C,stroke:#1A1A1C,stroke-width:2px,color:#FFFFFF
 
     IN["task.create or control.supersede<br/>mode = X"]:::mode
     CHK{"X ≤ workspace<br/>mode_ceiling?"}
@@ -326,18 +323,23 @@ the diff, the rationale and tags.
 %%{init: {
   "theme": "base",
   "themeVariables": {
-    "fontSize": "22px",
-    "fontFamily": "Arial, Helvetica, sans-serif",
-    "primaryColor": "#ffffff",
-    "primaryTextColor": "#1a1a1c",
-    "primaryBorderColor": "#1a1a1c",
-    "lineColor": "#1a1a1c",
-    "actorBkg": "#EA4700",
-    "actorTextColor": "#ffffff",
-    "actorBorder": "#C73D00",
-    "labelTextColor": "#1a1a1c",
-    "noteBkgColor": "#FFF8F2",
-    "noteTextColor": "#1a1a1c",
+    "fontSize": "18px",
+    "fontFamily": "Arial, Helvetica",
+    "primaryColor": "#FFFFFF",
+    "primaryTextColor": "#1A1A1C",
+    "primaryBorderColor": "#1A1A1C",
+    "lineColor": "#8A8580",
+    "edgeLabelBackground": "#FFF8F2",
+    "actorBkg": "#1A1A1C",
+    "actorTextColor": "#FFFFFF",
+    "actorBorder": "#1A1A1C",
+    "actorLineColor": "#8A8580",
+    "signalColor": "#1A1A1C",
+    "signalTextColor": "#1A1A1C",
+    "sequenceNumberColor": "#FFFFFF",
+    "labelTextColor": "#1A1A1C",
+    "noteBkgColor": "#FFE3D5",
+    "noteTextColor": "#1A1A1C",
     "noteBorderColor": "#EA4700"
   }
 }}%%
@@ -347,14 +349,16 @@ sequenceDiagram
     participant C as Coordinator
     participant H as Human (Reviewer)
 
-    A->>C: task.complete (draft output)
-    A->>C: review.request (draft artefact, to: reviewer)
-    H->>C: audit.read (finds the request)
-    H->>H: edits the draft locally
-    H->>C: decide.override<br/>(diff + rationale + tags)
-    C->>C: produce override artefact<br/>+ append to the log
-    A->>C: audit.read (finds the override)
-    Note over C: override artefact keeps<br/>the original draft in<br/>"based_on_artefact"
+    rect rgb(255, 248, 242)
+      A->>C: task.complete (draft output)
+      A->>C: review.request (draft artefact, to: reviewer)
+      H->>C: audit.read (finds the request)
+      H->>H: edits the draft locally
+      H->>C: decide.override<br/>(diff + rationale + tags)
+      C->>C: produce override artefact<br/>+ append to the log
+      A->>C: audit.read (finds the override)
+      Note over C: override artefact keeps<br/>the original draft in<br/>"based_on_artefact"
+    end
 ```
 
 Without CHAP, all anyone knows of an override is that a person changed
@@ -375,15 +379,24 @@ lead vetoes it.
 %%{init: {
   "theme": "base",
   "themeVariables": {
-    "fontSize": "22px",
-    "fontFamily": "Arial, Helvetica, sans-serif",
-    "primaryColor": "#ffffff",
-    "primaryTextColor": "#1a1a1c",
-    "primaryBorderColor": "#1a1a1c",
-    "lineColor": "#1a1a1c",
-    "actorBkg": "#EA4700",
-    "actorTextColor": "#ffffff",
-    "actorBorder": "#C73D00"
+    "fontSize": "18px",
+    "fontFamily": "Arial, Helvetica",
+    "primaryColor": "#FFFFFF",
+    "primaryTextColor": "#1A1A1C",
+    "primaryBorderColor": "#1A1A1C",
+    "lineColor": "#8A8580",
+    "edgeLabelBackground": "#FFF8F2",
+    "actorBkg": "#1A1A1C",
+    "actorTextColor": "#FFFFFF",
+    "actorBorder": "#1A1A1C",
+    "actorLineColor": "#8A8580",
+    "signalColor": "#1A1A1C",
+    "signalTextColor": "#1A1A1C",
+    "sequenceNumberColor": "#FFFFFF",
+    "labelTextColor": "#1A1A1C",
+    "noteBkgColor": "#FFE3D5",
+    "noteTextColor": "#1A1A1C",
+    "noteBorderColor": "#EA4700"
   }
 }}%%
 sequenceDiagram
@@ -393,17 +406,19 @@ sequenceDiagram
     participant H2 as Human (Security)
     participant H3 as Human (Product)
 
-    H1->>C: deliberate.open (ship hotfix?<br/>rule, weights, veto, to: H1 H2 H3)
-    H1->>C: deliberate.comment ("risk seems low")
-    H2->>C: deliberate.comment ("CVE-2026-1234 still open")
-    H3->>C: deliberate.comment ("CSAT impact significant")
-    H1->>C: deliberate.vote (yea)
-    H3->>C: deliberate.vote (yea)
-    H2->>C: deliberate.vote (nay, veto)
-    H1->>C: deliberate.close
-    C->>C: rule: weighted_vote_with_veto<br/>→ outcome: rejected
-    C-->>H1: outcome + tally
-    Note over H2,H3: read the entries<br/>with audit.read
+    rect rgb(255, 248, 242)
+      H1->>C: deliberate.open (ship hotfix?<br/>rule, weights, veto, to: H1 H2 H3)
+      H1->>C: deliberate.comment ("risk seems low")
+      H2->>C: deliberate.comment ("CVE-2026-1234 still open")
+      H3->>C: deliberate.comment ("CSAT impact significant")
+      H1->>C: deliberate.vote (yea)
+      H3->>C: deliberate.vote (yea)
+      H2->>C: deliberate.vote (nay, veto)
+      H1->>C: deliberate.close
+      C->>C: rule: weighted_vote_with_veto<br/>→ outcome: rejected
+      C-->>H1: outcome + tally
+      Note over H2,H3: read the entries<br/>with audit.read
+    end
 ```
 
 Each `deliberate.open` sets the decision rule. `deliberation/1.0` accepts
@@ -423,21 +438,25 @@ A deployment can compose all three protocols.
   "theme": "base",
   "themeVariables": {
     "fontSize": "20px",
-    "fontFamily": "Arial, Helvetica, sans-serif",
-    "primaryColor": "#ffffff",
-    "primaryTextColor": "#1a1a1c",
-    "primaryBorderColor": "#1a1a1c",
-    "lineColor": "#4f4f52"
+    "fontFamily": "Arial, Helvetica",
+    "primaryColor": "#FFFFFF",
+    "primaryTextColor": "#1A1A1C",
+    "primaryBorderColor": "#1A1A1C",
+    "lineColor": "#8A8580",
+    "edgeLabelBackground": "#FFF8F2",
+    "clusterBkg": "#FFF8F2",
+    "clusterBorder": "#DCCFC4",
+    "titleColor": "#1A1A1C"
   },
   "flowchart": { "curve": "linear", "nodeSpacing": 50, "rankSpacing": 60, "padding": 16 }
 }}%%
 flowchart TB
-    classDef human fill:#FFF8F2,stroke:#1a1a1c,stroke-width:2px,color:#1a1a1c
-    classDef agent fill:#FFE7DD,stroke:#EA4700,stroke-width:2px,color:#5a1500
-    classDef coord fill:#EA4700,stroke:#C73D00,stroke-width:2.5px,color:#ffffff
-    classDef tool  fill:#E8F1ED,stroke:#1f5b39,stroke-width:2px,color:#0a3a1c
-    classDef bridge fill:#EDE0F2,stroke:#6a3d8a,stroke-width:2px,color:#3b0e63
-    classDef ext   fill:#FFF3E0,stroke:#C76B00,stroke-width:2px,color:#5a3500
+    classDef human fill:#1A1A1C,stroke:#1A1A1C,stroke-width:2px,color:#FFFFFF
+    classDef agent fill:#FF8247,stroke:#BC3900,stroke-width:2px,color:#1A1A1C
+    classDef coord fill:#FFFFFF,stroke:#1A1A1C,stroke-width:4px,color:#1A1A1C
+    classDef tool fill:#F6EEE8,stroke:#B9AEA5,stroke-width:2px,color:#1A1A1C
+    classDef bridge fill:#FFFFFF,stroke:#1A1A1C,stroke-width:2px,color:#1A1A1C
+    classDef ext fill:#FFE3D5,stroke:#EA4700,stroke-width:2px,color:#1A1A1C
 
     subgraph WS["<b>CHAP Workspace</b>"]
       H["Human"]:::human
@@ -495,20 +514,22 @@ in trust and operation.
   "theme": "base",
   "themeVariables": {
     "fontSize": "20px",
-    "fontFamily": "Arial, Helvetica, sans-serif",
-    "primaryColor": "#ffffff",
-    "primaryTextColor": "#1a1a1c",
-    "primaryBorderColor": "#1a1a1c",
-    "lineColor": "#4f4f52",
+    "fontFamily": "Arial, Helvetica",
+    "primaryColor": "#FFFFFF",
+    "primaryTextColor": "#1A1A1C",
+    "primaryBorderColor": "#1A1A1C",
+    "lineColor": "#8A8580",
+    "edgeLabelBackground": "#FFF8F2",
     "clusterBkg": "#FFF8F2",
-    "clusterBorder": "#1a1a1c"
+    "clusterBorder": "#DCCFC4",
+    "titleColor": "#1A1A1C"
   },
   "flowchart": { "curve": "linear", "nodeSpacing": 50, "rankSpacing": 60, "padding": 18 }
 }}%%
 flowchart TB
-    classDef coord fill:#EA4700,stroke:#C73D00,stroke-width:2.5px,color:#ffffff
-    classDef part  fill:#FFF8F2,stroke:#1a1a1c,stroke-width:2px,color:#1a1a1c
-    classDef peer  fill:#EDE0F2,stroke:#6a3d8a,stroke-width:2px,color:#3b0e63
+    classDef coord fill:#FFFFFF,stroke:#1A1A1C,stroke-width:4px,color:#1A1A1C
+    classDef part fill:#1A1A1C,stroke:#1A1A1C,stroke-width:2px,color:#FFFFFF
+    classDef peer fill:#FFE3D5,stroke:#EA4700,stroke-width:2px,color:#1A1A1C
 
     subgraph T1["<b>1. Coordinator-mediated</b>"]
       direction LR
