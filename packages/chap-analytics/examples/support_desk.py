@@ -1,25 +1,24 @@
 """
-A week at a support desk, as the analytics layer sees it.
+A week at a support desk, read from its audit log.
 
-An agent drafts replies to customer tickets and three people review them. Over the
-week they approve most, correct some and send a few back. One declares a
-conflict of interest, work changes hands at a shift change, the agent asks two
-questions and gets one answer, a policy exception goes to a vote, and one
+An agent drafts replies to customers' tickets and three people review them.
+They approve most, correct some and send a few back. One person declares a
+conflict of interest, and work changes hands at a shift change. The agent asks
+two questions and gets one answer. A policy exception goes to a vote, and one
 ticket is escalated to legal. Every one of those actions is a CHAP envelope.
-This script generates the week with ``chap_analytics.sample``, reads the chain
-back both ways, and prints the analyses the tables make routine.
+This script generates the week with ``chap_analytics.sample``, reads the log
+back both ways and prints the analyses the tables make routine.
 
-Each section is a count or a median, with a line on what it is for. The
-sample is small and the script says so. A week of ordinary review work produced
-all of it as a side effect.
+Each section is a count or a median, with a line on what it is for. One week
+is a small sample, and the script says so.
 
     pip install 'chap-analytics[coordinator]'
     python support_desk.py
     python support_desk.py --export week.json   # the audit.read result, for from_json()
     python support_desk.py --report week.html   # the standalone interactive report
 
-The last section prints the briefs: every decision in the roadmap's table,
-answered in a sentence with the number, its interval and what it supports.
+The last section prints the briefs. Each answers one question in a sentence,
+with the number, its interval and what it supports.
 
 The workspace is generated on a simulated clock, so the output reflects the
 coordinator that is installed and is the same for the same seed.
@@ -56,18 +55,18 @@ def report(f: Frames) -> None:  # noqa: C901 - one block per section
     print(f"\n{len(tasks)} tasks: " + ", ".join(f"{n} {k}" for k, n in kinds.items())
           + f". {int(tasks['settled'].sum())} settled, {int((~tasks['settled']).sum())} still open; "
           f"{decisions['reviewer'].nunique()} people decided.")
-    print("Counts and medians only. A week is too little for a confidence interval.")
+    print("The sections give counts and medians. A week holds too little for a confidence interval.")
 
     section("1. How the week ended",
-            "The overridden share is the supervision signal. The rest is throughput.")
+            "The overridden share says how often people corrected the agent.")
     show(drafts["outcome"].value_counts().rename_axis("outcome").reset_index(name="tasks"))
 
     section("2. What reviewers keep correcting",
-            "A field that dominates is a prompt to revise.")
-    show(f.patch_ops.groupby("top_path").size().rename("corrections").reset_index())
+            "The field at the top is where to look in the output first.")
+    show(f.patch_ops["top_path"].value_counts().rename_axis("top_path").reset_index(name="corrections"))
 
     section("3. Why they corrected it",
-            "The top tag names the next prompt change. A policy reference names the policy the prompt should cite.")
+            "The top tag suggests the next change to the prompt. A policy reference names the policy the prompt should cite.")
     tags = overrides.explode("tags")["tags"].value_counts().rename_axis("tag").reset_index(name="overrides")
     show(tags)
     refs = overrides.explode("policy_refs")["policy_refs"].dropna()
@@ -81,17 +80,17 @@ def report(f: Frames) -> None:  # noqa: C901 - one block per section
     show(split.value_counts().rename_axis("edit").reset_index(name="overrides"))
 
     section("5. Does the agent's confidence mean anything?",
-            "Overridden drafts should be the less confident ones. Otherwise the thresholds are decoration.")
+            "If it does, the overridden drafts are the less confident ones, and a threshold on confidence is worth setting.")
     judged = drafts[drafts["outcome"].isin(["approved", "overridden"]) & drafts["confidence"].notna()]
     by = (judged.groupby("outcome")["confidence"].agg(["count", "median", "min", "max"]).round(2)
           .rename(columns={"count": "n"}).reset_index())
     show(by)
-    print("\n  Reliability diagrams and a Brier score are stage 3 of the roadmap. With a "
-          "week of data the two medians are what can be said.")
+    print("\n  A week holds too few decisions for more than two medians. With a quarter of "
+          "work, stats.calibration gives the reliability table and the Brier score.")
 
     section("6. The reviewers",
-            "A reviewer who overrides far more than the others is either stricter or getting the harder work. "
-            "Separating the two is stage 3 of the roadmap.")
+            "A reviewer who overrides far more than the others may be stricter, or may be getting the harder work. "
+            "With more decisions, models.reviewer_severity separates the two.")
     league = f.participants[f.participants["kind"] == "human"][
         ["participant", "n_decisions", "n_overrides", "n_abstentions"]].copy()
     lat = decisions.groupby("reviewer")["latency_s"].median().div(60).round(0).rename("median_minutes")
@@ -99,7 +98,7 @@ def report(f: Frames) -> None:  # noqa: C901 - one block per section
     show(league)
 
     section("7. Time to a decision",
-            "Elapsed time rather than effort. Open work is censored.")
+            "The time from opening a review to its decision, which includes the time nobody was looking. Open work is left out.")
     final = decisions[decisions["is_final"]]["latency_s"].div(60)
     print(f"  {len(final)} reviews settled; median {final.median():.0f} min, "
           f"90th percentile {final.quantile(0.9):.0f} min.")
@@ -110,7 +109,7 @@ def report(f: Frames) -> None:  # noqa: C901 - one block per section
           f"from its own opening.")
 
     section("8. Questions and handoffs",
-            "A lapse means the agent's default stood unreviewed. A declined handoff means the proposer misread who should take the work.")
+            "A lapsed question went ahead on the agent's default, unread. A declined handoff went to someone who would not take the work.")
     w = f.whispers
     print(f"  Whispers asked: {len(w)}, answered {int(w['answered'].sum())}, lapsed {int(w['lapsed'].sum())}"
           + (f"; median response {w['response_s'].median() / 60:.0f} min." if w["answered"].any() else "."))
@@ -127,8 +126,8 @@ def report(f: Frames) -> None:  # noqa: C901 - one block per section
 
 def compare_reads(state: Frames, envelopes: Frames) -> None:
     section("9. The same tables from audit.read alone",
-            "An MCP client holds the envelopes. Everything above is available to it, "
-            "and the rows whose id is inferred say so.")
+            "An MCP client reads the envelopes and nothing else. Every section above works from them, "
+            "and a row whose id is inferred says so.")
     same = (state.tasks["outcome"].value_counts().to_dict()
             == envelopes.tasks["outcome"].value_counts().to_dict())
     print(f"  Outcome counts identical across the two reads: {same}")
@@ -142,7 +141,7 @@ def compare_reads(state: Frames, envelopes: Frames) -> None:
 
 def show_redaction(coord, intact: Frames) -> None:
     section("10. With the content redacted",
-            "Whoever runs the analysis can be kept from the customer's message. The shape survives.")
+            "The analysis can run without showing anyone a customer's message. The counts, the tags and the paths stay.")
     red = frames(from_coordinator(coord, workspace=WORKSPACE, redact=redact_artefacts))
     print(f"  Overrides: {len(red.overrides)} redacted, {len(intact.overrides)} intact")
     print(f"  Patch paths kept: {sorted(red.patch_ops['top_path'].unique())}")
@@ -155,9 +154,8 @@ def show_briefs(f: Frames) -> None:
     from chap_analytics import briefs
 
     section("The briefs",
-            "Every decision in the roadmap's table, answered in a sentence. A week is a small sample, and each "
-            "brief says so where it matters; the same call on a quarter gives the same sentences with the "
-            "intervals closed in.")
+            "One question each, answered in a sentence. Where a week is too small a sample to act on, the brief "
+            "says so. The same call on a quarter of work gives narrower intervals.")
     for b in briefs.everything(f):
         flag = "" if b.sufficient else "  (too few rows to act on)"
         print(f"{b.title}{flag}\n  {b.headline}\n  -> {b.decision}\n")

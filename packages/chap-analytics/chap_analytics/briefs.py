@@ -291,9 +291,17 @@ def agreement(f: Frames) -> Brief:
     parts, head = [], ""
     if not a.empty:
         row = a.iloc[0]
-        head = (f"On {int(row['n_passes'])} passes two reviewers decided, kappa is {row['kappa']:.2f} "
-                f"(observed agreement {_pct(row['agreement_observed'])}).")
-        parts.append("These are passes a first reviewer accepted, since a correction settles a pass; kappa here says "
+        n = int(row["n_passes"])
+        if pd.isna(row["kappa"]):
+            # Chance alone would give full agreement when every decision is
+            # the same one, so kappa has no value here.
+            head = (f"On {n} {'pass' if n == 1 else 'passes'} two reviewers decided, every decision was the same "
+                    f"(observed agreement {_pct(row['agreement_observed'])}). Kappa compares agreement with chance "
+                    "and has no value when there is only one decision to compare.")
+        else:
+            head = (f"On {n} passes two reviewers decided, kappa is {row['kappa']:.2f} "
+                    f"(observed agreement {_pct(row['agreement_observed'])}).")
+        parts.append("These are passes a first reviewer accepted, since a correction settles a pass. The figure says "
                      "how often the next reviewer agreed with an acceptance.")
         if not pairs.empty:
             low = pairs.sort_values("kappa").iloc[0]
@@ -303,8 +311,9 @@ def agreement(f: Frames) -> Brief:
     if not v.empty:
         vr = v.iloc[0]
         nd = int(vr['n_deliberations'])
-        vote_line = (f"Across {nd} deliberation{'s' if nd != 1 else ''} with {int(vr['voters'])} voters, "
-                     f"kappa on the votes is {vr['kappa']:.2f}.")
+        across = f"Across {nd} deliberation{'s' if nd != 1 else ''} with {int(vr['voters'])} voters, "
+        vote_line = across + ("every vote was the same." if pd.isna(vr["kappa"])
+                              else f"kappa on the votes is {vr['kappa']:.2f}.")
         if head:
             parts.append(vote_line)
         else:

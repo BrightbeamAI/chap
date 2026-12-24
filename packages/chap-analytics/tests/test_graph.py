@@ -179,6 +179,19 @@ def test_who_was_asked_comes_from_the_envelopes(desk, g):
             assert sum(1 for e in q.edges if e.type == "asked_to" and e.source == n.id) == 2
 
 
+def test_a_task_completed_without_review_has_no_review_node():
+    f = frames(support_desk())
+    unreviewed = set(f.tasks[f.tasks["outcome"] == "completed_without_review"]["task_id"])
+    assert unreviewed
+    g = graph.build(f)
+    reviewed = {e.target for e in g.edges if e.type == "reviews"}
+    assert not unreviewed & reviewed
+    # Every pass the replay counts is a node: decided, waiting, or closed by
+    # an escalation, a cancellation or a supersession.
+    passes = [n for n in g.nodes.values() if n.type == "review"]
+    assert len(passes) == int(f.tasks["n_reviews"].sum())
+
+
 def test_a_fulfils_claim_on_the_wire_reaches_the_graph():
     # SPECIFICATION 9.4 puts `fulfils` on the artefact, so a producer writes it
     # into the output a task.complete carries, which is what the wrap helper

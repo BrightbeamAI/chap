@@ -129,6 +129,34 @@ def test_agreement_brief_does_not_call_high_agreement_ambiguous(busy):
     assert "agree on nearly every shared pass" in a.decision or "consistently" in a.decision
 
 
+def test_agreement_brief_says_so_when_every_decision_was_the_same():
+    from chap_analytics import from_coordinator
+    from chap_coordinator import Coordinator, CoordinatorOptions
+    coord = Coordinator(CoordinatorOptions(default_profiles=["core/1.0", "review/1.0"]))
+
+    def call(method, actor="human:ana", **params):
+        res = coord.dispatch({"jsonrpc": "2.0", "id": method, "method": method,
+                              "params": {"workspace": "w", "from": actor, **params}})
+        assert "error" not in res, res
+        return res["result"]
+
+    call("workspace.create")
+    for uri in ("human:ana", "human:ben"):
+        call("participant.join", uri, type="human")
+    call("participant.join", "agent:drafter", type="agent")
+    for n in range(3):
+        t = call("task.create", kind="draft", assignee="agent:drafter", input={"n": n})["task_id"]
+        call("review.request", "agent:drafter", task_id=t, artefact={"n": n},
+             to=["human:ana", "human:ben"], rule="quorum:2")
+        call("decide.approve", "human:ana", task_id=t)
+        call("decide.approve", "human:ben", task_id=t)
+    same = frames(from_coordinator(coord, "w"))
+    assert stats.agreement(same)["kappa"].isna().all()
+    a = briefs.agreement(same)
+    assert "On 3 passes two reviewers decided, every decision was the same" in a.headline
+    assert "nan" not in f"{a.headline} {a.text} {a.decision}"
+
+
 def test_coverage_and_duties_briefs_flag_an_unwatched_workspace():
     unwatched = frames(synthetic(0, tasks=40, delegator_reviews=True))
     c = briefs.coverage(unwatched)

@@ -1,14 +1,13 @@
 """
-Regenerate the pictures in docs/images from the package itself.
+Regenerate the pictures in docs/images, and docs/example_report.html, from the package itself.
 
     pip install 'chap-analytics[coordinator,viz]'
     python docs/build_images.py
 
 Every chart comes from ``charts.everything`` over a synthetic workspace with
-known truth, so the pictures show what the package draws rather than a
-mock-up. The ontology diagram is generated from the declared node and edge
-types. The report screenshot is taken by hand from ``report.write`` on the
-same workspace, because it needs a browser.
+known truth, so the pictures show what the package draws. The ontology diagram
+is generated from the declared node and edge types. ``images/report.png`` is a
+screenshot of the example report, taken by hand because it needs a browser.
 """
 from __future__ import annotations
 
@@ -65,10 +64,9 @@ def main(out_dir: str = IMAGES) -> None:
     with open(os.path.join(out_dir, "ontology.svg"), "w", encoding="utf-8") as fh:
         fh.write(graph.ontology_svg())
     print("wrote", os.path.join(out_dir, "ontology.svg"))
-    build = os.path.join(HERE, "..", "build")
-    os.makedirs(build, exist_ok=True)
-    path = report.write(f, os.path.join(build, "example_report.html"), title="Synthetic workspace, one quarter")
-    print("wrote", path, "(open it in a browser; images/report.png is a screenshot of it)")
+    # Pictures sent to another folder take the report with them.
+    folder = HERE if os.path.abspath(out_dir) == IMAGES else out_dir
+    print("wrote", report.write(f, os.path.join(folder, "example_report.html"), title="Synthetic workspace, one quarter"))
 
 
 if __name__ == "__main__":

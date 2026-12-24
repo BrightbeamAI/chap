@@ -17,7 +17,7 @@ pytest.importorskip("chap_coordinator")
 
 import pandas as pd  # noqa: E402
 
-from chap_analytics import Chain, briefs, frames, from_coordinator, stats  # noqa: E402
+from chap_analytics import Chain, briefs, frames, from_coordinator, report, stats  # noqa: E402
 from chap_coordinator import Coordinator, CoordinatorOptions  # noqa: E402
 
 WS = "wsp"
@@ -84,6 +84,15 @@ def test_the_latency_brief_leaves_recorded_decisions_out_of_its_times():
     assert "12 review passes were settled by decisions made outside CHAP" in b.text
     assert b.decision == "Nothing waiting."
     assert stats.latency_by(f).empty and stats.survival(f).empty
+
+
+def test_the_report_leaves_recorded_decisions_out_of_its_times_too():
+    """The page computes its own figures from the passes embedded in it, so
+    they are the ones the library's latency figures count."""
+    f = frames(from_coordinator(recorded_chain(3), WS))
+    assert report.embedded_data(f)["passes"] == []
+    timed = frames(decided_after(40, 90))
+    assert [p["duration_s"] for p in report.embedded_data(timed)["passes"]] == [40.0, 90.0]
 
 
 def test_the_latency_brief_points_out_decisions_too_soon_to_have_been_read():

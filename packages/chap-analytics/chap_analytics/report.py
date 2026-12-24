@@ -86,7 +86,9 @@ def embedded_data(f: Frames, *, threshold: float = 0.10, freq: str = "W", ration
         ov["rationale"] = None
     ops = f.patch_ops.merge(f.tasks[["task_id", "assignee"]], on="task_id", how="left")
     ops = ops.merge(f.overrides[["task_id", "seq", "task_kind"]], on=["task_id", "seq"], how="left")
-    passes = _stats.latency(f)
+    # The passes whose times measure a review, as latency_by and survival count
+    # them: a decision a framework bridge recorded was made outside CHAP.
+    passes = _stats._timed(_stats.latency(f))
     w = f.whispers.merge(f.tasks[["task_id", "kind"]].rename(columns={"kind": "task_kind"}), on="task_id", how="left")
     edges = _graph.collaboration(f)
     positions = _graph.layout_spring(edges)

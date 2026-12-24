@@ -287,9 +287,11 @@ def build(f: Frames) -> Graph:
     # Review passes that never reached a decision, because the task is still
     # open or was escalated, cancelled or superseded first: the request is on
     # the chain even though no decision is, so the pass and its draft are
-    # nodes too.
+    # nodes too. A task.complete that opened no review is not a pass, and the
+    # replay behind the tasks table says how many passes each task had.
+    n_passes = {t.task_id: int(t.n_reviews) for t in f.tasks.itertuples(index=False) if pd.notna(t.n_reviews)}
     for (tid, idx), (requester, rts, rseq) in requesters.items():
-        if (tid, idx) in seen_passes or tid not in g.nodes:
+        if (tid, idx) in seen_passes or tid not in g.nodes or idx >= n_passes.get(tid, 0):
             continue
         rid = f"review:{tid}:{idx}"
         g.add_node(rid, "review", f"review {idx} of {tid}", requested_at=rts, review_index=idx,
