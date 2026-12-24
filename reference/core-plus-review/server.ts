@@ -6,9 +6,8 @@
  * decide.approve, decide.reject, decide.override, abstain.declare and
  * escalate.raise.
  *
- * decide.override carries an RFC 6902 JSON Patch + rationale + tags +
- * policy_refs. This is where CHAP's structured-override-as-learning-
- * data dividend lives.
+ * decide.override carries an RFC 6902 JSON Patch, with a rationale, tags and
+ * policy_refs, so a reader can learn from what reviewers change.
  *
  * In-memory state, plain HTTP + JSON-RPC 2.0. No external deps beyond
  * Node 22+ built-ins. ~500 lines.
@@ -16,7 +15,7 @@
 
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { pathToFileURL } from "node:url";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 // ============================================================
 //   Types
@@ -305,11 +304,10 @@ function ensureWorkspace(id: string): Workspace {
 }
 
 function ulid(): string {
-  const t = Date.now().toString(36).toUpperCase().padStart(10, "0");
-  const r = Array.from({ length: 16 }, () =>
-    "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[Math.floor(Math.random() * 32)]
-  ).join("");
-  return (t + r).slice(0, 26);
+  // 48 bits of time, then 80 random bits, in Crockford's base 32.
+  const letters = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const time = Array.from({ length: 10 }, (_, k) => letters[Math.floor(Date.now() / 32 ** (9 - k)) % 32]);
+  return [...time, ...Array.from(randomBytes(16), (byte) => letters[byte % 32])].join("");
 }
 
 // Reads are never recorded: a log that grew when read would change what the

@@ -1,37 +1,36 @@
-# CHAP Core Specification
+# CHAP Core specification
 
-**Audience:** Implementers · **Profile id:** `core/1.0`
+With CHAP Core a participant joins a workspace, creates and completes tasks,
+and reads the log that a Coordinator keeps. This is the minimum specification
+for a CHAP-compatible participant or Coordinator, written for implementers.
+Its profile id is `core/1.0`, and it defines:
 
-This document is the **minimum** specification for a CHAP-compatible
-participant or coordinator. It defines:
+- 7 required methods
+- a JSON-RPC 2.0 wire format with the fields that CHAP adds
+- an audit log, held in memory or in a database
 
-- 7 methods, all required.
-- A JSON-RPC 2.0 wire format with CHAP-specific extension fields.
-- An audit log requirement (in-memory or DB is fine; cryptographic
-  audit is a separate optional profile).
-- No required cryptography. No required identity provider. No
-  required external services.
+Core requires no cryptography, no identity provider and no external service,
+and cryptographic audit is a separate, optional profile.
 
-A Core-only implementation should fit in **300-500 lines of code**
-in a typical language. The reference implementation in
-[`../reference/core/`](../reference/core/) is approximately that size.
+A Core-only implementation should fit in 300 to 500 lines of code in a
+typical language, which is about the size of the reference implementation in
+[`../reference/core/`](../reference/core/).
 
-For everything else, message signing, OIDC binding, structured
-review, multi-party deliberation, etc., see the profile documents
-in [`../profiles/`](../profiles/).
+For everything else, such as message signing, OIDC binding, structured review
+and multi-party deliberation, see the profile documents in
+[`../profiles/`](../profiles/).
 
 ---
 
 ## 1. Conformance language
 
-The keywords MUST, MUST NOT, SHOULD, SHOULD NOT, and MAY in this
-document are to be interpreted as in [RFC 2119](https://datatracker.ietf.org/doc/html/rfc2119)
+The keywords MUST, MUST NOT, SHOULD, SHOULD NOT and MAY in this document are
+to be interpreted as in [RFC 2119](https://datatracker.ietf.org/doc/html/rfc2119)
 and [RFC 8174](https://datatracker.ietf.org/doc/html/rfc8174).
 
-A Core-conformant implementation MUST implement every section
-marked with **(MUST)**. Sections marked **(SHOULD)** describe
-strong recommendations whose absence may impair interoperability.
-Sections marked **(MAY)** are optional.
+A Core-conformant implementation MUST implement every section marked with
+(MUST). Sections marked (SHOULD) describe strong recommendations whose absence
+may impair interoperability. Sections marked (MAY) are optional.
 
 ---
 
@@ -39,7 +38,7 @@ Sections marked **(MAY)** are optional.
 
 ### 2.1 Envelope
 
-Every CHAP message is a single JSON object that is **also** a valid
+Every CHAP message is a single JSON object that is also a valid
 [JSON-RPC 2.0](https://www.jsonrpc.org/specification) message:
 
 ```json
@@ -58,11 +57,10 @@ Every CHAP message is a single JSON object that is **also** a valid
 }
 ```
 
-JSON-RPC's `id` field doubles as CHAP's message id. The `method`
-field is one of the 7 Core methods listed in §4. All CHAP-specific
-fields live inside `params`.
+JSON-RPC's `id` field is also CHAP's message id. The `method` field is one of
+the 7 Core methods listed in §4. All CHAP-specific fields go inside `params`.
 
-For responses:
+A response has this shape:
 
 ```json
 {
@@ -75,7 +73,7 @@ For responses:
 }
 ```
 
-For errors, the standard JSON-RPC error shape applies:
+An error has the standard JSON-RPC shape:
 
 ```json
 {
@@ -88,32 +86,32 @@ For errors, the standard JSON-RPC error shape applies:
 }
 ```
 
-Notifications (no response expected) use JSON-RPC's standard
-notification shape, same as a request, but with `id` omitted.
+A notification expects no response. As in JSON-RPC, it is a request without
+the `id`.
 
 ### 2.2 Required CHAP fields inside `params`
 
 Every CHAP method's `params` MUST include:
 
-| Field        | Type     | Description                                            |
-|--------------|----------|--------------------------------------------------------|
-| `workspace`  | string   | Workspace identifier this message belongs to.          |
-| `from`       | string   | The sender's Participant URI.                          |
-| `to`         | string · or array of strings | The intended recipient(s).         |
-| `ts`         | string   | Sender's timestamp in RFC 3339 with milliseconds.      |
+| Field        | Type                       | Description                                        |
+|--------------|----------------------------|----------------------------------------------------|
+| `workspace`  | string                     | The id of the workspace the message belongs to.    |
+| `from`       | string                     | The sender's Participant URI.                      |
+| `to`         | string or array of strings | The intended recipient(s).                         |
+| `ts`         | string                     | The sender's timestamp in RFC 3339 with milliseconds. |
 
-Method-specific fields are documented in §4.
+§4 documents the fields that each method adds.
 
 ### 2.3 Identifiers
 
-- Message `id`: any string that is unique to the sender within a
-  reasonable de-duplication window. ULIDs (Crockford base32, 26
-  chars) are RECOMMENDED but not required.
-- Workspace id: `wsp_` + URL-safe alphanumeric.
-- Task id: `tsk_` + URL-safe alphanumeric.
-- Participant URI: one of `human:`, `agent:`, `service:`, `group:`,
-  `workspace:` followed by a local identifier and optional
-  `@authority` (DNS-style) and `#version` suffix. Examples:
+- A message `id` is any string that is unique to the sender within a
+  reasonable de-duplication window. ULIDs (Crockford base32, 26 characters)
+  are RECOMMENDED but not required.
+- A workspace id is `wsp_` and a task id is `tsk_`, each followed by URL-safe
+  alphanumeric characters.
+- A Participant URI is one of `human:`, `agent:`, `service:`, `group:` or
+  `workspace:`, followed by a local identifier and an optional `@authority`
+  (DNS-style) and `#version` suffix. Examples:
 
 ```
 human:alice@example.org
@@ -125,38 +123,36 @@ workspace:wsp_demo
 
 ### 2.4 Transport (MUST)
 
-A Core implementation MUST accept CHAP envelopes over **HTTP POST**
-to a fixed path (`/chap` is recommended). The request body is a
-single envelope; the response body is the corresponding response
-envelope.
+A Core implementation MUST accept CHAP envelopes over HTTP POST to a fixed
+path (`/chap` is recommended). The request body is a single envelope, and the
+response body is the corresponding response envelope.
 
-Implementations MAY additionally support WebSocket, HTTP+SSE,
-NATS, Kafka, or any other transport. The wire format is identical
-across transports.
+Implementations MAY additionally support WebSocket, HTTP+SSE, NATS, Kafka or
+any other transport. The wire format is identical across transports.
 
-TLS is REQUIRED for production deployments. Plain HTTP is permitted
-for local development only.
+TLS is REQUIRED for production deployments, and plain HTTP is permitted for
+local development only.
 
 ### 2.5 Authentication (SHOULD)
 
 A Core implementation SHOULD authenticate requests via one of:
 
-- **Bearer token** (`Authorization: Bearer <opaque>`), the
-  simplest option, suitable for trusted-network deployments.
-- **mTLS**: when running inside a service mesh.
+- a bearer token (`Authorization: Bearer <opaque>`), the simplest option,
+  which suits trusted-network deployments
+- mTLS, for an implementation inside a service mesh
 
-Both options leave the *binding* of credentials to Participant URIs
-to a deployment-specific mapping. Cryptographic per-message
-signatures are a separate profile (`security-signed`).
+With either option, each deployment decides which Participant URI a credential
+stands for. Cryptographic signatures on each message are a separate profile
+(`security-signed`).
 
-A Core implementation MAY accept unauthenticated requests on
-loopback for local development.
+A Core implementation MAY accept unauthenticated requests on loopback for
+local development.
 
 ---
 
 ## 3. State model (MUST)
 
-A Coordinator (or a peer participant acting as its own Coordinator)
+A Coordinator (or a peer participant acting as Coordinator for itself)
 maintains the following state per workspace:
 
 ```
@@ -169,12 +165,12 @@ Workspace
 └─ audit_log[]          (accepted envelopes and recorded refusals, in arrival order)
 ```
 
-The state may live in memory for testing or in any durable store
-(SQLite, Postgres, etc.) for production. Core has no opinion.
+The state may live in memory for testing, or in any durable store, such as
+SQLite or Postgres, for production.
 
 ### 3.1 Task states
 
-A Task is a finite-state machine over these states:
+A task is a finite-state machine over these states:
 
 ```
               ┌────────────┐                  ┌────────────┐
@@ -192,26 +188,28 @@ A Task is a finite-state machine over these states:
               └────────────┘                  └────────────┘
 ```
 
-Core's states are `created`, `in_progress`, `completed` and `declined`.
-No Core method moves a task out of `completed`; `review.request`
+Core's states are `created`, `in_progress`, `completed` and `declined`. No
+Core method moves a task out of `completed`, though `review.request`
 (`review/1.0`) and `control.supersede` (`control/1.0`) can.
-`review_requested` is reachable on every workspace: `task.complete` opens a
-review on a task that requires one (§4.6). `task.update` does not open a
-review, and refuses `review_requested` as a target with `-32602`. Where
-`review/1.0` is not advertised the decision methods are refused with
-`-32601`, and `task.update` back to `in_progress` is the way out. `abstained`, `escalated`, `paused`, `cancelled`
-and `superseded` exist only when the relevant profile is in use. The full
-transition table is
+
+A task can reach `review_requested` on every workspace, because
+`task.complete` opens a review on a task that requires one (§4.6).
+`task.update` does not open a review, and refuses `review_requested` as a
+target with `-32602`. Where `review/1.0` is not advertised the decision
+methods are refused with `-32601`, and `task.update` back to `in_progress` is
+the way out of the review.
+
+The states `abstained`, `escalated`, `paused`, `cancelled` and `superseded`
+exist only when the relevant profile is in use. The full transition table is
 [`../SPECIFICATION.md`](../SPECIFICATION.md#81-lifecycle) §8.1.
 
 ### 3.2 Audit log
 
-Every accepted state-changing envelope MUST be appended to the
-workspace's audit log in arrival order, with the Coordinator's own
-arrival timestamp. Read-only methods, `workspace.describe` and
-`audit.read` among the Core seven, MUST NOT be appended: a log that
-grew when read would change what the read reports.
-Each entry for an accepted call has at minimum:
+Every accepted state-changing envelope MUST be appended to the workspace's
+audit log in arrival order, with the Coordinator's arrival timestamp.
+Read-only methods, which among the Core seven are `workspace.describe` and
+`audit.read`, MUST NOT be appended, because a log that grew when read would
+change what the read reports. Each entry for an accepted call has at minimum:
 
 ```json
 {
@@ -221,11 +219,11 @@ Each entry for an accepted call has at minimum:
 }
 ```
 
-A refused call that is a governed attempt MUST be appended too, as a
-refusal entry. It holds the call under `request` rather than `envelope`,
-with an `outcome` giving the refusal code, so a reader that replays
-`envelope` never treats it as a call that took effect. Which refusals are
-recorded is set out in [`../SPECIFICATION.md`](../SPECIFICATION.md) §10.1:
+A refused call that is a governed attempt MUST be appended too, as a refusal
+entry. [`../SPECIFICATION.md`](../SPECIFICATION.md) §10.1 says which refusals
+are recorded. The entry holds the call under `request`, with an `outcome`
+giving the refusal code. It has no `envelope`, so a reader that replays
+`envelope` never treats it as a call that took effect:
 
 ```json
 {
@@ -238,14 +236,13 @@ recorded is set out in [`../SPECIFICATION.md`](../SPECIFICATION.md) §10.1:
 
 A signed request that is a copy of a recorded refusal, in what its sender
 signed, MUST be answered with that refusal, and is not evaluated or recorded
-again, so a retry is sent as a new request with a new `id`. The rule, and the
-order in which a Coordinator checks a call, are in
-[`../SPECIFICATION.md`](../SPECIFICATION.md) §10.1.
+again, so a retry is sent as a new request with a new `id`.
+[`../SPECIFICATION.md`](../SPECIFICATION.md) §10.1 gives this rule in full, and
+the order in which a Coordinator checks a call.
 
-The Coordinator MUST be able to return ranges of the log via
-`audit.read` (§4.7). There is **no cryptographic chaining
-requirement at this layer**. Cryptographic audit is the `audit-scitt`
-profile.
+The Coordinator MUST be able to return ranges of the log via `audit.read`
+(§4.7). Core does not require entries to be chained cryptographically. The
+`audit-scitt` profile adds that.
 
 ---
 
@@ -255,9 +252,8 @@ Every Core-conformant implementation MUST implement all seven.
 
 ### 4.1 `workspace.describe`
 
-**Type:** request · **Returns:** workspace descriptor.
-
-Returns the current state of the workspace.
+This request returns the workspace descriptor, which gives the workspace's
+current state.
 
 ```json
 {
@@ -293,14 +289,13 @@ Response:
 }
 ```
 
-The `profiles` field lists every profile this workspace supports.
-Core-only deployments report `["core/1.0"]`.
+The `profiles` field lists every profile this workspace supports, which is
+`["core/1.0"]` in a Core-only deployment.
 
 ### 4.2 `participant.join`
 
-**Type:** request · **Returns:** join confirmation.
-
-A new participant announces itself.
+A new participant announces itself with this request, and the response
+confirms the join.
 
 ```json
 {
@@ -326,32 +321,33 @@ Response:
 }
 ```
 
-`workspace`, `from` and `type` are required; a missing one is refused with
-`-32602`. `type` is `human`, `agent`, `service`, `group` or `workspace`,
-and `from` starts with it as its scheme (`agent:` for an agent); any
-other join is refused with `-32602`. A join naming an existing member
-changes none of its type, role, scopes or keys, and one that brings only
-keys the member does not hold is refused with `-32011`: a member's keys
-change through `participant.rotate_key` (SPECIFICATION.md §6.3.2).
+`workspace`, `from` and `type` are required, and a join missing one is refused
+with `-32602`. `type` is `human`, `agent`, `service`, `group` or `workspace`,
+and `from` starts with that type as its scheme (`agent:` for an agent). Any
+other join is refused with `-32602`.
 
-The `admin` role is granted, never claimed. Only the workspace's first
-member, or a participant an admin's invitation names as admin, may name it
-at a join; anyone else naming it is refused with `-32011`, "The admin role
-is granted by an admin". Only a `human` or a `service` holds it, and a join
-naming it with another `type` is refused with `-32602` (SPECIFICATION.md
-§6.3). A workspace whose `join_policy` is `"invite"` admits only the
-participants an admin invited with `workspace.invite`, and its first member;
-anyone else is refused with `-32011` (SPECIFICATION.md §6.3.3).
+A join naming an existing member changes none of the member's type, role,
+scopes or keys. One that brings only keys the member does not hold is refused
+with `-32011`, because a member's keys change through
+`participant.rotate_key` (SPECIFICATION.md §6.3.2).
+
+Only the workspace's first member, or a participant an admin's invitation
+names as admin, may name the `admin` role at a join. Anyone else naming it is
+refused with `-32011`, "The admin role is granted by an admin". Only a
+`human` or a `service` holds the role, and a join naming it with another
+`type` is refused with `-32602` (SPECIFICATION.md §6.3).
+
+A workspace whose `join_policy` is `"invite"` admits only its first member and
+the participants an admin invited with `workspace.invite`. Anyone else is
+refused with `-32011` (SPECIFICATION.md §6.3.3).
 
 ### 4.3 `participant.leave`
 
-**Type:** notification or request.
-
-A participant signals it is leaving the workspace. The Coordinator
-removes the participant from the members list. In-flight tasks
-remain assigned to the leaving participant. `task.route`
-(`routing/1.0`) and `handoff.accept` (`handoff/1.0`) reassign a task;
-`control.supersede` (`control/1.0`) replaces it with a new task.
+A participant signals, with a notification or a request, that it is leaving
+the workspace. The Coordinator removes it from the members list, and its tasks
+in flight stay assigned to it. `task.route` (`routing/1.0`) and
+`handoff.accept` (`handoff/1.0`) reassign a task, and `control.supersede`
+(`control/1.0`) replaces it with a new task.
 
 ```json
 {
@@ -368,9 +364,8 @@ remain assigned to the leaving participant. `task.route`
 
 ### 4.4 `task.create`
 
-**Type:** request · **Returns:** created task.
-
-Create a new task and assign it to a participant.
+This request creates a task, assigns it to a participant and returns the new
+task's id and state.
 
 ```json
 {
@@ -399,23 +394,21 @@ Response:
 }
 ```
 
-The Coordinator MUST validate that the assignee is a current
-workspace member.
+The Coordinator MUST validate that the assignee is a current workspace member.
 
 ### 4.5 `task.update`
 
-**Type:** notification or request.
+This notification or request changes a task's state, and may carry a
+`progress_note`. Every `task.update` MUST carry `state`, and without it the
+call is refused with `-32602`. A progress report repeats
+`state: "in_progress"`, and each accepted `task.update` is appended to the
+audit log.
 
-Change a task's state, optionally with a `progress_note`. Every
-`task.update` MUST carry `state`; without it the call is refused with
-`-32602`. From `created` a task may move to `in_progress` or `declined`;
-from `in_progress` to `in_progress`, `completed` or `declined`, with
+From `created` a task may move to `in_progress` or `declined`. From
+`in_progress` it may move to `in_progress`, `completed` or `declined`, with
 `completed` refused on a task that requires review. `review_requested` is
-refused as a target (§3.1).
-The full set is the `task.update` rows of
-[`../SPECIFICATION.md`](../SPECIFICATION.md#81-lifecycle) §8.1. A progress
-report repeats `state: "in_progress"`. Each accepted `task.update` is
-appended to the audit log.
+refused as a target (§3.1). The full set of moves is in the `task.update` rows
+of [`../SPECIFICATION.md`](../SPECIFICATION.md#81-lifecycle) §8.1.
 
 ```json
 {
@@ -432,15 +425,14 @@ appended to the audit log.
 }
 ```
 
-A `task.update` with `state: "declined"` ends the assignment. The task is
-not terminal: with `review/1.0` loaded it can go back to a reviewer, or on
+A `task.update` with `state: "declined"` ends the assignment. The task is not
+terminal, because with `review/1.0` loaded it can go back to a reviewer, or on
 to `escalate.raise`.
 
 ### 4.6 `task.complete`
 
-**Type:** request · **Returns:** completion acknowledgement.
-
-Mark a task as completed and deliver its output.
+A participant that has done a task marks it as completed and delivers its
+output with this request.
 
 ```json
 {
@@ -466,25 +458,24 @@ Response:
 { "result": { "state": "completed" } }
 ```
 
-This terminal transition closes the task. Any further `task.update`
-or `task.complete` for the same task_id MUST be rejected with
-`-32602` (`Invalid params`).
+This terminal transition closes the task. Any further `task.update` or
+`task.complete` for the same task_id MUST be rejected with `-32602`
+(`Invalid params`).
 
-A task requires review when it was created with `review_required: true`,
-or runs in `trial` mode on a workspace that advertises `modes/1.0`. On such
-a task `task.complete` holds `output` as the artefact under review, moves
-the task to `review_requested` and answers
+A task requires review when it was created with `review_required: true`, or
+runs in `trial` mode on a workspace that advertises `modes/1.0`. On such a
+task `task.complete` holds `output` as the artefact under review, moves the
+task to `review_requested` and answers
 `{ "state": "review_requested", "review_id": "<task_id>" }`, whatever the
-workspace advertises. The review is addressed to the human members other
-than the assignee and the completer; with none, the call is refused with
-`-32011`. Only a reviewer decision under `review/1.0` then takes the task
+workspace advertises. The review is addressed to the human members who are not
+authors of the work. Its authors are the assignee, the completer and any the
+task carries from a task it replaced. Where no other human member remains, the
+call is refused with `-32011`. Only a reviewer decision under `review/1.0` then takes the task
 to `completed`. See [`../profiles/review.md`](../profiles/review.md) §3.1.
 
 ### 4.7 `audit.read`
 
-**Type:** request · **Returns:** audit log entries.
-
-Read a range of the workspace's audit log.
+This request returns the entries in a range of the workspace's audit log.
 
 ```json
 {
@@ -521,20 +512,20 @@ the `to_seq` the call used, or the length of the log when `to_seq` is omitted
 or runs past the end, so a reader that pages forward from `next_seq` meets
 every entry written after its read.
 
-Filters supported in Core:
+Core supports these filters:
 
 | Filter key  | Behaviour                                    |
 |-------------|----------------------------------------------|
 | `method`    | Only entries whose call has this method.     |
 | `from`      | Only entries whose call has this `from`.     |
 | `task_id`   | Only entries whose call carries this `task_id` in `params`, and `whisper.answer` entries for a whisper raised on the task. The `task.create` that made the task, and calls that name it under another field, such as `escalate.raise`, are not returned. |
-| `outcome`   | `accepted` or `refused`: only accepted calls, or only recorded refusals. Omitted or null, both. Any other value is refused with `-32602`. |
+| `outcome`   | `accepted` for only accepted calls, or `refused` for only recorded refusals. When it is omitted or null, both are returned. Any other value is refused with `-32602`. |
 
-The call an entry records is its `envelope` when the call was accepted and
-its `request` when it was refused, and the other filters read it either way.
+The other filters read an accepted call from its entry's `envelope` and a
+refused one from its `request`.
 
-Implementations MAY support additional filters; clients MUST
-gracefully handle responses that ignore unknown filters.
+Implementations MAY support additional filters, and clients MUST gracefully
+handle responses that ignore unknown filters.
 
 ---
 
@@ -545,18 +536,18 @@ Core uses the standard JSON-RPC 2.0 error code ranges:
 | Code     | Meaning                                                |
 |----------|--------------------------------------------------------|
 | `-32700` | Parse error (malformed JSON).                          |
-| `-32600` | Invalid request: not a JSON-RPC 2.0 call, nested deeper than 64 levels, or larger than `max_envelope_bytes`. |
-| `-32601` | Method not found: an unknown method, or one whose owning profile the workspace does not advertise. |
-| `-32602` | Invalid params: missing or wrongly typed fields, an unknown workspace or task, a number that is not a safe integer, or a refused transition. |
+| `-32600` | Invalid request (not a JSON-RPC 2.0 call, nested deeper than 64 levels, or larger than `max_envelope_bytes`). |
+| `-32601` | Method not found (an unknown method, or one whose owning profile the workspace does not advertise). |
+| `-32602` | Invalid params (missing or wrongly typed fields, an unknown workspace or task, a number that is not a safe integer, or a refused transition). |
 | `-32603` | Internal error (Coordinator failure).                  |
 
-CHAP-specific codes start at `-32000` and below and are defined by the
-profile documents. Some reach Core methods: `-32011` when `from` is not a
-member, or when a review-required `task.complete` finds no eligible human
-reviewer; `-32063` when the workspace or the assignee is paused; and
-`-32040` when `task.create` asks for a mode above `mode_ceiling`. Where a
-deployment enforces signatures or an identity binding, Core methods can
-return that profile's codes too.
+CHAP-specific codes start at `-32000` and go down, and the profile documents
+define them. Core methods return some of them. The code is `-32011` when
+`from` is not a member, or when a review-required `task.complete` finds no
+eligible human reviewer. It is `-32063` when the workspace or the assignee is
+paused, and `-32040` when `task.create` asks for a mode above `mode_ceiling`.
+Where a deployment enforces signatures or an identity binding, Core methods
+can return that profile's codes too.
 
 ---
 
@@ -564,17 +555,17 @@ return that profile's codes too.
 
 A deployment SHOULD time out idle HTTP connections at 30 seconds. During a
 long-running task a participant SHOULD send `task.update` with
-`state: "in_progress"` at least every 60 seconds; each is recorded. A
-Coordinator MAY remove a participant silent for a configured period,
-typically 10 minutes; it rejoins with `participant.join`. The reference
-coordinators do not track activity.
+`state: "in_progress"` at least every 60 seconds, and each one is recorded. A
+Coordinator MAY remove a participant silent for a configured period, typically
+10 minutes, and the participant rejoins with `participant.join`. The reference
+Coordinators do not track activity.
 
 ---
 
 ## 7. Profile discovery (MUST)
 
-A Coordinator that supports profiles beyond Core MUST advertise
-them in `workspace.describe`'s `profiles` field:
+A Coordinator that supports profiles beyond Core MUST advertise them in
+`workspace.describe`'s `profiles` field:
 
 ```json
 {
@@ -587,67 +578,65 @@ them in `workspace.describe`'s `profiles` field:
 }
 ```
 
-Each profile string is `<name>/<version>`. Clients use this to
-decide which methods are available.
+Each profile string is `<name>/<version>`, and clients use the list to decide
+which methods are available.
 
-A profile MAY define additional fields, methods, error codes, and
-state-machine transitions. Profiles MUST NOT redefine Core methods
-in incompatible ways. Profiles MAY tighten what Core leaves
-optional.
+A profile MAY define additional fields, methods, error codes and
+state-machine transitions. Profiles MUST NOT redefine Core methods in
+incompatible ways. Profiles MAY tighten what Core leaves optional.
 
 ---
 
-## 8. What Core does NOT include
+## 8. What Core does not include
 
-To make the boundary explicit:
+These features sit outside Core:
 
 | Feature                              | Where to find it                                    |
 |--------------------------------------|-----------------------------------------------------|
 | Cryptographic message signing        | [`../profiles/security-signed.md`](../profiles/security-signed.md) |
-| Hash-chained / SCITT audit log       | [`../profiles/audit-scitt.md`](../profiles/audit-scitt.md)        |
+| Hash-chained audit log and SCITT     | [`../profiles/audit-scitt.md`](../profiles/audit-scitt.md)        |
 | OIDC identity binding                | [`../profiles/identity-oidc.md`](../profiles/identity-oidc.md)    |
 | W3C VC identity binding              | [`../profiles/identity-vc.md`](../profiles/identity-vc.md)        |
-| Review / approve / override workflow | [`../profiles/review.md`](../profiles/review.md)                   |
-| Whisper (interrupt-style questions)  | [`../profiles/whisper.md`](../profiles/whisper.md)                 |
+| Review, approval and override        | [`../profiles/review.md`](../profiles/review.md)                   |
+| Whisper (questions with a deadline)  | [`../profiles/whisper.md`](../profiles/whisper.md)                 |
 | Multi-party deliberation             | [`../profiles/deliberation.md`](../profiles/deliberation.md)       |
-| Shadow / Trial / Production modes    | [`../profiles/modes.md`](../profiles/modes.md)                     |
+| Shadow, trial and production modes   | [`../profiles/modes.md`](../profiles/modes.md)                     |
 | Handoff between participants         | [`../profiles/handoff.md`](../profiles/handoff.md)                 |
-| Pause / resume / snapshot / rollback | [`../profiles/control.md`](../profiles/control.md)                 |
+| Pause, resume, snapshot and rollback | [`../profiles/control.md`](../profiles/control.md)                 |
 | MCP tool-call citations              | [`../integrations/CHAP-with-MCP.md`](../integrations/CHAP-with-MCP.md) |
-| A2A cross-org delegation             | [`../integrations/CHAP-with-A2A.md`](../integrations/CHAP-with-A2A.md) |
+| A2A delegation across organisations  | [`../integrations/CHAP-with-A2A.md`](../integrations/CHAP-with-A2A.md) |
 
-A workspace that needs none of these can operate at Core level
-indefinitely. Many real deployments, internal-team chatbots,
-solo-operator agent farms, structured-task queues, never need
-more than Core.
+A workspace that needs none of these can operate at Core level indefinitely.
+Many deployments never need more, such as an internal team's chatbot, one
+operator's agents or a queue of structured tasks.
 
 ---
 
 ## 9. Implementing Core in a weekend
 
-A practical sequence:
+Each of these steps takes about an hour:
 
-1. **Hour 1.** Set up an HTTP server that accepts POST to `/chap`,
-   parses JSON-RPC 2.0, dispatches by `method`.
-2. **Hour 2.** Implement `workspace.describe` and an in-memory
-   workspace state with members.
-3. **Hour 3.** Implement `participant.join` and `participant.leave`.
-4. **Hour 4.** Implement `task.create`, `task.update`, `task.complete`
-   with the state machine.
-5. **Hour 5.** Implement the in-memory audit log and `audit.read`
-   with filter and range support.
-6. **Hour 6.** Implement the five JSON-RPC error codes and graceful
-   handling of malformed requests.
-7. **Hour 7.** Write a tiny client that walks through the
-   end-to-end demo: workspace.describe → participant.join (agent) →
-   task.create → task.update → task.complete → audit.read.
-8. **Hour 8.** Run the Core vectors of the harness in
-   [`../conformance/harness/`](../conformance/harness/) against your
-   server with `--core-only`.
+1. Set up an HTTP server that accepts POST to `/chap`, parses JSON-RPC 2.0
+   and dispatches by `method`.
+2. Implement `workspace.describe` and an in-memory workspace state with
+   members.
+3. Implement `participant.join` and `participant.leave`.
+4. Implement `task.create`, `task.update` and `task.complete` with the state
+   machine.
+5. Implement the in-memory audit log, and `audit.read` with filter and range
+   support.
+6. Implement the five JSON-RPC error codes, and handle malformed requests
+   gracefully.
+7. Write a small client that walks through the end-to-end demo. It calls
+   `workspace.describe`, `participant.join` for the agent, `task.create`,
+   `task.update`, `task.complete` and `audit.read`, in that order.
+8. Run the Core vectors of the harness in
+   [`../conformance/harness/`](../conformance/harness/) against your server
+   with `--core-only`.
 
-That's a weekend. The reference implementation in
-[`../reference/core/`](../reference/core/) covers steps 1-7 in
-a single short TypeScript file.
+The reference implementation in [`../reference/core/`](../reference/core/)
+covers these steps in two short TypeScript files, a server and a client, and
+passes the Core vectors.
 
 ---
 
@@ -655,16 +644,16 @@ a single short TypeScript file.
 
 Once Core works:
 
-1. Add the **`review`** profile if your workflow involves humans
-   approving agent output. This is where CHAP's structured-override
-   superpower lives.
-2. Add **`security-signed`** if you need non-repudiation or
-   cross-trust-boundary audit.
-3. Add **`audit-scitt`** if you need cryptographic audit and you're
-   willing to run a SCITT transparency service.
-4. Add **`identity-oidc`** or **`identity-vc`** if you need
-   verified identity beyond bearer tokens.
-5. Compose with **MCP** if your agents call tools.
-6. Add other profiles as workflows require.
+1. Add the `review` profile if people approve what your agents produce. It
+   records a reviewer's edits as structured overrides.
+2. Add `security-signed` if you need non-repudiation or an audit that crosses
+   trust boundaries.
+3. Add `audit-scitt` if you need cryptographic audit and are willing to run a
+   SCITT transparency service.
+4. Add `identity-oidc` or `identity-vc` if you need verified identity beyond
+   bearer tokens.
+5. Compose with MCP if your agents call tools.
+6. Add other profiles as your workflows require.
 
-Each profile is independent. You don't pay for what you don't use.
+Each profile is independent, so a workspace bears the cost only of the ones it
+uses.

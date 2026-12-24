@@ -2,7 +2,7 @@
   "name": "chap-monorepo",
   "version": "0.3.5",
   "private": true,
-  "description": "CHAP monorepo root. Not published; manages workspace builds, tests, and conformance checks across all packages.",
+  "description": "Root of the CHAP monorepo. It is not published, and manages the builds, tests and conformance checks of every package.",
   "license": "Apache-2.0",
   "workspaces": [
     "packages/coordinator",
@@ -24,6 +24,8 @@
     "check:schemas": "npm run check:schemas --workspace=@brightbeamai/chap-coordinator",
     "conformance:py": "bash scripts/run-conformance.sh python",
     "conformance:ts": "bash scripts/run-conformance.sh typescript",
+    "conformance:ts-package": "bash scripts/run-conformance.sh typescript-package",
+    "conformance:core": "bash scripts/run-conformance.sh core",
     "check:mcp-schemas": "tsx scripts/sync-mcp-schemas.mjs --check",
     "check:versions": "node scripts/check-versions.mjs",
     "check:catalogue": "node scripts/sync-method-catalogue.mjs --check",

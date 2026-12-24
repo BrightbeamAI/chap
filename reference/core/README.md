@@ -1,23 +1,23 @@
-# CHAP Core Reference: Weekend Build
+# CHAP Core reference: weekend build
 
-This is the minimal reference implementation of [CHAP Core](../../core/SPEC.md).
-It implements all 7 Core methods, an in-memory state model, and the JSON-RPC 2.0
-wire format. **No crypto, no profiles, no external dependencies at runtime.**
-
-It is written to be **read first, then used**. The goal is to make Core
-implementable in a weekend in any language; this is the worked TypeScript
-example.
+You can implement [CHAP Core](../../core/SPEC.md) in a weekend in any
+language, and this TypeScript server is the worked example. It has all 7 Core
+methods, the two calls that say who may join (`workspace.create` and
+`workspace.invite`), an in-memory state model and the JSON-RPC 2.0 wire format.
+There is no cryptography, there are no profiles and it needs no external
+dependencies at runtime. It is written to be read first and used second, and it
+passes every Core vector of the conformance harness.
 
 | File              | What it is                                           |
 |-------------------|------------------------------------------------------|
-| `server.ts`       | The full Core server (~300 lines).                   |
-| `client.ts`       | A demo client that walks every Core method.          |
-| `package.json`    | Scripts: `start:demo`, `demo:client`.                |
-| `tsconfig.json`   | Strict TS, ES2022 target, Node 22+ built-ins only.   |
+| `server.ts`       | The full Core server, in one file shaped like a tutorial to read from top to bottom |
+| `client.ts`       | A demo client that walks every Core method           |
+| `package.json`    | The scripts `start:demo` and `demo:client`           |
+| `tsconfig.json`   | Strict TypeScript, ES2022 target, Node 22+ built-ins only |
 
-For Core + the Review profile (override capture, JSON Patch
-application, override-analysis tooling), see
-[`../core-plus-review/`](../core-plus-review/).
+[`../core-plus-review/`](../core-plus-review/) adds the review profile to
+this, with override capture, JSON Patch application and a tool that analyses
+overrides.
 
 ---
 
@@ -30,18 +30,24 @@ npm run start:demo   # server on http://localhost:8080/chap
 npm run demo:client
 ```
 
-The server binds `127.0.0.1` by default. Set `CHAP_HOST` (and `PORT`) to bind
-elsewhere; a non-loopback host has no authentication in front of it, so it
-warns on startup. Only expose it on a trusted network.
+To run the Core vectors against it, call this from the repository root:
 
-It answers under its own names only: `127.0.0.1`, `localhost` and `[::1]` on
-its port, and `CHAP_HOST`. A proxy in front that forwards another name adds
-it to `CHAP_ALLOWED_HOSTS`, a comma-separated list of `host:port` names. A
-request under any other name is refused with 421, one from a page on another
-origin with 403, and a POST that is not `application/json` with 415
-(SPECIFICATION.md §14.3).
+```bash
+bash scripts/run-conformance.sh core
+```
 
-You should see output like:
+The server binds `127.0.0.1` by default, and `CHAP_HOST` and `PORT` bind it
+elsewhere. Nothing authenticates its callers, so it warns at startup when the
+host is not a loopback one. Only expose it on a trusted network.
+
+It answers under `127.0.0.1`, `localhost` and `[::1]` on its port, and under
+`CHAP_HOST`. If a proxy in front forwards another name, add that to
+`CHAP_ALLOWED_HOSTS`, a comma-separated list of `host:port` names. A request
+under any other name is refused with 421, one from a page on another origin
+with 403, and a POST that is not `application/json` with 415 (SPECIFICATION.md
+§14.3).
+
+You should see output like this:
 
 ```
 CHAP Core demo against http://localhost:8080/chap
@@ -49,10 +55,10 @@ CHAP Core demo against http://localhost:8080/chap
 
 → participant.join
   params: {"workspace":"wsp_demo","from":"human:alice@example.org",…
-  ✓ result: {"joined":true,"as":"human:alice@example.org","role":"reviewer"}
+  ✓ result: {"joined":true,"as":"human:alice@example.org"}
 
 → participant.join
-  ✓ result: {"joined":true,"as":"agent:triage-bot","role":"drafter"}
+  ✓ result: {"joined":true,"as":"agent:triage-bot"}
 
 → workspace.describe
   ✓ result: {"id":"wsp_demo","created":"2026-05-17T…","state":"active",…
@@ -67,13 +73,11 @@ CHAP Core demo against http://localhost:8080/chap
   ✓ result: {"state":"completed"}
 
 → audit.read
-  ✓ result: {"entries":[…],"next_seq":6}
+  ✓ result: {"entries":[…],"next_seq":5}
 
 → participant.leave
   ✓ result: {"left":true}
 ```
-
-That's CHAP Core, end to end.
 
 ---
 
@@ -81,75 +85,72 @@ That's CHAP Core, end to end.
 
 | Spec section ([core/SPEC.md](../../core/SPEC.md)) | Code in `server.ts`              |
 |---------------------------------------------------|----------------------------------|
-| §2 Envelope                                       | `Envelope` interface; `dispatch()`. |
-| §3 State model                                    | `Workspace`, `Member`, `Task` types; `workspaces` map. |
-| §3.1 Task states                                  | `legal` table inside `task.update`. |
-| §3.2 Audit log                                    | `AuditEntry`; `recordAudit()`.   |
-| §4.1 `workspace.describe`                         | Handler in `handlers`.           |
-| §4.2 `participant.join`                           | Handler in `handlers`.           |
-| §4.3 `participant.leave`                          | Handler in `handlers`.           |
-| §4.4 `task.create`                                | Handler in `handlers`.           |
-| §4.5 `task.update`                                | Handler in `handlers`; state-machine check. |
-| §4.6 `task.complete`                              | Handler in `handlers`.           |
-| §4.7 `audit.read`                                 | Handler in `handlers`; filters.  |
-| §5 Error codes                                    | `E` constants and `err()` helper. |
-| §2.4 Transport                                    | `createServer()`, `POST /chap`.   |
-
-The full server is one file of ~300 lines. Read it top to bottom; it's
-intentionally shaped like a tutorial.
+| §2 Envelope                                       | `Envelope` interface and `dispatch()` |
+| §3 State model                                    | `Workspace`, `Member` and `Task` types, and the `workspaces` map |
+| §3.1 Task states                                  | `legal` table inside `task.update` |
+| §3.2 Audit log                                    | `AuditEntry`, `recordAudit()` and `recordRefusal()` |
+| §4.1 `workspace.describe`                         | Handler in `handlers`            |
+| §4.2 `participant.join`                           | Handler in `handlers`, with `participantError()`. `workspace.create` and `workspace.invite` are beside it |
+| §4.3 `participant.leave`                          | Handler in `handlers`            |
+| §4.4 `task.create`                                | Handler in `handlers`            |
+| §4.5 `task.update`                                | Handler in `handlers`, with the state-machine check |
+| §4.6 `task.complete`                              | Handler in `handlers`            |
+| §4.7 `audit.read`                                 | Handler in `handlers`, with the filters |
+| §5 Error codes                                    | `E` constants and `err()` helper |
+| §2.4 Transport                                    | `createServer()`, `POST /chap`   |
 
 ---
 
-## What this reference does NOT do
+## What this reference does not do
 
-By design:
+The server stays small by leaving these out:
 
-- **No signatures.** See [`profiles/security-signed`](../../profiles/security-signed.md).
-- **No identity binding.** See [`profiles/identity-oidc`](../../profiles/identity-oidc.md) or [`identity-vc`](../../profiles/identity-vc.md).
-- **No review/override workflow.** See [`profiles/review`](../../profiles/review.md). *This is the highest-value extension; consider it next.*
-- **No persistence.** All state lives in memory; restart loses everything.
-- **No authentication.** Every request is accepted. Trusted-network only.
-- **No transport beyond HTTP+JSON.** WebSocket/SSE/Kafka all map cleanly; pick whichever your operational stack already supports.
-- **No SCITT audit.** See [`profiles/audit-scitt`](../../profiles/audit-scitt.md).
-
-These are deliberate omissions to keep the surface tiny. Add each one
-through its profile when (and only when) you actually need it.
+| Left out | Where to look, or what follows |
+|---|---|
+| Signatures | See [`profiles/security-signed`](../../profiles/security-signed.md). A signed copy of a call already on the log is treated as a new call |
+| Identity binding | See [`profiles/identity-oidc`](../../profiles/identity-oidc.md) or [`identity-vc`](../../profiles/identity-vc.md) |
+| Review and override workflow | See [`profiles/review`](../../profiles/review.md), the most valuable extension and the one to add next |
+| SCITT audit | See [`profiles/audit-scitt`](../../profiles/audit-scitt.md) |
+| Persistence | A restart loses all state, which lives in memory |
+| Authentication | It takes the word of each call for who sent it, so keep it on a trusted network |
+| Transport beyond HTTP and JSON | WebSocket, SSE and Kafka all map cleanly, so pick whichever your operational stack supports |
 
 ---
 
 ## The 8-hour build sequence
 
-If you're implementing CHAP Core in a different language, follow the
-sequence in [`core/SPEC.md §9`](../../core/SPEC.md#9-implementing-core-in-a-weekend):
+To implement CHAP Core in another language, follow the sequence in
+[`core/SPEC.md §9`](../../core/SPEC.md#9-implementing-core-in-a-weekend), with
+an hour for each step:
 
-1. **Hour 1**: HTTP POST `/chap`, JSON-RPC 2.0 parse + dispatch.
-2. **Hour 2**: `workspace.describe`, in-memory workspace state.
-3. **Hour 3**: `participant.join`, `participant.leave`.
-4. **Hour 4**: `task.create`, `task.update`, `task.complete` with state machine.
-5. **Hour 5**: `audit.read` with filters.
-6. **Hour 6**: JSON-RPC error codes (-32700, -32600, -32601, -32602, -32603).
-7. **Hour 7**: Demo client end-to-end.
-8. **Hour 8**: Conformance vectors ([../../conformance/test-vectors.md](../../conformance/test-vectors.md)).
+1. HTTP POST `/chap`, with JSON-RPC 2.0 parsing and dispatch.
+2. `workspace.describe`, and workspace state in memory.
+3. `participant.join` and `participant.leave`.
+4. `task.create`, `task.update` and `task.complete`, with the state machine.
+5. `audit.read` with filters.
+6. The JSON-RPC error codes (-32700, -32600, -32601, -32602, -32603).
+7. A demo client that runs from end to end.
+8. The conformance vectors
+   ([../../conformance/test-vectors.md](../../conformance/test-vectors.md)),
+   which every Core implementation shares.
 
-This TypeScript reference covers hours 1-7. Hour 8 is shared with every
-Core implementation.
+This reference covers all eight.
 
 ---
 
 ## Going to production
 
-Three things to change before deploying this code anywhere real:
+Change three things before you deploy this code:
 
-1. **Swap the in-memory store for a database.** SQLite or Postgres. The
-   audit log is the most important table; add an index on
+1. Swap the in-memory store for a database such as SQLite or Postgres. The
+   audit log is the most important table, and needs an index on
    `(workspace, seq)`.
-2. **Add authentication.** Bearer tokens are the simplest option (Core's
-   §2.5). For cross-trust deployments, add the [`security-signed`](../../profiles/security-signed.md) profile.
-3. **Pick your profiles.** A workspace stays at Core indefinitely if all
-   it needs is task delegation + audit. Add `review` the moment humans
-   approve agent output.
+2. Add authentication. Bearer tokens are the simplest option (Core's §2.5).
+   For deployments that cross trust boundaries, add the
+   [`security-signed`](../../profiles/security-signed.md) profile.
+3. Pick your profiles. A workspace can stay at Core for as long as it needs
+   only task delegation and an audit log. Add `review` once people approve
+   agents' output.
 
-The Core + Review reference at [`../core-plus-review/`](../core-plus-review/)
-shows what adding one profile looks like, about a hundred more lines
-plus an override-analysis tool. Use it as the next step after Core,
-not the starting point.
+[`../core-plus-review/`](../core-plus-review/) shows what adding one profile
+looks like, and is the next step after Core.

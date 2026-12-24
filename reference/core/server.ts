@@ -1,17 +1,19 @@
 /**
- * CHAP Core reference server - weekend-implementation.
+ * CHAP Core reference server, which one person can write in a weekend.
  *
- * Implements all 7 Core methods, in-memory state, plain HTTP+JSON-RPC.
- * No crypto, no profiles. ~300 lines.
+ * It has the 7 Core methods, and the two calls that say who may join,
+ * workspace.create and workspace.invite. State is in memory and the wire is
+ * JSON-RPC over HTTP. There is no cryptography and there are no profiles.
  *
  * Run:  npm install && npm run start:demo
- * Test: curl -X POST http://localhost:8080/chap -d '<envelope>'
+ * Test: bash ../../scripts/run-conformance.sh core
  *
- * For production, swap the in-memory state for a database, add a real
- * auth layer (bearer or mTLS), and pick the profiles you need from
+ * For production, keep the state in a database, authenticate the callers
+ * (a bearer token or mTLS), and add the profiles you need from
  * ../../profiles/.
  */
 
+import { randomBytes } from "node:crypto";
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 
 // ============================================================
@@ -24,7 +26,7 @@ type TaskId         = string;
 
 interface Envelope {
   jsonrpc: "2.0";
-  id?: string | number;
+  id?: string | number | null;
   method?: string;
   params?: Record<string, unknown>;
   result?: unknown;
@@ -33,7 +35,7 @@ interface Envelope {
 
 interface Member {
   uri:    ParticipantUri;
-  type:   "human" | "agent" | "service" | "group" | "workspace";
+  type:   "human" | "agent" | "service";
   role:   string;
   joined: string;
   display_name?: string;
@@ -57,16 +59,25 @@ interface Task {
   history:   { ts: string; from: ParticipantUri; state: TaskState; note?: string }[];
 }
 
-interface AuditEntry {
-  seq:      number;
-  arrived:  string;
-  envelope: Envelope;
-}
+/**
+ * An accepted call is kept under `envelope`. A refused call that goes on the
+ * log is kept under `request`, with its `outcome` (core/SPEC.md §3.2).
+ */
+type AuditEntry = { seq: number; arrived: string } & (
+  | { envelope: Envelope }
+  | { request: Envelope; outcome: { status: "refused"; code: number } }
+);
 
 interface Workspace {
   id:           WorkspaceId;
   created:      string;
   state:        "active" | "paused" | "closed";
+  /** "invite" admits the first member and those an admin invites. */
+  join_policy:  "open" | "invite";
+  /** The role each invited participant joins in, where one was named. */
+  invitations:  Map<ParticipantUri, { role?: string }>;
+  /** Whether anyone has joined yet. The first member may be the admin. */
+  joined:       boolean;
   members:      Map<ParticipantUri, Member>;
   tasks:        Map<TaskId, Task>;
   audit:        AuditEntry[];
@@ -83,6 +94,8 @@ const E = {
   METHOD:   -32601,
   PARAMS:   -32602,
   INTERNAL: -32603,
+  /** The caller is not a member, or lacks the role the call needs. */
+  NOT_AUTHORISED: -32011,
 } as const;
 
 function err(code: number, message: string, data?: unknown) {
@@ -106,6 +119,9 @@ function ensureWorkspace(id: string): Workspace {
       id,
       created:  new Date().toISOString(),
       state:    "active",
+      join_policy: "open",
+      invitations: new Map(),
+      joined:   false,
       members:  new Map(),
       tasks:    new Map(),
       audit:    [],
@@ -117,12 +133,10 @@ function ensureWorkspace(id: string): Workspace {
 }
 
 function ulid(): string {
-  // Compact ULID-ish; good enough for the reference.
-  const t = Date.now().toString(36).toUpperCase().padStart(10, "0");
-  const r = Array.from({ length: 16 }, () =>
-    "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[Math.floor(Math.random() * 32)]
-  ).join("");
-  return (t + r).slice(0, 26);
+  // 48 bits of time, then 80 random bits, in Crockford's base 32.
+  const letters = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const time = Array.from({ length: 10 }, (_, k) => letters[Math.floor(Date.now() / 32 ** (9 - k)) % 32]);
+  return [...time, ...Array.from(randomBytes(16), (byte) => letters[byte % 32])].join("");
 }
 
 function recordAudit(ws: Workspace, env: Envelope): void {
@@ -130,6 +144,23 @@ function recordAudit(ws: Workspace, env: Envelope): void {
     seq: ws.audit.length,
     arrived: new Date().toISOString(),
     envelope: env,
+  });
+}
+
+/**
+ * Record a member's refused attempt at something it may not do. Malformed
+ * calls and faults stay off the log, and so does a refused join, because its
+ * sender is nobody the workspace knows (SPECIFICATION §10.1).
+ */
+function recordRefusal(ws: Workspace, env: Envelope, code: number): void {
+  const from = env.params?.from;
+  if (code !== E.NOT_AUTHORISED || env.method === "participant.join") return;
+  if (typeof from !== "string" || !ws.members.has(from)) return;
+  ws.audit.push({
+    seq: ws.audit.length,
+    arrived: new Date().toISOString(),
+    request: env,
+    outcome: { status: "refused", code },
   });
 }
 
@@ -147,7 +178,71 @@ function requireFields(p: Params, fields: string[]): string | null {
   return null;
 }
 
+/** Only a member acts in a workspace. Joining it and reading it are open. */
+function requireMember(ws: Workspace, sender: unknown): ReturnType<typeof err> | null {
+  return typeof sender === "string" && ws.members.has(sender)
+    ? null
+    : err(E.NOT_AUTHORISED, `Not a workspace member: ${sender}`);
+}
+
+/**
+ * What is wrong with a participant's URI, type or role, if anything. The URI
+ * starts with the type, so nobody joins as an agent under a person's name,
+ * and only a person or a service holds the admin role (core/SPEC.md §4.2).
+ */
+function participantError(field: string, uri: unknown, type: unknown, role: unknown): ReturnType<typeof err> | null {
+  if (typeof type !== "string" || !["human", "agent", "service", "group", "workspace"].includes(type)) {
+    return err(E.PARAMS, "type must be human, agent, service, group or workspace");
+  }
+  if (typeof uri !== "string" || !uri.startsWith(`${type}:`)) {
+    return err(E.PARAMS, `${field} must start with "${type}:" for type ${type}`);
+  }
+  if (type === "group" || type === "workspace") {
+    return err(E.PARAMS, "group: and workspace: URIs name address scopes, which cannot join");
+  }
+  if (role === "admin" && type === "agent") {
+    return err(E.PARAMS, "The admin role is held by a human or a service");
+  }
+  return null;
+}
+
 const handlers: Record<string, Handler> = {
+
+  // ---- The two calls that say who may join (SPECIFICATION §6.3.3) ----
+
+  "workspace.create": (p) => {
+    const id = typeof p.workspace === "string" && p.workspace ? p.workspace : `wsp_${ulid()}`;
+    if (getWorkspace(id)) return { error: err(E.PARAMS, `workspace already exists: ${id}`) };
+    const policy = p.join_policy ?? "open";
+    if (policy !== "open" && policy !== "invite") {
+      return { error: err(E.PARAMS, "join_policy must be open or invite") };
+    }
+    const ws = ensureWorkspace(id);
+    ws.join_policy = policy;
+    return { result: { workspace: id, created: ws.created } };
+  },
+
+  "workspace.invite": (p) => {
+    const missing = requireFields(p, ["workspace", "from", "uri", "type"]);
+    if (missing) return { error: err(E.PARAMS, `Missing field: ${missing}`) };
+
+    const ws = getWorkspace(p.workspace as string);
+    if (!ws) return { error: err(E.PARAMS, `Unknown workspace: ${p.workspace}`) };
+    const notMember = requireMember(ws, p.from);
+    if (notMember) return { error: notMember };
+    if (ws.members.get(p.from as string)!.role !== "admin") {
+      return { error: err(E.NOT_AUTHORISED, "workspace.invite requires the admin role") };
+    }
+    const wrong = participantError("uri", p.uri, p.type, p.role);
+    if (wrong) return { error: wrong };
+    const uri = p.uri as string;
+    if (ws.members.has(uri)) return { error: err(E.PARAMS, `${uri} is already a member`) };
+
+    ws.invitations.set(uri, typeof p.role === "string" && p.role ? { role: p.role } : {});
+    return { result: { invited: true, uri } };
+  },
+
+  // ---- The 7 Core methods (core/SPEC.md §4) ----
 
   "workspace.describe": (p) => {
     const missing = requireFields(p, ["workspace"]);
@@ -161,6 +256,7 @@ const handlers: Record<string, Handler> = {
         id:           ws.id,
         created:      ws.created,
         state:        ws.state,
+        join_policy:  ws.join_policy,
         members:      Array.from(ws.members.values()),
         profiles:     ws.profiles,
         audit_count:  ws.audit.length,
@@ -172,21 +268,50 @@ const handlers: Record<string, Handler> = {
     const missing = requireFields(p, ["workspace", "from", "type"]);
     if (missing) return { error: err(E.PARAMS, `Missing field: ${missing}`) };
 
-    const ws = ensureWorkspace(p.workspace as string);
-    const uri  = p.from as string;
-    const type = p.type as Member["type"];
-    const role = (p.role as string) ?? "participant";
+    const wrong = participantError("from", p.from, p.type, p.role);
+    if (wrong) return { error: wrong };
 
+    // The first join makes the workspace, unless workspace.create has.
+    const ws  = ensureWorkspace(p.workspace as string);
+    const uri = p.from as string;
+    // A member that joins again keeps the role it has.
+    if (ws.members.has(uri)) return { result: { joined: true, as: uri } };
+
+    const asked      = typeof p.role === "string" && p.role ? p.role : undefined;
+    const invitation = ws.invitations.get(uri);
+    const first      = !ws.joined;
+    const byInvite   = ws.join_policy === "invite";
+    if (byInvite && !invitation && !(first && p.type !== "agent")) {
+      return { error: err(E.NOT_AUTHORISED, `${uri} has no invitation to this workspace`) };
+    }
+
+    // A newcomer takes the role its invitation names, or else the one it asks
+    // for. The admin role comes with an invitation, or with being first.
+    let role = asked ?? "participant";
+    if (invitation?.role !== undefined) {
+      role = invitation.role;
+    } else if (byInvite && first) {
+      if (asked !== undefined && asked !== "admin") {
+        return { error: err(E.PARAMS, "The first member of a workspace that admits by invitation is its admin") };
+      }
+      role = "admin";
+    }
+    if (asked === "admin" && (role !== "admin" || (!first && invitation?.role === undefined))) {
+      return { error: err(E.NOT_AUTHORISED, "The admin role is granted by an admin") };
+    }
+
+    ws.joined = true;
+    ws.invitations.delete(uri);
     ws.members.set(uri, {
       uri,
-      type,
+      type:   p.type as Member["type"],
       role,
       joined: new Date().toISOString(),
       display_name: p.display_name as string,
       capabilities: p.capabilities as Record<string, unknown>,
     });
 
-    return { result: { joined: true, as: uri, role } };
+    return { result: { joined: true, as: uri } };
   },
 
   "participant.leave": (p) => {
@@ -195,6 +320,8 @@ const handlers: Record<string, Handler> = {
 
     const ws = getWorkspace(p.workspace as string);
     if (!ws) return { error: err(E.PARAMS, `Unknown workspace: ${p.workspace}`) };
+    const notMember = requireMember(ws, p.from);
+    if (notMember) return { error: notMember };
 
     ws.members.delete(p.from as string);
     return { result: { left: true } };
@@ -206,6 +333,8 @@ const handlers: Record<string, Handler> = {
 
     const ws = getWorkspace(p.workspace as string);
     if (!ws) return { error: err(E.PARAMS, `Unknown workspace: ${p.workspace}`) };
+    const notMember = requireMember(ws, p.from);
+    if (notMember) return { error: notMember };
 
     const assignee = (p.assignee as string) ?? (p.to as string);
     if (!assignee) return { error: err(E.PARAMS, "Missing assignee or to") };
@@ -239,6 +368,8 @@ const handlers: Record<string, Handler> = {
 
     const ws = getWorkspace(p.workspace as string);
     if (!ws) return { error: err(E.PARAMS, `Unknown workspace: ${p.workspace}`) };
+    const notMember = requireMember(ws, p.from);
+    if (notMember) return { error: notMember };
 
     const task = ws.tasks.get(p.task_id as string);
     if (!task) return { error: err(E.PARAMS, `Unknown task: ${p.task_id}`) };
@@ -274,6 +405,8 @@ const handlers: Record<string, Handler> = {
 
     const ws = getWorkspace(p.workspace as string);
     if (!ws) return { error: err(E.PARAMS, `Unknown workspace: ${p.workspace}`) };
+    const notMember = requireMember(ws, p.from);
+    if (notMember) return { error: notMember };
 
     const task = ws.tasks.get(p.task_id as string);
     if (!task) return { error: err(E.PARAMS, `Unknown task: ${p.task_id}`) };
@@ -316,15 +449,13 @@ const handlers: Record<string, Handler> = {
     const entries = ws.audit
       .slice(fromSeq, toSeq)
       .filter((e) => {
-        // This log holds accepted calls only (see dispatch), so a filter for
-        // refusals matches nothing.
-        if (filter.outcome === "refused") return false;
-        if (filter.method && e.envelope.method !== filter.method) return false;
-        if (filter.from   && e.envelope.params?.from !== filter.from) return false;
-        if (filter.task_id) {
-          const tid = e.envelope.params?.task_id;
-          if (tid !== filter.task_id) return false;
-        }
+        // The other filters read the call, whichever field holds it.
+        const refused = "request" in e;
+        const call = refused ? e.request : e.envelope;
+        if (filter.outcome && refused !== (filter.outcome === "refused")) return false;
+        if (filter.method  && call.method !== filter.method) return false;
+        if (filter.from    && call.params?.from !== filter.from) return false;
+        if (filter.task_id && call.params?.task_id !== filter.task_id) return false;
         return true;
       });
 
@@ -359,15 +490,14 @@ function dispatch(env: Envelope): Envelope {
     const params = env.params ?? {};
     const out = handler(params);
 
-    // Audit every accepted call to its workspace, except the reads: a log
-    // that grew when read would change what the read reports (core/SPEC.md
-    // §3.2). Every refusal this server gives is -32600, -32601, -32602 or
-    // -32603, which SPECIFICATION §10.1 leaves off the log, so no refusal is
-    // recorded.
-    const wsId = params.workspace as string;
-    if (wsId && env.method !== "workspace.describe" && env.method !== "audit.read") {
-      const ws = getWorkspace(wsId);
-      if (ws && !out.error) recordAudit(ws, env);
+    // Record every accepted call in its workspace, and a member's refused
+    // attempt, except the reads. A log that grew when it was read would change
+    // what the read reports (core/SPEC.md §3.2).
+    const made = (out.result as { workspace?: string } | undefined)?.workspace;
+    const ws = getWorkspace((params.workspace as string) || made || "");
+    if (ws && env.method !== "workspace.describe" && env.method !== "audit.read") {
+      if (out.error) recordRefusal(ws, env, out.error.code);
+      else recordAudit(ws, env);
     }
 
     if (out.error) {

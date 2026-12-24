@@ -243,6 +243,12 @@ jobs:
           npx tsx harness.ts --url=http://localhost:8776/chap
           kill $SERVER 2>/dev/null || true
 
+      - name: Conformance against the TypeScript coordinator package
+        run: bash scripts/run-conformance.sh typescript-package
+
+      - name: Core conformance against the small Core server
+        run: bash scripts/run-conformance.sh core
+
       - name: Differential fuzzer (Python vs TypeScript)
         run: python3 conformance/differential/fuzz.py --seeds 25 --steps 40 --stats
 

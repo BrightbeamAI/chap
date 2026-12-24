@@ -728,6 +728,11 @@ async function runReviewTests(client: HapClient, ws: string): Promise<void> {
     // producer is not enough: with a second agent in the workspace it would
     // become an eligible reviewer, and its approval would sit on the chain
     // looking like human oversight.
+    const { result: joined } = await client.call("participant.join", {
+      workspace: ws, from: "agent:second-test-bot", to: "service:coordinator@example.org",
+      ts: new Date().toISOString(), type: "agent", role: "drafter",
+    });
+    assert(joined?.joined, "the second agent should join");
     const { result: t } = await client.call("task.create", {
       workspace: ws, from: "human:alice@example.org", to: "agent:reviewer-test-bot",
       ts: new Date().toISOString(), kind: "review_test",
@@ -746,7 +751,7 @@ async function runReviewTests(client: HapClient, ws: string): Promise<void> {
       "a review_required task must open a review rather than complete");
 
     const { error } = await client.call("decide.approve", {
-      workspace: ws, from: "agent:test-bot", to: "service:coordinator@example.org",
+      workspace: ws, from: "agent:second-test-bot", to: "service:coordinator@example.org",
       ts: new Date().toISOString(), task_id: t.task_id, comment: "looks fine",
     });
     assert(error?.code === -32011,

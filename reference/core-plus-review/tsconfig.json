@@ -1,8 +1,9 @@
 {
   "compilerOptions": {
     "target":             "ES2022",
-    "module":             "ESNext",
-    "moduleResolution":   "node",
+    "module":             "NodeNext",
+    "moduleResolution":   "NodeNext",
+    "moduleDetection":    "force",
     "esModuleInterop":    true,
     "strict":             true,
     "skipLibCheck":       true,
