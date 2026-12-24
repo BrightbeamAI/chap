@@ -1,30 +1,31 @@
 # Malformed-params conformance vectors
 
-`malformed-params-vectors.json` holds calls whose params are of the wrong
-type or shape, each answered alike by both coordinators. Every case was found
-by the differential fuzzer (`differential/fuzz.py`), which sends each method a
-param that is missing, null, or of another type, and compares the two
-coordinators' answers and their state after every call.
+`malformed-params-vectors.json` holds calls whose params have the wrong type
+or shape, each with the answer both coordinators give. The differential
+fuzzer (`differential/fuzz.py`) found every case. It sends each method a
+param that is missing, null or of another type, and compares the two
+coordinators' answers, and their state, after every call.
 
-Before these were fixed the two disagreed in three ways:
+Each case once divided the two coordinators, in one of three ways:
 
-- **A refusal in one and a fault in the other.** Python could not look a list
-  or an object up in a dict, and raised; TypeScript's Map found nothing and
-  refused the call. Some Python handlers changed state and then raised, so the
-  change stayed and the call was not recorded.
-- **Two readings of one value.** JavaScript reads `[]` and `{}` as true and
-  Python reads them as false, so `request_revision: []` asked for a revision
-  in one and declined the task in the other. `Number()` and `float()` each
-  read strings the other refuses.
-- **Two wordings of one refusal.** A value written into a message reads one
-  way in each language: `undefined` and `None`, `[object Object]` and
-  `{'a': 1}`.
+- One refused the call and the other failed on it. Python could not look a
+  list or an object up in a dict, and raised, where TypeScript's Map found
+  nothing and refused the call. Some Python handlers changed state and then
+  raised, so the change stayed and the call was not recorded.
+- They read one value differently. JavaScript reads `[]` and `{}` as true
+  and Python reads them as false, so `request_revision: []` asked for a
+  revision in one and declined the task in the other. `Number()` and
+  `float()` each read strings the other refuses.
+- They worded one refusal differently. A value written into a message reads
+  as `undefined` in one language and `None` in the other, or as
+  `[object Object]` and `{'a': 1}`.
 
-Each case replays `setup` with deterministic ids and clock and sends one
-envelope. A case under `refused` is answered with `response` and changes
-nothing but the log: a refusal marked `recorded` adds its refusal entry
-(SPECIFICATION §10.1), and the rest add none. A case under `accepted` is
-answered with `response`. Its `note` says how the two disagreed.
+Each case replays `setup` with deterministic ids and a deterministic clock,
+sends one envelope and expects `response`. A case under `refused` changes
+nothing but the log, where a refusal marked `recorded` adds its entry
+(SPECIFICATION §10.1) and the rest add none. A case under `accepted` first
+sends the calls in `before`, if it has any. Each `note` says how the two
+disagreed.
 
 Run them:
 

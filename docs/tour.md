@@ -1,18 +1,20 @@
 # The 90-second tour
 
-A solo developer reviews pull requests with Cursor, and the bot flags a
-warning the developer disagrees with. The clip shows the exchange in six
-steps, in about 23 seconds, and the code for each step follows, in
-TypeScript and Python. [`IN_PRACTICE.md`](../IN_PRACTICE.md#1-the-solo-dev-who-cant-remember-what-they-overrode)
-tells the same story at more length.
+A solo developer reviews pull requests with Cursor, and the bot flags a warning
+that the developer disagrees with. This page records the exchange in TypeScript
+and Python. The clip shows a similar exchange over a triage bot's draft, in six
+steps and about 23 seconds.
+[`IN_PRACTICE.md`](../IN_PRACTICE.md#1-the-solo-dev-who-cannot-remember-what-they-overrode)
+tells the developer's story at more length.
 
 <p align="center">
-  <img src="img/hero.gif" alt="Six-step CHAP Core+Review walkthrough with a progress bar and step indicator across the top. Step 1: Setup (workspace, two participants, a task). Step 2: Drafting (agent drafts a response). Step 3: Pending review (review.request with the draft artefact). Step 4: Override (human disagrees: diff, rationale, tags). Step 5: Audit chain (hash-linked replay, prev_hash continuous). Step 6: Two months in (override learning report shows framework-pattern as the top tag, pointing the next prompt revision at the right problem)." width="100%">
+  <img src="img/hero.gif" alt="A terminal runs the CHAP demo in six steps. A person and a triage agent join a workspace, and a task is created. The agent sends its draft with review.request. The person overrides it with a diff, a rationale and tags. The log is replayed and its hash chain verifies. Two months later, a report on 47 overrides shows false-positive as the most common tag and names framework-pattern as the next thing to fix in the prompt." width="100%">
 </p>
 
 ## 1. Spin up a workspace
 
-A coordinator with SQLite and the hash chain, and two participants.
+Start a coordinator with SQLite and the hash chain on, open a workspace, and add
+yourself and the bot as participants.
 
 <table>
 <tr><th>TypeScript</th><th>Python</th></tr>
@@ -84,9 +86,10 @@ send("participant.join", {
 
 </td></tr></table>
 
-## 2. The bot drafts, you override
+## 2. The bot drafts and you override
 
-Your Cursor integration emits the envelopes.
+Your Cursor integration sends the first three calls, and the last one is your
+decision.
 
 <table>
 <tr><th>TypeScript</th><th>Python</th></tr>
@@ -191,13 +194,13 @@ send("decide.override", {
 
 </td></tr></table>
 
-> **The two surfaces.** TypeScript ships a typed facade, `coord.api.*`, so every method has autocomplete and compile-time checks. Python keeps the JSON-RPC envelope on the surface, `coord.dispatch({...})`, wrapped here in a `send()` helper, the idiom the Python tests use. Both send the same parameters in the same envelope, so the audit chain reads the same whichever client made the call.
+> The TypeScript package has a typed facade, `coord.api.*`, so your editor completes every method and the compiler checks every call. In Python you pass the JSON-RPC envelope to `coord.dispatch({...})`, here through a `send()` helper like the one in the Python tests. Both send the same parameters in the same envelope, so the log reads the same whichever client made the call.
 
 ## 3. Two months in
 
-A script groups your overrides by tag, intent and reviewer.
-
-The repository ships the script in both languages. It reads the audit chain over HTTP or straight from your SQLite file:
+A script in this repository groups your overrides by tag, intent and reviewer. It
+comes in both languages, and reads the log over HTTP or straight from your SQLite
+file.
 
 ```bash
 # TypeScript reference, against the SqliteStore from step 1:
@@ -206,15 +209,15 @@ $ npx tsx reference/core-plus-review/analyze-overrides.ts --db ./chap.db wsp_pr_
 # Python reference, same idea:
 $ python3 reference/python/analyze_overrides.py --db ./chap.db wsp_pr_reviews
 
-Override Learning Report
+Override report
 ========================================
 Workspace:       wsp_pr_reviews
 Total overrides: 47
 
 By tag:
   false-positive                       ████████████████████   31  (66%)
-  framework-pattern-misread            ██████████████          22  (47%)
-  cosmetic-pref                        █████                    8  (17%)
+  framework-pattern-misread            ██████████████         22  (47%)
+  cosmetic-pref                        █████                   8  (17%)
 
 Intent breakdown:
   refining (same decision, better wording)   41
@@ -223,10 +226,10 @@ Intent breakdown:
 Top reviewers:
   human:me@local                            47
 
-Hint: the most common tags are your next prompt revision targets.
+Look at the most common tags first when you revise the prompt.
 ```
 
-The most common tags name what the next prompt revision for Cursor should fix.
+The most common tags name what your next prompt for Cursor should fix.
 
 [`chap-analytics`](../packages/chap-analytics/) reads the whole log back as
-tables: [`ABOUT.md`](../ABOUT.md#reading-the-log-back) says how.
+tables, and [`ABOUT.md`](../ABOUT.md#reading-the-log-back) says how.

@@ -1,19 +1,21 @@
 # chap-llama-index
 
-Bridge between [LlamaIndex Workflows](https://developers.llamaindex.ai/python/framework/understanding/workflows/)
-and the CHAP Coordinator. When a workflow step pauses for human input, the
-bridge puts the proposed output in front of a person as a CHAP review,
-waits for their decision, made at a CHAP desk, and answers the workflow
-with what they decided. Every step is a hash-linked entry on the
-workspace's audit log.
+A step in a [LlamaIndex
+Workflow](https://developers.llamaindex.ai/python/framework/understanding/workflows/)
+proposes a payment and pauses for human input. `chap-llama-index` puts the
+proposed output in front of a person as a CHAP review. It waits for their
+decision and answers the workflow with what they decided.
 
-The proposed output on the `InputRequiredEvent`, its `proposed` field or
-else all of its fields, is the artefact under review; an event that
-proposes nothing raises `ValueError`, since nobody can approve what they
-were not shown. The `HumanResponseEvent` the bridge returns carries the
-decision.
-An edit is an RFC 6902 patch on the log, so the chain records what changed
-and why.
+In [CHAP](https://github.com/BrightbeamAI/chap), the Collaborative
+Human-Agent Protocol, a coordinator runs the workspace that people and
+agents share and records each change in its audit log. People decide at a
+desk, the page where their work waits.
+
+The person reviews the proposed output on the `InputRequiredEvent`, which is
+its `proposed` field or else all of its fields. If the event proposes
+nothing, the bridge raises `ValueError`, since nobody can approve what they
+were not shown. The decision comes back on a `HumanResponseEvent`. An edit
+goes on the log as an RFC 6902 patch, so the log shows what changed and why.
 
 ## Install
 
@@ -21,8 +23,9 @@ and why.
 pip install chap-llama-index
 ```
 
-Depends on `chap-coordinator>=0.3.5`. Install the extra to run a live
-workflow; `request_response` needs it to build the event it returns:
+The package depends on `chap-coordinator>=0.3.5`. To run a live workflow,
+install the extra, which `request_response` needs to build the event it
+returns:
 
 ```bash
 pip install "chap-llama-index[llama-index]"
@@ -30,11 +33,11 @@ pip install "chap-llama-index[llama-index]"
 
 ## Quick start
 
-A step returns an `InputRequiredEvent` and waits; a second step consumes
+A step returns an `InputRequiredEvent` and waits, and a second step consumes
 the `HumanResponseEvent` that answers it. The driver that streams the
 workflow's events hands each pause to `request_response`, which opens a
-review of the proposed output and waits for the person's decision. This
-runs offline: a task on the event loop stands in for Alice at her desk.
+review of the proposed output and waits for the person's decision. This runs
+offline. A task on the event loop stands in for Alice at her desk.
 
 ```python
 import asyncio
@@ -96,28 +99,29 @@ asyncio.run(main())
 
 ## What the response carries
 
-The review is on a task that requires review, so only a person's decision
-completes it. The `HumanResponseEvent` carries:
+The review is on a task that requires one, so only a person's decision
+completes it. The `HumanResponseEvent` carries these fields:
 
-- `response`: the output as decided, the person's version after an edit;
-  or their note when nothing was approved;
-- `decision`: `approve`, `override`, `revise` (sent back for another),
-  `reject`, `abstain`, or another ending of the review;
-- `user_name`, `rationale` and `tags`: who decided, their note and tags;
-- `chap_task_id`: the CHAP task;
-- every other field of the `InputRequiredEvent`, so a step that waits with
-  `ctx.wait_for_event(HumanResponseEvent, requirements={"request_id": rid})`
-  receives the response to its own request.
+| Field | What it holds |
+|---|---|
+| `response` | The output as decided, which after an edit is the person's version, or their note when nothing was approved |
+| `decision` | `approve`, `override`, `revise` (sent back for another), `reject`, `abstain`, or another ending of the review |
+| `user_name`, `rationale`, `tags` | Who decided, their note and their tags |
+| `chap_task_id` | The CHAP task |
 
-A workflow's own timeout, 45 seconds by default, counts the time the
-person takes to decide: give it `timeout=None`, or one long enough.
+It also carries every other field of the `InputRequiredEvent`, so a step
+that waits with
+`ctx.wait_for_event(HumanResponseEvent, requirements={"request_id": rid})`
+receives the response to its request.
+
+A workflow's timeout, 45 seconds by default, counts the time the person
+takes to decide. Give it `timeout=None`, or one long enough.
 
 ## A revision
 
-When the person sends the output back for another, `decision` is
-`revise`. Propose the next output on the same task by passing the
-response's `chap_task_id` back, and it opens the next round of the same
-review:
+When the person sends the output back for another, `decision` is `revise`.
+Pass the response's `chap_task_id` back to propose the next output on the
+same task, which opens the next round of the same review:
 
 ```python
 async for event in handler.stream_events():
@@ -126,23 +130,23 @@ async for event in handler.stream_events():
         handler.ctx.send_event(response)
 ```
 
-where the step that proposes again copies `chap_task_id` from the
-`revise` response onto its new `InputRequiredEvent`.
+The step that proposes again copies `chap_task_id` from the `revise`
+response onto its new `InputRequiredEvent`.
 
 ## Waiting, timeouts and cancellation
 
-The bridge reads the task every two seconds (`poll_seconds`) for as long
-as the reviewer takes, or until `timeout` seconds have passed, and never
-holds up the event loop. After the timeout it withdraws the review, so no
-decision lands later on output the workflow did not use, and raises
-`TimeoutError`. Cancelling the awaiting task withdraws the review the same
-way.
+The bridge reads the task every two seconds (`poll_seconds`) for as long as
+the reviewer takes, or until `timeout` seconds have passed. It never holds
+up the event loop. After the timeout it withdraws the review, so no decision
+lands later on output the workflow did not use, and raises `TimeoutError`.
+Cancelling the awaiting task withdraws the review the same way.
 
-## At a desk, over HTTP
+## Reach a desk over HTTP
 
-A desk such as `chap-coordinator serve`, or a project from
-`create-chap-app --template support-desk`, keeps the coordinator in its own
-process. The bridge reaches it with `chap_coordinator.client`:
+A desk, such as `chap-coordinator serve` or a project from
+`create-chap-app --template support-desk`, runs the coordinator in another
+process, and the bridge reaches it with `chap_coordinator.client`. This runs
+beside the `python desk.py` of a support-desk project:
 
 ```python
 import json
@@ -161,20 +165,20 @@ bridge = ChapHitlBridge(
 )
 ```
 
-The bridge joins the agent first, takes the desk's workspace as it is, and
-reads each task with the desk's `GET /api/tasks/<id>`. Under the template's
-`"require_signatures": "humans"` the agent calls unsigned and each person
-signs at the desk. Where every call is signed, give the `Participant` the
-agent's key, `Signer.load_or_create(agent_uri, "keys")`. Where people sign,
-the bridge joins nobody in a person's name and records no decision for
-them: the review opens once a person has joined from the desk, and each
-decision is theirs, signed with their own key.
+The bridge joins the agent, takes the desk's workspace as it is, and reads
+each task with the desk's `GET /api/tasks/<id>`. The template sets
+`"require_signatures": "humans"`, so the agent calls unsigned and each
+person signs at the desk. Where every call is signed, give the `Participant`
+the agent's key as well, `Signer.load_or_create(agent_uri, "keys")`. Where
+people sign, the bridge joins no person and records no decision in anyone's
+name. A review opens once a person has joined from the desk, and each
+decision is theirs, signed with their key.
 
 ## Recording a decision made elsewhere
 
-Where people decide in your own interface, `record_decision(input_event,
-response_event, decision=...)` records the decision your code made, in the
-reviewer's name:
+Where people decide in your interface,
+`record_decision(input_event, response_event, decision=...)` records the
+decision your code made, in the reviewer's name:
 
 ```
 decision      CHAP envelope
@@ -184,26 +188,29 @@ override      decide.override   (proposed vs returned, as a diff)
 reject        decide.reject
 ```
 
-Workflows events carry no approve, edit or reject signal, so `decision`
-says which it was: the bridge never guesses it from the response text.
+Workflows events carry no approve, edit or reject signal, so `decision` says
+which it was, and the bridge never guesses it from the response text.
 `proposed`, `returned`, `rationale`, `tags`, `intent_preserved` and
 `approver` default to fields of the events (`event.get(...)`), and each can
-be given per call. An override is a refining edit (`intent_preserved=true`)
-by default; set it `false` for a substituting edit.
+be given per call. An override is recorded as a refining edit
+(`intent_preserved=true`), which keeps the agent's decision. Pass
+`intent_preserved=False` for a substituting edit, which decides differently.
 
-It writes the agent's `task.create` and `task.complete`, then the
-`decide.*` call in the approver's name: a person's `human:` URI, the
-response's `user_name` or else the bridge's `reviewer`. The coordinator
-holds that call and nothing more: no signature from the person, and no sign
-that they saw anything but what your code says. So each recorded decision
-carries `via: "bridge-record"`, which the log keeps and chap-analytics
-reads, and `approved_artefact_digest`, the digest of the proposed output.
-Where people sign, nothing is recorded: `record_decision` raises
-`PersonRequired`, and they decide at the desk through `request_response`.
+The bridge writes the agent's `task.create` and `task.complete`, then the
+`decide.*` call in the name of the approver, a person's `human:` URI. That
+is the response's `user_name`, or else the bridge's `reviewer`. The log then
+holds your code's word for the decision, with no signature from the person
+and no sign of what they saw. Each recorded decision therefore carries
+`via: "bridge-record"`, which chap-analytics reads, and
+`approved_artefact_digest`, the digest of the proposed output. Where people
+sign, `record_decision` raises `PersonRequired` and records nothing, and
+they decide at the desk through `request_response`.
 
 ## What you get in the audit chain
 
-The quick start yields the following, every entry carrying `prev_hash`:
+With `Coordinator(enable_chain=True)`, as in the quick start, each entry
+carries the hash of the one before it in `prev_hash`. The quick start leaves
+these entries, which `bridge.audit()` returns:
 
 ```
 seq=0  workspace.create
@@ -214,49 +221,49 @@ seq=4  task.complete     agent:writer#v1   the output; opens the review
 seq=5  decide.override   human:alice@example.org  diff=[{op:replace, path:/amount, value:50}]
 ```
 
-The chain verifies externally, or anchors to a SCITT transparency service
-with the `audit-scitt/1.0` profile.
+You can verify the chain outside the coordinator, or anchor it to a SCITT
+transparency service with the `audit-scitt/1.0` profile.
 
 ## Upgrading from 0.3.4
 
-- Lead with the desk: `request_response` opens the review and waits for
-  the person's decision, as the quick start shows. `record_decision` is the
-  recording mode above, refused where people sign.
-- `decision` on the response says how the review ended: `revise`,
-  `abstain` and other endings no longer read as `reject`. The response
-  carries the input event's fields.
-- A recorded decision opens its review on a task that requires one, with
-  `task.create` then `task.complete`, and no `review.request`; it carries
-  `via: "bridge-record"` and the output's digest. The approver must be a
-  person, a `human:` URI.
-- The bridge joins the agent when it is made. Where nobody signs, the
-  reviewer joins when the first review opens; where people sign, the
-  bridge joins no person.
+- Ask at the desk first, through `request_response`. `record_decision`
+  records a decision made elsewhere, and is refused where people sign.
+- `decision` on the response says how the review ended, and tells `revise`,
+  `abstain` and other endings from `reject`. The response carries the input
+  event's fields.
+- A recorded decision opens its review with `task.create` then
+  `task.complete`, on a task that requires one, and sends no
+  `review.request`. Its approver must be a person, a `human:` URI.
+- The bridge joins the agent when it is made and, where nobody signs, the
+  reviewer when the first review opens.
 - The bridge checks its parties when it is made, and raises `ValueError`
-  when the agent is not an `agent:` or `service:` URI, when the reviewer
-  is not a person (a `human:` URI), when a `Participant` given as the
-  coordinator calls as someone other than the agent, and when the
-  workspace exists without `core/1.0` and `review/1.0`.
+  when the agent is not an `agent:` or `service:` URI, the reviewer is not a
+  person (a `human:` URI), a `Participant` given as the coordinator calls as
+  anyone but the agent, or the workspace exists without `core/1.0` and
+  `review/1.0`.
 - A refusal raises `chap_coordinator.client.ChapError`, exported here as
-  `ChapError`; `ChapBridgeError` names the same class. Its message reads
-  `<method>: <message> (<code>)`.
+  `ChapError` and, under its earlier name, as `ChapBridgeError`. Its message
+  reads `<method>: <message> (<code>)`.
 
 ## Example
 
-`examples/01-approve-edit-reject.py` drives one paused workflow through a
-desk's decisions, an approval, a refining edit, a substituting edit, a
-rejection and a revision, against real `llama-index-workflows`, then
-records a decision made in the script's own interface, and prints the
-chain. `tests/test_workflow.py` runs `request_response` in real workflows,
-against an in-process desk and a desk server where people sign.
+[`examples/01-approve-edit-reject.py`](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-llama-index/examples/01-approve-edit-reject.py)
+drives one paused workflow against real `llama-index-workflows`. A desk
+decides on it, with an approval, a refining edit, a substituting edit, a
+rejection and a revision, and the script then records a decision made in its
+interface and prints the chain. `tests/test_workflow.py` runs
+`request_response` in real workflows, against an in-process desk and a desk
+server where people sign.
 
 ## Compatibility
 
 - `chap-coordinator` 0.3.5 and later
-- `llama-index-workflows` 1.x and 2.x (optional; tested with
+- `llama-index-workflows` 1.x and 2.x (optional, tested with
   llama-index-workflows 1.0.0 and 2.26.1)
 - Python 3.10, 3.11, 3.12, 3.13
 
-## License
+## Licence
 
-Apache 2.0. See [LICENSE](./LICENSE).
+The package is under the Apache 2.0 licence, and its
+[LICENSE](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-llama-index/LICENSE)
+file holds the text.

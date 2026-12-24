@@ -2,9 +2,10 @@
 
 **Profile id:** `control/1.0` · **Depends on:** Core
 
-Operational control plane: pause, resume, supersede, snapshot,
-rollback. Every operation is privileged and appended to the audit
-log as a first-class entry.
+When an agent goes wrong, someone has to stop it, replace its work and
+sometimes put the workspace back as it was. This profile is the operational
+control plane for that. Every operation is privileged, and is appended to
+the audit log as a full entry.
 
 ---
 
@@ -12,13 +13,13 @@ log as a first-class entry.
 
 | Method                       | Type    | Privileged | Summary                                       |
 |------------------------------|---------|------------|-----------------------------------------------|
-| `control.pause`              | request | yes        | Halt task acceptance at task/participant/workspace scope. |
+| `control.pause`              | request | yes        | Halt task acceptance for a task, a participant or the workspace. |
 | `control.resume`             | request | yes        | Reverse a pause.                              |
-| `control.cancel`             | request | yes        | Terminal cancellation of a task.              |
+| `control.cancel`             | request | yes        | Cancel a task, moving it to a terminal state. |
 | `control.supersede`          | request | yes        | Replace one task with another.                |
 | `control.snapshot`           | request | yes        | Produce a point-in-time workspace artefact.   |
-| `control.rollback`           | request | yes        | Restore workspace state from a snapshot. Appends, does not truncate. |
-| `control.set_mode_ceiling`   | request | yes        | Change the workspace's mode ceiling to `new_ceiling`. Works without `modes`; `task.create`, `control.supersede` and `escalate.raise` enforce the ceiling either way. |
+| `control.rollback`           | request | yes        | Restore workspace state from a snapshot, by appending to the log and never truncating it. |
+| `control.set_mode_ceiling`   | request | yes        | Change the workspace's mode ceiling to `new_ceiling`. It works without `modes`, and `task.create`, `control.supersede` and `escalate.raise` enforce the ceiling either way. |
 
 ---
 
@@ -29,15 +30,18 @@ log as a first-class entry.
 | Scope         | Effect                                                          |
 |---------------|-----------------------------------------------------------------|
 | `task`        | A specific task stops accepting updates.                        |
-| `participant` | A specific participant stops being assigned new tasks; in-flight tasks complete by default. `task.create`, `control.supersede` and `escalate.raise` refuse a paused assignee with `-32063`, `handoff.accept` refuses a paused acceptor with `-32063`, and `task.route` passes over a paused candidate, and refuses with `-32063` when an operator policy picks one. Any other member can resume the participant; the paused participant's own `control.resume` is refused with `-32011`, and so is its `participant.leave` while it is paused, since it would come back unpaused. |
+| `participant` | A specific participant stops being assigned new tasks, and its in-flight tasks complete by default. `task.create`, `control.supersede` and `escalate.raise` refuse a paused assignee with `-32063`, and `handoff.accept` refuses a paused acceptor with `-32063`. `task.route` passes over a paused candidate, and refuses with `-32063` when an operator policy picks one. Any other member can resume the participant. A `control.resume` that the paused participant sends for itself is refused with `-32011`, and so is its `participant.leave` while it is paused, since a participant that left could come back unpaused. |
 | `workspace`   | The workspace refuses every call with `-32063` except `workspace.create`, `workspace.describe`, `audit.read`, `participant.join`, `participant.leave` and `control.resume`. |
 
-At task scope, `control.resume` returns the task to the state it held at the
-`control.pause`, so a review paused mid-flight is actionable again rather than
-arriving back as `in_progress` with the review stranded. A second pause on an
-already paused task captures nothing, so one resume clears it. Where no state
-was captured, a task restored from a store written before this was recorded,
-the task resumes to `in_progress`. SPECIFICATION 8.1 carries the table.
+At task scope, `control.resume` returns the task to the state it held at
+the `control.pause`. Reviewers can therefore act again on a review paused
+halfway, which a return to `in_progress` would leave stranded. A second
+pause on an already paused task captures nothing, so one resume clears
+both. Where no state was captured, because the task was restored from a
+store written before the state was recorded, the task resumes to
+`in_progress`. SPECIFICATION §8.1 carries the table of transitions.
+
+This call pauses one agent:
 
 ```json
 {
@@ -55,52 +59,57 @@ the task resumes to `in_progress`. SPECIFICATION 8.1 carries the table.
 }
 ```
 
-`in_flight_policy` is `allow_to_complete` or `cancel`. The result echoes
-`in_flight_policy`, defaulting to `allow_to_complete`, and the Coordinator
-does not act on it yet.
+`in_flight_policy` is `allow_to_complete` or `cancel`, and defaults to
+`allow_to_complete`. The result echoes it, and the Coordinator does not act
+on it yet.
 
 ---
 
 ## 3. Snapshot and rollback
 
 A snapshot MUST use the `Artefact` shape defined in
-[`chap-task.schema.json`](../schemas/core/chap-task.schema.json): `id`,
-`kind: "snapshot"`, `produced_by`, `produced_at`, `content_hash`, and inline
-`content`. `content_hash` MUST be the `sha256:<hex>` digest of the JCS
-canonical bytes of **content**, not of the whole artefact or just `state`.
+[`chap-task.schema.json`](../schemas/core/chap-task.schema.json), with
+`id`, `kind: "snapshot"`, `produced_by`, `produced_at`, `content_hash` and
+inline `content`. `content_hash` MUST be the `sha256:<hex>` digest of the
+JCS canonical bytes of `content`. It covers all of `content`, of which
+`state` is a part, and nothing else in the artefact.
 
-The result contains `snapshot_artefact_id`, `audit_seq`, and `artefact`.
-`content` contains `workspace`, `audit_seq`, `include`, `state`, and an optional
-non-empty `label`. The two `audit_seq` values identify the number of entries
-captured before the snapshot operation itself is appended: entries
-`[0, audit_seq)`. The result's `snapshot_artefact_id` equals `artefact.id`.
+The result contains `snapshot_artefact_id`, `audit_seq` and `artefact`.
+`content` contains `workspace`, `audit_seq`, `include`, `state` and an
+optional non-empty `label`. The two `audit_seq` values give the number of
+entries captured before the snapshot operation itself is appended, which
+are entries `[0, audit_seq)`. The result's `snapshot_artefact_id` equals
+`artefact.id`.
 
 Each `include` slice has exactly this projection in `content.state`:
 
-| Slice | Captured fields | Rollback behavior |
+| Slice | Captured fields | Rollback behaviour |
 |-------|-----------------|-------------------|
-| `members` | `members`: list of `uri`, `type`, `role`, and optional non-empty `scopes`. | Restore role and scopes for members still present; do not recreate departed members. The `admin` role is neither granted nor taken away: an admin grants it (SPECIFICATION §6.3). |
-| `mode_ceiling` | `mode_ceiling`: the workspace value. | Restore the captured ceiling. |
-| `open_tasks` | `open_tasks`: list of `id`, `kind`, `state`, and `assignee` for tasks not in `completed`, `declined`, `cancelled`, or `superseded`. | Informational only; tasks are not restored. |
+| `members` | `members`, a list of `uri`, `type`, `role` and optional non-empty `scopes`. | Restores role and scopes for members still present, and does not recreate departed members. The `admin` role is neither granted nor taken away, since it is an admin who grants it (SPECIFICATION §6.3). |
+| `mode_ceiling` | `mode_ceiling`, the workspace value. | Restores the captured ceiling. |
+| `open_tasks` | `open_tasks`, a list of `id`, `kind`, `state` and `assignee` for tasks not in `completed`, `declined`, `cancelled` or `superseded`. | Informational only. Tasks are not restored. |
 | `policy` | `routing_policy_uri`, when present and non-empty. | Informational only. |
-| `audit` | `audit_seq`. | Informational only; history is never truncated. |
+| `audit` | `audit_seq`. | Informational only. History is never truncated. |
 
-Optional absent or empty fields and empty `members`/`open_tasks` collections
-MUST be omitted. Numeric zero is not empty. The structural `state` object
-remains present even when the selected slices have no values to expose.
-Member capabilities, keys, joined timestamps, task inputs, outputs, histories,
-and review bodies are not part of this projection. Full tasks remain in their
-own audit entries rather than being duplicated in the snapshot artefact.
-The `include` list retains the caller's selection order.
-`include: []` and `what_to_restore: []` MUST be refused with `-32602`; omitting
-`include` selects `members`, `open_tasks`, and `mode_ceiling`, while omitting
-`what_to_restore` selects the snapshot's captured slices. Non-empty lists retain
-partial selection.
+Optional absent or empty fields and empty `members`/`open_tasks`
+collections MUST be omitted. Numeric zero is not empty. The structural
+`state` object remains present even when the selected slices have no values
+to expose. Member capabilities, keys and joined timestamps, and task
+inputs, outputs, histories and review bodies, are not part of this
+projection. Full tasks remain in their audit entries, and the snapshot
+artefact does not duplicate them.
 
-Rollback MUST read the captured `artefact.content.state`; there is no separate
-internal wire representation. Restoring mutable fields must not alias them
-back into the saved snapshot. Snapshot content and its hash remain stable
-after live state changes or library callers modify a returned response.
+The `include` list retains the caller's selection order. `include: []` and
+`what_to_restore: []` MUST be refused with `-32602`. Omitting `include`
+selects `members`, `open_tasks` and `mode_ceiling`, and omitting
+`what_to_restore` selects the slices the snapshot captured. A non-empty
+list selects only the slices it names.
+
+Rollback MUST read the captured `artefact.content.state`. There is no
+separate internal wire representation. Restoring mutable fields must not
+alias them back into the saved snapshot. The snapshot's content and hash
+remain stable after the live state changes or a library caller modifies a
+returned response.
 
 `control.snapshot` captures workspace state at a point in time:
 
@@ -118,10 +127,10 @@ after live state changes or library callers modify a returned response.
 }
 ```
 
-Returns a snapshot artefact id that can be passed to `control.rollback`.
-
-For example, a capture selecting only `mode_ceiling` returns the following
-canonical response (deterministic fixture identifiers and timestamp):
+The call returns a snapshot artefact id, which the caller can pass to
+`control.rollback`. A capture that selects only `mode_ceiling` returns this
+canonical response, with the identifiers and timestamp of a deterministic
+fixture:
 
 ```json
 {
@@ -148,13 +157,13 @@ canonical response (deterministic fixture identifiers and timestamp):
 ```
 
 Shared [conformance vectors](../conformance/control-snapshot-vectors.md) fix
-exact responses and hashes for each slice and the default projection.
+the exact responses and hashes for each slice and for the default
+projection.
 
-
-`control.rollback` **does not truncate the audit log.** The call is
-appended as one entry, and the slices it names are restored in place
-from the snapshot. The result carries `rolled_back_to`, `audit_seq`,
-`restored` and any `reason`. The interim history remains visible.
+`control.rollback` does not truncate the audit log. The call is appended as
+one entry, and the slices it names are restored in place from the snapshot,
+so the interim history remains visible. The result carries
+`rolled_back_to`, `audit_seq`, `restored` and any `reason`.
 
 ```json
 {
@@ -175,7 +184,7 @@ from the snapshot. The result carries `rolled_back_to`, `audit_seq`,
 
 ## 4. Supersede
 
-Replace a task with a successor. `control.supersede` accepts a task in
+`control.supersede` replaces a task with a successor. It accepts a task in
 any state, terminal states included (SPECIFICATION §8.1):
 
 ```json
@@ -197,33 +206,35 @@ any state, terminal states included (SPECIFICATION §8.1):
 }
 ```
 
-The old task transitions to `superseded` (terminal); the successor
-is created with `supersedes` linkage. The successor requires review when
-the old task did, or when it is a `trial` task on a workspace that
-advertises `modes/1.0`, whatever `successor_task.review_required` says, so
-superseding never removes a required review. Otherwise its own
-`review_required` applies. The successor carries the old task's authors
-as `prior_authors`, and any review of it counts them among its own
-([review profile §3.1](./review.md#31-reviewrequest)).
+The old task moves to `superseded`, which is terminal, and the successor is
+created with a `supersedes` link to it. The successor requires review when
+the old task did, or when the successor is a `trial` task on a workspace
+that advertises `modes/1.0`, whatever `successor_task.review_required`
+says, so superseding never removes a required review. Otherwise the
+successor's `review_required` applies. The successor carries the old task's
+authors as `prior_authors`, and any review of the successor counts them
+among its authors ([review profile §3.1](./review.md#31-reviewrequest)).
 
 ---
 
 ## 5. Privilege
 
-Every `control.*` method is privileged. Where step-up is enforced
-through the `identity-oidc` profile, a human member, or one bound to a
-token, needs a recent `auth_time`. Beyond that any member may call
-them: restricting them to a role is left to the deployment.
+Every `control.*` method is privileged. Where step-up is enforced through
+the `identity-oidc` profile, a human member, or one bound to a token, needs
+a recent `auth_time`. Beyond that any member may call these methods, and
+restricting them to a role is left to the deployment.
 
-One limit holds whatever the deployment adds. From the moment a review a
-task requires opens until the task ends, unless a reviewer has rejected
-the round under review, `control.cancel` and `control.supersede` from one
-of the review's authors MUST be refused with `-32011`, as a `task.update`
-taking the paused task to `cancelled` is, whether the task is under review,
-paused, or taken back by its authors, and so they are on a successor an
-escalation or a supersede makes, until it holds a review of its own: the
-authors of the work may not end its required review with no decision
-([review profile §3.1](./review.md#31-reviewrequest)).
+One limit holds whatever the deployment adds. The authors of the work may
+not end its required review with no decision
+([review profile §3.1](./review.md#31-reviewrequest)). From the moment a
+review that a task requires opens until the task ends, unless a reviewer
+has rejected the round under review, `control.cancel` and
+`control.supersede` from one of the review's authors MUST be refused with
+`-32011`, whether the task is under review, paused, or taken back by its
+authors. From the same authors, a `task.update` taking the paused task to
+`cancelled` is refused in the same way, and so are `control.cancel` and
+`control.supersede` on a successor that an escalation or a supersede makes,
+until a review has opened on that successor.
 
 ---
 
@@ -233,25 +244,26 @@ authors of the work may not end its required review with no decision
 |-----------|----------------------------------------------------------|
 | `-32060`  | Allocated for a stale step-up. The Coordinator answers that condition with `-32402` from `identity-oidc`, so this code is not returned. |
 | `-32061`  | `control.pause` or `control.cancel` on a `completed`, `declined`, `cancelled` or `superseded` task, or `control.resume` on a task that is not paused. A caller who is not a workspace member is refused with `-32011`, and so is an author of an open required review who cancels or supersedes its task (§5). |
-| `-32062`  | Snapshot artefact not found.                             |
-| `-32063`  | The workspace is paused, or the participant a call would assign a task to is paused: the assignee of `task.create`, `control.supersede` or `escalate.raise`, the acceptor of `handoff.accept`, or the participant a `task.route` policy picks. |
+| `-32062`  | The snapshot artefact was not found.                     |
+| `-32063`  | The workspace is paused, or the participant a call would assign a task to is paused. That participant is the assignee of `task.create`, `control.supersede` or `escalate.raise`, the acceptor of `handoff.accept`, or the one a `task.route` policy picks. |
 
 ---
 
 ## 7. Composition notes
 
-- **With `modes`:** `control.set_mode_ceiling` is the protocol-level
-  way to promote/demote modes.
-- **With `audit-scitt`:** control operations sit on the hash-linked
-  chain like any other accepted call. `audit.submit_to_scitt` assembles
-  a SCITT statement for each entry in a range; once the deployment signs
-  and registers them, operational changes gain cryptographic
+- With `modes`, `control.set_mode_ceiling` is the protocol-level way to
+  promote or demote modes.
+- With `audit-scitt`, control operations sit on the hash-linked chain like
+  any other accepted call. `audit.submit_to_scitt` assembles a SCITT
+  statement for each entry in a range, and once the deployment signs and
+  registers those statements, operational changes gain cryptographic
   non-repudiation.
-- **With `identity-oidc`:** step-up auth is the recommended gate
-  for privileged ops.
+- With `identity-oidc`, step-up authentication is the recommended gate for
+  privileged operations.
 
 ---
 
 ## 8. Worked example
 
-Full walk-through in [`../examples/09-pause-resume-rollback.md`](../examples/09-pause-resume-rollback.md).
+[`../examples/09-pause-resume-rollback.md`](../examples/09-pause-resume-rollback.md)
+walks through these operations in full.

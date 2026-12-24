@@ -1,14 +1,17 @@
-# CHAP Architecture
+# CHAP architecture
 
-This document is **informative**. It explains the design choices behind CHAP,
-how the primitives fit together, and what deployment topologies are practical.
-For the wire format the coordinators speak, see [core/SPEC.md](./core/SPEC.md) §2.
+This page explains the design choices behind CHAP, how its parts fit
+together, and which deployment topologies are practical. It is
+informative, and sets no requirements. For the messages the coordinators
+send, see [core/SPEC.md](./core/SPEC.md) §2.
 
 ---
 
 ## 1. The protocol stack
 
-CHAP sits alongside MCP and A2A. Each protocol owns a single concern.
+CHAP sits alongside MCP and A2A, and each protocol has a single concern.
+MCP connects an agent to tools, A2A connects it to agents outside, and
+CHAP holds the workspace in the middle.
 
 ```mermaid
 %%{init: {
@@ -46,15 +49,14 @@ flowchart LR
     A1 -.->|A2A| P
 ```
 
-**Reading the diagram.** Solid lines are CHAP. Dotted lines are MCP and A2A.
-CHAP sits in the middle, holding the workspace; MCP and A2A radiate outward
-to tools and external agents respectively.
+Solid lines are CHAP, and dotted lines are MCP and A2A.
 
 ---
 
 ## 2. Core primitives
 
-CHAP has a small set of primitives, related as follows.
+CHAP has a small set of primitives. Tasks live inside workspaces and
+produce artefacts, and participants send messages.
 
 ```mermaid
 %%{init: {
@@ -124,44 +126,44 @@ classDiagram
     Participant "1" --> "*" Message : sends
 ```
 
-**The contract.** Every accepted state-changing Message becomes one
-EvidenceEntry, and from 0.3.0 so does a member's refused governed attempt,
-under `request` with its outcome
+Every accepted message that changes state becomes one entry in the
+workspace's log, the `EvidenceEntry` of the diagram. From 0.3.0 so does a
+member's refused attempt at a governed action, held under `request` with
+its outcome
 ([SPECIFICATION.md §10.1](./SPECIFICATION.md#101-evidence-chain)). Reads
 are never recorded. `audit-scitt/1.0` or a coordinator option switches the
-hash chain on. A Message carries `workspace`, `from`, `to` and `ts` inside
-`params`, and a top-level `sig` under `security-signed/1.0`. Tasks live
-inside Workspaces, Artefacts are produced by Tasks, and Participants send
-Messages.
+hash chain on. A message carries `workspace`, `from`, `to` and `ts` inside
+`params`, and a top-level `sig` under `security-signed/1.0`.
 
-**Authorisation layering.** Whether a Message is accepted at all is
-decided in layers, innermost first:
+The coordinator decides whether to accept a message in layers, from the
+innermost outwards:
 
-1. **Membership (Core).** The actor (`from`) must be a joined member of
-   the Workspace. Both coordinators check this for the Core task methods,
-   the `review/1.0` methods, `workspace.set_profiles` and every control,
-   deliberation, handoff and whisper method, and from 0.3.0 for
+1. Core checks membership. The actor, named in `from`, must be a joined
+   member of the workspace. Both coordinators check this for the Core task
+   methods, the `review/1.0` methods, `workspace.set_profiles` and every
+   control, deliberation, handoff and whisper method, and from 0.3.0 for
    `participant.leave` and the `routing/1.0` methods.
-2. **Eligibility (profile).** A profile may narrow who, among members,
-   may invoke a given method. `review/1.0` requires that the actor of a
-   review decision be one of the reviewers the review was addressed to;
+2. A profile may narrow which members can call a method. `review/1.0`
+   requires the actor of a review decision to be one of the reviewers the
+   review was addressed to and, from 0.3.5, not to be an author of the
+   work and to be a person where the task requires review.
    `deliberation/1.0` requires a voter to be in the deliberation's voter
-   list; `handoff/1.0` requires the recipient to be a member.
-3. **Identity (profile).** `identity-oidc/1.0` and `identity-vc/1.0`
-   bind a verified real-world identity to the actor. These compose with
-   membership rather than replacing it: they raise the bar from "is a
-   member" to "is a member with a freshly-verified identity," and apply
-   only when the profile is in force.
+   list, and `handoff/1.0` requires the recipient to be a member.
+3. `identity-oidc/1.0` and `identity-vc/1.0` bind a verified real-world
+   identity to the actor. They add to membership, so where one of them is
+   in force the actor must be a member with a freshly verified identity.
 
-Each layer is additive and audited. The membership layer is the one a
-conforming Core implementation must enforce unconditionally; the others
-are switched on by the workspace's profile set.
+Each layer is audited. A conforming Core implementation must enforce the
+first unconditionally, and the workspace's profiles switch on the others.
 
 ---
 
 ## 3. Task lifecycle
 
-A Task is the unit of work. Its state machine is small and explicit.
+A task is the unit of work, and its state machine is small and explicit.
+The diagram shows the common path, and
+[SPECIFICATION.md §8.1](./SPECIFICATION.md#81-lifecycle) has the
+exhaustive transition table.
 
 ```mermaid
 %%{init: {
@@ -205,30 +207,26 @@ stateDiagram-v2
     Superseded --> [*]
 ```
 
-The exhaustive transition table is
-[SPECIFICATION.md §8.1](./SPECIFICATION.md#81-lifecycle); the diagram above
-shows the common path.
+Four of the states need explaining:
 
-**Things to note.**
-
-- `Completed` is terminal, but `review.request` accepts a completed task:
-  completing a task and then requesting review of its output is one of the
-  two ways to submit a draft. The other is `review_required` on
+- `Completed` is terminal, and `review.request` still accepts a completed
+  task. Completing a task and then requesting review of its output is one
+  of the two ways to submit a draft. The other is `review_required` on
   `task.create`, where `task.complete` opens the review itself.
-- `Declined` is **non-blocking**: the work can go back to a reviewer with
-  another `review.request`, or move on with `escalate.raise`.
-- `abstain.declare` moves the task to `Abstained` and assigns no one. A
-  follow-up `escalate.raise` marks the task `Escalated` and creates a
-  successor task for the escalation target.
-- `Superseded` is the protocol's "redo", the superseded task remains in
-  the evidence chain, linked to its successor.
+- `Declined` does not block the work, which can go back to a reviewer with
+  another `review.request` or move on with `escalate.raise`.
+- `Abstained` is where `abstain.declare` leaves a task, with no one new
+  assigned to it. A follow-up `escalate.raise` marks the task `Escalated`
+  and creates a successor task for the escalation target.
+- `Superseded` is how work is redone. The superseded task remains in the
+  evidence chain, linked to its successor.
 
 ---
 
 ## 4. The evidence chain
 
-CHAP's audit guarantee is a per-workspace append-only log, hash-linked
-when the chain is on.
+CHAP's audit guarantee is an append-only log for each workspace, whose
+entries are linked by hash when the chain is on.
 
 ```mermaid
 %%{init: {
@@ -266,16 +264,19 @@ flowchart TB
     CK -. publishes to .-> AN
 ```
 
-**Verification cost.** `audit.verify_chain` replays the whole log, O(n) in
-entries, and refuses ranges; checkpoints are specified and unbuilt.
+`audit.verify_chain` replays the whole log, so its cost is O(n) in
+entries, and it refuses ranges. Checkpoints are specified and not yet
+built.
 
 ---
 
 ## 5. Mode ceilings
 
-The Coordinator checks a new task's mode against the ceiling at
-`task.create` and `control.supersede`, and under `modes/1.0` a trial task
-requires review. Withholding shadow output is the deployment's job.
+Each task runs in `shadow`, `trial` or `production` mode, and a
+workspace's mode ceiling is the highest mode a new task may carry. The
+coordinator checks it at `task.create`, `control.supersede` and
+`escalate.raise`, and under `modes/1.0` a trial task requires review.
+Withholding shadow output is the deployment's job.
 
 ```mermaid
 %%{init: {
@@ -309,18 +310,17 @@ flowchart TB
     TRIAL -- no  --> PLAIN
 ```
 
-**Promotion.** A workspace's mode is fixed at creation until
-`workspace.set_mode` is built. `control.set_mode_ceiling`, privileged and
-recorded, sets the highest mode a new task may carry. Step-up guards it
-where the coordinator enforces step-up.
+A workspace's mode is fixed at creation until `workspace.set_mode` is
+built. Promotion goes through `control.set_mode_ceiling`, which raises or
+lowers the ceiling. The call is privileged and recorded, and step-up
+guards it where the coordinator enforces step-up.
 
 ---
 
 ## 6. Override capture
 
-Overrides are where the protocol earns its keep. A human who modifies
-an agent's draft produces a structured record, diff, rationale, tags.
-that is immediately available for downstream learning.
+A person who modifies an agent's draft produces a structured record, with
+the diff, the rationale and tags.
 
 ```mermaid
 %%{init: {
@@ -357,18 +357,19 @@ sequenceDiagram
     Note over C: override artefact keeps<br/>the original draft in<br/>"based_on_artefact"
 ```
 
-**Why this matters.** Without CHAP, an override is "the human changed
-something and clicked Save." With CHAP, it is a typed, tagged,
-diff-bearing record, signed where `security-signed/1.0` is on, that
-downstream systems can learn from without reverse-engineering the UI.
-Override patterns become an asset of the workspace that anyone can
-analyse, where before they were lost as tribal knowledge.
+Without CHAP, all anyone knows of an override is that a person changed
+something and clicked Save. The record that CHAP keeps, signed where
+`security-signed/1.0` is on, lets other systems learn from the change at
+once, without reverse-engineering the UI. Anyone can analyse the patterns
+in a workspace's overrides, which used to be lost as tribal knowledge.
 
 ---
 
 ## 7. Multi-human deliberation
 
-When more than one human needs to weigh in, CHAP carries the thread.
+When more than one person needs to weigh in, CHAP carries the thread. In
+this illustrative example two leads vote for a hotfix and the security
+lead vetoes it.
 
 ```mermaid
 %%{init: {
@@ -405,17 +406,17 @@ sequenceDiagram
     Note over H2,H3: read the entries<br/>with audit.read
 ```
 
-**Decision rules** are set on each `deliberate.open`. `deliberation/1.0`
-accepts `any_one_approves`, `all_approve`, `quorum:n`,
-`weighted_vote:threshold` and `weighted_vote_with_veto:threshold`;
-`review/1.0` accepts the first three. The coordinator pushes nothing to
-participants: each reads the thread with `audit.read`.
+Each `deliberate.open` sets the decision rule. `deliberation/1.0` accepts
+`any_one_approves`, `all_approve`, `quorum:n`, `weighted_vote:threshold`
+and `weighted_vote_with_veto:threshold`, and `review/1.0` accepts the
+first three. The coordinator pushes nothing to participants, so each reads
+the thread with `audit.read`.
 
 ---
 
 ## 8. Composition: CHAP + MCP + A2A
 
-A real deployment composes all three protocols. Here is the full picture.
+A deployment can compose all three protocols.
 
 ```mermaid
 %%{init: {
@@ -457,40 +458,37 @@ flowchart TB
     B ====>|A2A| EXT
 ```
 
-**The audit story.** A regulator asks "show me everything that produced
-this customer reply." The Coordinator returns:
+When a regulator asks to see everything that produced one customer reply,
+the coordinator returns:
 
-- The CHAP messages (signed under `security-signed/1.0`, hash-linked
-  when the chain is on).
-- The cited MCP tool invocations (with hash-verified inputs and outputs).
-- The cited A2A correlations (with cross-system attestation).
-
-One query, one chain, three protocols.
+- The CHAP messages, signed under `security-signed/1.0` and hash-linked
+  when the chain is on.
+- The MCP tool invocations they cite, with hash-verified inputs and
+  outputs.
+- The A2A correlations they cite, with cross-system attestation.
 
 ### 8.1 Inward composition: MCP-clients and A2A-orchestrators driving CHAP
 
-The diagram above shows CHAP citing MCP tool calls and bridging to
-A2A peers, which is the **outward** composition direction. The
-**inward** direction is symmetric: the Coordinator can present
-itself as an MCP server or A2A agent, with every CHAP method exposed
-as a discrete tool or skill. Then an MCP client (Claude Desktop,
-Cursor, Claude Code) or an A2A orchestrator (Azure AI Foundry,
-Amazon Bedrock AgentCore, Google ADK) can drive the workspace
-without writing any CHAP-specific code.
+In the diagram CHAP reaches outward, citing MCP tool calls and bridging to
+A2A peers. Composition also runs inward, in the same way. A coordinator
+can present itself as an MCP server or an A2A agent, with every CHAP
+method exposed as a tool or skill. Then an MCP client (Claude Desktop,
+Cursor, Claude Code) or an A2A orchestrator (Azure AI Foundry, Amazon
+Bedrock AgentCore, Google ADK) can drive the workspace with no
+CHAP-specific code.
 
-Both directions stack. The CHAP-as-MCP-server adapter is at
-`packages/coordinator-mcp/`, the CHAP-as-A2A-agent adapter at
-`packages/coordinator-a2a/`. Runnable reference servers ship for
-each in `reference/mcp-server-{ts,py}/` and `reference/a2a-server-{ts,py}/`.
-The TypeScript adapter speaks A2A 0.3 and the Python adapter A2A 1.0.
-Milestone 0.5 moves the TypeScript adapter to A2A 1.0.
+Both directions can be used together. `packages/coordinator-mcp/` holds
+the adapter for MCP and `packages/coordinator-a2a/` the one for A2A, and
+runnable reference servers for each are in `reference/mcp-server-{ts,py}/`
+and `reference/a2a-server-{ts,py}/`. Both A2A adapters speak A2A 1.0 and
+also answer A2A 0.3 clients.
 
 ---
 
 ## 9. Deployment topologies
 
-CHAP supports three deployment topologies, each with different trust and
-operational trade-offs.
+CHAP describes three deployment topologies, each with different trade-offs
+in trust and operation.
 
 ```mermaid
 %%{init: {
@@ -546,100 +544,85 @@ flowchart TB
     T2 ~~~ T3
 ```
 
-**1. Coordinator-mediated.** The default. One Coordinator per workspace,
-responsible for checking each call and keeping the log. Simple and easy to
-operate: a standby started from the store can take over, and instances on
-the stores the coordinators ship take turns, each reloading a workspace
-another has written before its next call
-([SPECIFICATION.md §10.3](./SPECIFICATION.md#103-writers)).
-
-**2. Peer-to-peer.** Unsupported: no implementation exists, convergence
-is open, and a chain is extended by one writer at a time
-([SPECIFICATION.md §10.3](./SPECIFICATION.md#103-writers)).
-
-**3. Federated.** Each organisation runs its own Coordinator; cross-org
-work moves over A2A via a bridge participant. The local chain remains
-authoritative within each organisation; cross-org evidence joins via
-the bridge's citations.
+1. Coordinator-mediated is the default, and simple to operate. One
+   coordinator for each workspace checks each call and keeps the log. A
+   standby started from the store can take over, and instances on the
+   stores the coordinators ship take turns, each reloading a workspace
+   another has written before its next call
+   ([SPECIFICATION.md §10.3](./SPECIFICATION.md#103-writers)).
+2. Peer-to-peer is unsupported. No implementation exists, convergence is
+   open, and a chain is extended by one writer at a time
+   ([SPECIFICATION.md §10.3](./SPECIFICATION.md#103-writers)).
+3. In a federated deployment each organisation runs a coordinator, and
+   work crosses between them over A2A through a bridge participant. Each
+   local chain remains authoritative within its organisation, and the
+   bridge's citations join the evidence across organisations.
 
 ---
 
 ## 10. Performance characteristics
 
-No benchmark is published yet; milestone 0.4 adds one to every release.
+No benchmark is published yet, and milestone 0.4 adds one to every
+release.
 
 ---
 
 ## 10a. Routing signals vs routing decisions
 
-A common pressure on protocols like CHAP is to encode business
-logic into the wire format: cost thresholds, criticality taxonomies,
-auto-escalation rules. We have resisted this, but we also can't
-ignore that real deployments route work based on these factors.
-otherwise every refund draft and every ad-copy draft gets the same
-review treatment, which is operationally absurd.
-
-The discipline CHAP follows: **carry the signals, don't interpret them.**
+Real deployments route work by its cost and criticality, since giving
+every refund draft and every ad-copy draft the same review would be
+absurd. Protocols like CHAP are often pressed to write that logic into the
+wire format, as cost thresholds, criticality taxonomies and
+auto-escalation rules. We have resisted this, and CHAP carries the signals
+without interpreting them.
 
 Core defines two opaque `routing_hints` objects:
 
-- **`Task.routing_hints`**: `criticality`, `deadline`,
-  `max_cost_usd`, `risk_tier`. The *budget*: what the work is and
-  what it's allowed to cost.
-- **`Artefact.routing_hints`**: `confidence`, `model_id`,
-  `cost_consumed_usd`, `latency_ms`. The *measurement*: what was
-  actually produced, by what, at what cost.
+| Object | Fields | What it holds |
+|---|---|---|
+| `Task.routing_hints` | `criticality`, `deadline`, `max_cost_usd`, `risk_tier` | The budget, meaning what the work is and what it may cost |
+| `Artefact.routing_hints` | `confidence`, `model_id`, `cost_consumed_usd`, `latency_ms` | The measurement, meaning what was produced, by what and at what cost |
 
-CHAP says nothing about what the values mean. `criticality: high`
-means whatever the operator's policy says it means. `confidence: "0.7"`
-is calibrated only against the model that produced it. Decimals travel
-as strings, because both coordinators refuse a number that is not an
-integer. A `risk_tier`
-of `pci-cardholder` is opaque to the protocol.
+CHAP says nothing about what the values mean. `criticality: high` means
+whatever the operator's policy says it means, `confidence: "0.7"` is
+calibrated only against the model that produced it, and a `risk_tier` of
+`pci-cardholder` is opaque to the protocol. Decimals travel as strings,
+because both coordinators refuse a number that is not an integer.
 
-CHAP records the hints with the call, signed under `security-signed/1.0`
-and hashed when the chain is on. If a routing decision was made because
-confidence was 0.62 and criticality was high, the audit log keeps those
-exact values, so the decision can be audited later.
+The coordinator records the hints with the call, signed under
+`security-signed/1.0` and hashed when the chain is on. If a routing
+decision was made because confidence was 0.62 and criticality was high,
+the audit log keeps those exact values, so the decision can be audited
+later.
 
-The `routing/1.0` profile then defines the decisions: `task.route`
-picks an assignee, `review.depth` decides how thoroughly to review,
-`escalate.auto` evaluates rules. Each decision produces a
-`route_decision` artefact citing the hints it consulted. The
-Coordinator holds the artefact in the workspace and returns it to the
-caller; the audit log records the request that produced it.
+The `routing/1.0` profile defines the decisions. `task.route` picks an
+assignee, `review.depth` decides how thoroughly to review, and
+`escalate.auto` evaluates rules. Each decision produces a `route_decision`
+artefact that cites the hints it consulted. The coordinator holds the
+artefact in the workspace and returns it to the caller, and the audit log
+records the request that produced it.
 
-This split lets a Core-only deployment carry routing signals across
-hops without understanding them, the audit chain remains intact
-even when an intermediary node doesn't run the routing profile. And
-it lets the routing rules evolve independently of the protocol: a
-new policy version is just a new `policy_id` referenced from a
-decision artefact, not a CHAP version bump.
+Because signals and decisions are separate, a Core-only deployment can
+carry routing signals across hops without understanding them, and the
+audit chain stays intact when an intermediary does not run the routing
+profile. Routing rules can also change independently of the protocol. A
+new version of a policy is a new `policy_id` that decision artefacts refer
+to, and CHAP's version stays the same.
 
-The general principle generalises: **CHAP carries evidence, not
-behaviour**. Behaviour belongs to operators; the protocol's job is
-to make sure behaviour is observable.
+The same principle holds beyond routing. Behaviour belongs to operators,
+and CHAP carries the evidence that makes it observable.
 
 ---
 
 ## 11. What CHAP is not
 
-To avoid scope creep:
-
-- **Not a workflow engine.** CHAP carries the messages a workflow
-  engine produces. The state of *which task comes next* lives in the
-  application, not the protocol.
-- **Not a knowledge base.** Artefacts are typed payloads; their
-  semantics are application-defined.
-- **Not a chat protocol.** `notify.message` exists but is intended
-  for protocol-adjacent communication, not as a Slack replacement.
-- **Not a permission system.** Roles and method-permission matrices
-  belong to the deployment. Neither coordinator controls admission yet:
-  `participant.join` admits any caller in the role it asks for. Until
-  milestone 0.6, authenticate joins and enforce role policy in front of
-  the coordinator.
-- **Not an identity provider.** CHAP relies on OIDC, SPIFFE, and
-  workload identities; it does not issue tokens.
+| CHAP is not | What it does |
+|---|---|
+| A workflow engine | It carries the messages a workflow engine produces. Which task comes next is state that lives in the application. |
+| A knowledge base | It carries artefacts as typed payloads, and the application defines what they mean. |
+| A chat protocol | It has `notify.message` for protocol-adjacent communication, and leaves chat to tools such as Slack. |
+| A permission system | It leaves roles and method-permission matrices to the deployment. The coordinators check invitations, where a workspace asks for them, and the `admin` role. Until milestone 0.6, authenticate joins to an open workspace and enforce role policy in front of the coordinator. |
+| An identity provider | It relies on OIDC, SPIFFE and workload identities, and does not issue tokens. |
 
 ---
 
@@ -648,15 +631,15 @@ To avoid scope creep:
 [ROADMAP.md](./ROADMAP.md) is the reference for what is planned and when.
 Open items include:
 
-1. **Confidentiality extension.** Per-field encryption for evidence
-   entries with sensitive content.
-2. **Peer-to-peer chain convergence.** CRDT-style chain merging for
-   the peer-to-peer topology.
-3. **Cross-workspace evidence joins.** A canonical algorithm for
-   joining chains across federated deployments.
-4. **Capability descriptor.** A finer-grained statement of what an
+1. Confidentiality, through per-field encryption for evidence entries with
+   sensitive content.
+2. Convergence of peer-to-peer chains, through CRDT-style merging for the
+   peer-to-peer topology.
+3. Evidence joins across workspaces, through a canonical algorithm for
+   joining the chains of federated deployments.
+4. A capability descriptor that states in finer detail what an
    implementation supports. Milestone 0.4 replaces the conformance levels
    with conformance by profile.
-5. **Post-quantum signatures.** Hybrid Ed25519 + ML-DSA option.
-6. **Interop test suite.** A formal conformance harness with negative
+5. Post-quantum signatures, with a hybrid Ed25519 + ML-DSA option.
+6. An interop test suite, as a formal conformance harness with negative
    tests.

@@ -1,29 +1,33 @@
-# CHAP Deployment Patterns
+# CHAP deployment patterns
 
-This document describes how to deploy CHAP in production. It is
-vendor-neutral; it does not assume a specific Coordinator implementation,
-storage backend, or cloud provider. The patterns here come from common
-multi-agent system topologies and have been distilled into three
-reference deployments.
+This page sets out patterns for running CHAP in production, whatever the
+coordinator, the store and the cloud provider. They come from common
+multi-agent topologies, and §6 combines them in three reference deployments.
 
-For the wire format and method catalogue, see [`SPECIFICATION.md`](../SPECIFICATION.md).
-For the architectural model, see [`ARCHITECTURE.md`](../ARCHITECTURE.md).
+The coordinators in this repository ship HTTP POST, the MCP and A2A adapters
+and a SQLite store. They push nothing to clients, enforce no method-role
+matrix, hold no key and publish no metrics, so what goes beyond that is for a
+coordinator you build or extend.
+[`HANDBOOK.md`](../HANDBOOK.md#9-production-deployment) §9 covers production
+with the two shipped here, [`core/SPEC.md`](../core/SPEC.md) has the wire
+format, [`SPECIFICATION.md`](../SPECIFICATION.md) the method catalogue and
+[`ARCHITECTURE.md`](../ARCHITECTURE.md) the architectural model.
 
 ---
 
 ## 1. The deployment decision space
 
-Four orthogonal choices shape a CHAP deployment:
+Four independent choices shape a CHAP deployment:
 
 | Axis              | Options                                                       |
 |-------------------|---------------------------------------------------------------|
-| **Topology**      | coordinator-mediated · peer-to-peer · federated               |
-| **Tenancy**       | single-tenant · multi-tenant SaaS · on-premises               |
-| **Transport**     | WebSocket · HTTP + SSE · message broker (NATS / Kafka / etc.) |
-| **Storage**       | append-only log · transactional DB · object store (cold)      |
+| Topology          | coordinator-mediated · peer-to-peer · federated               |
+| Tenancy           | single-tenant · multi-tenant SaaS · on-premises               |
+| Transport         | HTTP POST · WebSocket · HTTP + SSE · message broker (such as NATS or Kafka) |
+| Storage           | append-only log · transactional DB · object store (cold)      |
 
-Each combination is workable. The three reference deployments at
-§6 cover the most common pairings.
+Every combination without peer-to-peer (§2.2) is workable, and the reference
+deployments cover the most common pairings.
 
 ---
 
@@ -43,18 +47,13 @@ Each combination is workable. The three reference deployments at
 └──────────────────────────────────────────────────────┘
 ```
 
-The Coordinator is a logical role; in production it is typically a
-clustered service. Every message flows through the Coordinator, which:
+The coordinator is a logical role, and in production it is typically a
+clustered service. Every message flows through it. It verifies the signature,
+enforces the workspace's policy (member list, mode ceiling, method-role
+matrix), appends the message to the evidence chain and fans it out to the
+recipients, and it may co-sign to attest acceptance.
 
-- Verifies signatures.
-- Enforces workspace policy (member list, mode ceiling, method-role matrix).
-- Appends to the evidence chain.
-- Fans messages out to recipients.
-- Optionally co-signs to attest acceptance.
-
-This topology is the easiest to operate and the most common in
-production. The Coordinator is a critical-path component, see §3 on
-high availability.
+This topology is the easiest to operate and the most common in production.
 
 ### 2.2 Peer-to-peer (advanced)
 
@@ -69,20 +68,15 @@ high availability.
 └────────────────────────────┘
 ```
 
-Participants exchange messages directly, with a gossip-style protocol
-maintaining the evidence chain across peers. There is no single
-Coordinator; each participant is its own Coordinator for the messages
-it originates and receives.
+Participants exchange messages directly, and a gossip-style protocol maintains
+the evidence chain across them. Each participant acts as the coordinator for
+the messages it originates and receives. There is no single point of failure,
+but peers may briefly disagree on the chain's head before gossip converges,
+and enforcing policy becomes a distributed problem.
 
-Trade-offs:
-
-- No single point of failure.
-- Eventual consistency on chain ordering, peers may briefly disagree
-  on the head before gossip converges.
-- Policy enforcement becomes a distributed problem.
-
-This topology is appropriate for high-trust environments or
-specialised deployments. Most teams should pick coordinator-mediated.
+No implementation of this topology exists. A CHAP chain is extended by one
+writer at a time (SPECIFICATION §10.3), so how several peers' chains would
+converge is still open.
 
 ### 2.3 Federated
 
@@ -96,21 +90,17 @@ specialised deployments. Most teams should pick coordinator-mediated.
 └─────────────────────┘         └─────────────────────┘
 ```
 
-Each workspace has its own Coordinator and chain. Cross-workspace
-work crosses an A2A bridge (see [`CHAP-with-A2A.md`](./CHAP-with-A2A.md)).
-Each chain remains authoritative locally; cross-chain evidence is
-joined by citation.
-
-This is the right topology for cross-organisational collaboration.
+Each workspace has a coordinator and a chain, and work between workspaces
+crosses an A2A bridge (see [`CHAP-with-A2A.md`](./CHAP-with-A2A.md)). Each
+chain remains authoritative locally, and citations join the evidence across
+chains. This is the right topology for collaboration across organisations.
 
 ---
 
-## 3. High-availability Coordinator
+## 3. High-availability coordinator
 
-In coordinator-mediated topologies the Coordinator is on the
-critical path for every message, so it needs to be HA.
-
-A typical configuration:
+In a coordinator-mediated topology every message depends on the coordinator,
+so it has to be highly available. A typical configuration:
 
 ```
                 ┌────────────┐
@@ -130,43 +120,40 @@ A typical configuration:
                                       └───────────────┘
 ```
 
-Required properties:
+It needs four properties:
 
-- **One writer per workspace at any moment.** The chain is
-  append-only and order-sensitive; concurrent writers cause
-  `prev_hash` races. Achieve this with leader election keyed on
-  workspace id (Raft, etcd lease, Redis Redlock, or your platform's
-  equivalent).
-- **Sticky routing of clients.** A client should reach the same
-  Coordinator instance for the same workspace until that instance
-  fails over. This minimises cross-instance state sync.
-- **Standby readers.** Non-leader instances can serve `workspace.describe`,
-  `audit.read`, and other read-only methods.
-- **Failover budget.** A workspace becomes write-unavailable during
-  leader election. Typical recovery: 1-5 seconds with etcd / Raft
-  leases.
+- Each workspace has one writer at any moment, because the chain is ordered
+  and two writers would race on `prev_hash`. Leader election keyed on the
+  workspace id achieves this, through Raft, an etcd lease, Redis Redlock or
+  your platform's equivalent. On the shipped SQLite stores, instances take
+  turns without it (SPECIFICATION §10.3).
+- Clients reach the same instance for a workspace until that instance fails
+  over, which minimises state sync between instances.
+- Standby instances can serve `workspace.describe`, `audit.read` and other
+  read-only methods.
+- A workspace takes no writes during leader election, typically for 1-5
+  seconds with etcd or Raft leases.
 
 ---
 
 ## 4. Storage backends
 
-CHAP's evidence chain is append-only and the read patterns are
-predictable (forward scan from a known seq; tail-follow for live
-subscribers). Storage choices, ranked:
+The evidence chain is append-only, and readers either scan forward from a
+known `seq` or follow the tail. Three kinds of store suit it, ranked from the
+best fit.
 
 ### 4.1 Append-only log (Kafka, Pulsar, NATS JetStream)
 
-Best fit for the chain itself. The log's natural ordering matches the
-chain's ordering. Compaction is forbidden for the audit data
-(append-only is a hard requirement); tiered storage (hot → cold) is
-fine.
-
-Common pattern: one topic per workspace, or one topic partitioned by
-workspace id with sticky partitioning.
+An append-only log is the best fit for the chain, because its natural order
+matches the chain's. Compaction is forbidden for audit data, since the chain
+must stay append-only, and tiered storage from hot to cold is fine. A common
+pattern is one topic per workspace, or one topic partitioned by workspace id
+with sticky partitioning.
 
 ### 4.2 Transactional database (Postgres, MySQL)
 
-Works well for moderate throughput. Schema sketch:
+A database works well for moderate throughput, with a schema such as this
+sketch:
 
 ```sql
 CREATE TABLE evidence (
@@ -188,7 +175,9 @@ CREATE INDEX evidence_by_envelope_id ON evidence (envelope_id);
 CREATE INDEX evidence_by_ts          ON evidence (workspace_id, ts);
 ```
 
-A row-level append guard:
+Make `sig` nullable, since `workspace.create` and `participant.join` may
+arrive unsigned, and keep the `outcome` of a recorded refusal (SPECIFICATION
+§10.1). With leader election and this guard on the row, each append is atomic:
 
 ```sql
 INSERT INTO evidence (...)
@@ -199,16 +188,15 @@ WHERE NOT EXISTS (
 );
 ```
 
-…in conjunction with the leader-election ensures atomic append.
-
 ### 4.3 Object store for cold archive
 
-After a chain segment passes its retention threshold for hot
-storage, archive to an object store (S3, GCS) as a signed Parquet
-or JSON-Lines file. The `audit.export` method produces such files.
+When a segment of the chain passes its retention threshold for hot storage,
+archive it to an object store (S3, GCS) as a signed Parquet or JSON-Lines
+file, made from `audit.read` until `audit.export` is built.
 
-Retain the chain head pointer + recent N entries in hot storage;
-fetch from cold storage on demand for older audit queries.
+Keep the chain head and recent entries in hot storage, and fetch older ones
+from cold storage when an audit needs them. The shipped SQLite stores have to
+keep the whole log, because a workspace with an entry missing does not load.
 
 ---
 
@@ -216,16 +204,15 @@ fetch from cold storage on demand for older audit queries.
 
 | Transport         | Latency  | Throughput | Best for                                  |
 |-------------------|----------|------------|-------------------------------------------|
-| WebSocket         | Low      | Medium     | Interactive humans, agents over the public internet. |
-| HTTP + SSE        | Low-medium | Medium   | Firewall-friendly fallback for WebSocket. |
-| HTTP poll         | High     | Low        | Restricted-network agents.                |
-| NATS / JetStream  | Low      | High       | Intra-mesh agent meshes.                  |
-| Kafka             | Medium   | Very high  | High-volume server-to-server flows.       |
-| RabbitMQ / SQS    | Medium   | High       | Reliable queues; offline-tolerant agents. |
+| WebSocket         | Low      | Medium     | Interactive work, and agents over the public internet |
+| HTTP + SSE        | Low-medium | Medium   | A fallback where a firewall blocks WebSocket |
+| HTTP poll         | High     | Low        | Agents on restricted networks             |
+| NATS / JetStream  | Low      | High       | Agents inside one mesh                    |
+| Kafka             | Medium   | Highest    | High-volume flows between servers         |
+| RabbitMQ / SQS    | Medium   | High       | Reliable queues, and agents that go offline |
 
-Multiple transports can coexist; the wire format is identical. The
-Coordinator's transport adaptors normalise to the same internal
-envelope.
+Several transports can coexist, because the wire format is identical and the
+coordinator's transport adapters turn every message into the same envelope.
 
 ---
 
@@ -233,7 +220,7 @@ envelope.
 
 ### 6.1 Single-tenant on a VM pair
 
-Use case: one team, one workspace, on-premises or a single cloud account.
+One team runs one workspace, on-premises or in a single cloud account.
 
 ```
 ┌────────────────────────────────────────────────────────┐
@@ -248,15 +235,18 @@ Use case: one team, one workspace, on-premises or a single cloud account.
 └────────────────────────────────────────────────────────┘
 ```
 
-- Transport: WebSocket.
-- Storage: Postgres for hot, object store for cold.
-- Identity: people sign in at the org's IdP through the desk (`identity-oidc/1.0`), and the ID token binds the key they sign with; agents and services sign with keys of their own, registered when they join.
-- Backup: daily Postgres snapshot + continuous WAL shipping; weekly cold-archive export to object store.
-- DR target: RPO ≤ 1 minute, RTO ≤ 5 minutes.
+Clients connect over WebSocket. Postgres holds the hot data and an object
+store the cold. People sign in through the desk at the organisation's identity
+provider (`identity-oidc/1.0`), and agents and services sign with keys they
+register when they join.
+
+Postgres has a daily snapshot and continuous WAL shipping, and the cold
+archive goes to the object store each week. The recovery target is RPO ≤ 1
+minute and RTO ≤ 5 minutes.
 
 ### 6.2 Multi-tenant SaaS
 
-Use case: a service provider hosting CHAP workspaces for many customer organisations.
+A service provider hosts CHAP workspaces for many customer organisations.
 
 ```
 ┌────────────────────────────────────────────────────────┐
@@ -285,15 +275,21 @@ Use case: a service provider hosting CHAP workspaces for many customer organisat
 └────────────────────────────────────────────────────────┘
 ```
 
-- Transport: WebSocket for interactive clients, HTTP + SSE fallback, Kafka direct for high-volume agent fleets.
-- Storage: Kafka for hot chain, S3 for cold.
-- Tenancy isolation: per-workspace topic in Kafka; per-tenant IAM on S3 prefixes.
-- Per-tenant key material: each tenant's OIDC trust is configured separately; Coordinators are otherwise multi-tenant.
-- Compliance: per-region deployments for data residency; cross-region replication is opt-in per workspace.
+Interactive clients connect over WebSocket, with HTTP + SSE as the fallback,
+and high-volume agent fleets use Kafka directly. Kafka holds the hot chain and
+S3 the cold archive. Tenants are isolated by a Kafka topic per workspace and
+IAM per tenant on S3 prefixes.
+
+Each tenant's OIDC trust is configured separately, and the coordinators are
+otherwise multi-tenant. (Those in this repository let any caller read any log
+until you set `requireReadMembership`, or `require_read_membership` in
+Python.) For data residency each region has its deployment, and a workspace
+opts in to replication across regions.
 
 ### 6.3 On-prem regulated deployment
 
-Use case: a regulated organisation (financial services, healthcare) running CHAP entirely inside its data centre.
+A regulated organisation, in financial services or healthcare for example,
+runs CHAP entirely inside its data centre.
 
 ```
 ┌────────────────────────────────────────────────────────────┐
@@ -321,103 +317,108 @@ Use case: a regulated organisation (financial services, healthcare) running CHAP
 └─────────────────────────────────────────────────────────────┘
 ```
 
-- Transport: WebSocket on the internal VLAN; mTLS terminated at the load balancer.
-- Storage: Postgres + WAL + WORM cold tier.
-- Identity: the internal OIDC IdP for people, through the desk; for services, keys provisioned from the mesh's workload identity (SPIFFE) and registered when they join.
-- Compliance: daily checkpoint hash exported to immutable media; quarterly auditor read access via `audit.read` with a scoped account.
+Clients connect over WebSocket on the internal VLAN, and the load balancer
+terminates mTLS. Postgres with its WAL holds the hot data, and a WORM tier the
+cold. People sign in at the internal OIDC provider through the desk, and
+services register keys provisioned from the mesh's workload identity (SPIFFE)
+when they join.
+
+Each day a checkpoint hash is exported to immutable media, and each quarter
+auditors read the log through `audit.read` with a scoped account. Until
+checkpoints are built, export the chain head, `evidence_head` in
+`workspace.describe`.
 
 ---
 
 ## 7. Monitoring
 
-A production deployment should expose, at minimum:
+A production deployment should expose at least these metrics:
 
 | Metric                                  | Why                                              |
 |-----------------------------------------|--------------------------------------------------|
-| `chap_messages_total{method,workspace}`  | Overall throughput and per-method usage.         |
-| `chap_message_latency_ms{method}`        | End-to-end latency budget.                       |
-| `chap_chain_append_latency_ms`           | Storage-write latency; primary SLO.              |
-| `chap_signature_verify_failures_total`   | Should be near zero in steady state.             |
-| `chap_step_up_required_total`            | Helps tune the step-up window.                   |
-| `chap_abstain_total{category}`           | Workspace competence boundary signal.            |
-| `chap_override_rate{agent}`              | Agent quality signal; spikes are alerts.         |
-| `chap_whisper_lapse_total{workspace}`    | Coverage signal.                                 |
-| `chap_evidence_count{workspace}`         | Chain growth; capacity planning input.           |
-| `chap_coordinator_leader_election_total` | HA health.                                       |
+| `chap_messages_total{method,workspace}`  | Throughput, overall and per method              |
+| `chap_message_latency_ms{method}`        | End-to-end latency budget                       |
+| `chap_chain_append_latency_ms`           | Storage-write latency, the primary SLO          |
+| `chap_signature_verify_failures_total`   | Should be near zero in steady state             |
+| `chap_step_up_required_total`            | Helps tune the step-up window                   |
+| `chap_abstain_total{category}`           | Shows what the workspace is not fit to decide   |
+| `chap_override_rate{agent}`              | Agent quality, so alert on spikes               |
+| `chap_whisper_lapse_total{workspace}`    | Questions nobody was there to answer            |
+| `chap_evidence_count{workspace}`         | Chain growth, for capacity planning             |
+| `chap_coordinator_leader_election_total` | Health of the failover setup                    |
 
-Alerting rules worth having:
+Alert when any of these happens:
 
-- Signature-verify failures > 0.1% sustained: misconfiguration or attack.
-- Override rate spike vs. 7-day baseline (per agent): regression alarm.
-- Step-up requirements declining sharply: policy regression, investigate.
-- Chain-append latency p99 above SLO: storage problem.
-- Whisper lapse rate above target: coverage gap.
+- Signature-verify failures stay above 0.1% (a misconfiguration or an attack).
+- An agent's override rate spikes against its 7-day baseline (a regression).
+- Step-up requirements decline sharply (a policy regression to investigate).
+- Chain-append latency at p99 exceeds the SLO (a storage problem).
+- The whisper lapse rate exceeds its target (a coverage gap).
 
 ---
 
 ## 8. Key management
 
-Three classes of key, three management strategies:
+Three classes of key need managing:
 
 | Class                | Lifetime         | Custody             | Rotation                         |
 |----------------------|------------------|---------------------|----------------------------------|
-| Person               | Until rotated or revoked | The desk: a passkey, or a key kept in the browser | `participant.rotate_key`; a lost key is revoked and an admin's `workspace.invite` registers a new one. |
-| Agent / service      | Days-weeks       | Workload identity   | Scheduled; `participant.rotate_key`. |
-| Coordinator          | Months           | HSM or KMS          | Quarterly; admin operation.      |
+| Person               | Until rotated or revoked | The desk, as a passkey or a key kept in the browser | `participant.rotate_key`. A lost key is revoked, and a new sign-in binds a new one. |
+| Agent / service      | Days-weeks       | Workload identity   | `participant.rotate_key`, on a schedule |
+| Coordinator          | Months           | HSM or KMS          | Quarterly, as an admin operation |
 
-Coordinator keys are the most sensitive (they co-sign acceptances).
-HSM-backed or KMS-managed Coordinator keys are strongly recommended
-for production deployments.
+A coordinator that co-signs acceptances holds the most sensitive of these
+keys, and an HSM or a KMS is strongly recommended for it in production.
 
-A revoked key is recorded in the chain (`participant.revoke_key`).
-The Coordinator's verify path consults the key history when checking
-signatures on historical entries: a key revoked at T must still verify
-messages signed before T.
+The log records a revocation (`participant.revoke_key`). A key revoked at T
+must still verify messages signed before T, so check a historical entry
+against the member's `key_history`, which `workspace.describe` returns.
 
 ---
 
 ## 9. Disaster recovery
 
-Recovery hinges on the chain. Two scenarios:
+Recovery hinges on the chain, in two scenarios.
 
 ### 9.1 Coordinator failure
 
-Stateful failover via leader election. The Coordinator's in-memory
-state (open whispers, in-flight reviews) is reconstructed from the
-chain on startup. RTO: seconds to a minute.
+Leader election makes another instance the leader. At startup it loads the
+workspace's state, open whispers and in-flight reviews included, from the
+store. The RTO is seconds to a minute.
 
 ### 9.2 Storage corruption / total loss
 
-- Hot storage: restore from continuous backup / cross-region replica.
-- If hot storage is lost beyond recovery, fall back to cold archive.
-- The chain is self-verifying: after restore, run `audit.verify` over
-  the full range to confirm signatures and hash links survive.
-- If a portion is permanently lost, write a sealed gap entry: a
-  signed admin notification recording the lost range and the reason.
-  Subsequent entries reference the post-gap state.
+1. Restore hot storage from the continuous backup or a cross-region replica.
+2. If hot storage is lost beyond recovery, fall back to the cold archive.
+3. After the restore, run `audit.verify_chain` to confirm that the hash links
+   survive, and compare the head with one kept elsewhere, since a log cut
+   short passes too. The method does not check signatures.
+4. If a portion is permanently lost, write a sealed gap entry, a signed admin
+   notification that records the lost range and the reason. Later entries
+   refer to the state after the gap. CHAP has no method for this yet.
 
-A chain with a sealed gap remains valid for the segments before and
-after the gap; it is no longer auditable across the gap. Sealed gaps
-should be rare and require admin attestation.
+A chain with a sealed gap remains valid before and after the gap, and cannot
+be audited across it. Sealed gaps should be rare and require an admin's
+attestation.
 
 ---
 
 ## 10. Operational runbook (skeleton)
 
-A minimum operational runbook for a CHAP deployment covers:
+A runbook for a CHAP deployment covers at least these procedures:
 
 | Procedure                                        | Reference                              |
 |--------------------------------------------------|----------------------------------------|
-| Onboard a new workspace                           | `workspace.create` + initial members.  |
-| Onboard a new agent                              | Issue identity, configure scopes, run staged shadow → trial → production. |
-| Rotate a Coordinator key                         | KMS rotation; broadcast new JWK.       |
-| Pause / resume a misbehaving agent               | See [`examples/09-pause-resume-rollback.md`](../examples/09-pause-resume-rollback.md). |
-| Investigate an audit incident                    | `audit.read` with filter on actor / time window. |
-| Export an audit segment for compliance           | `audit.export`.                        |
-| Apply a redaction (GDPR / right-to-be-forgotten) | `audit.redact` (preserves hash).       |
-| Perform a chain-integrity check                  | `audit.verify` over the range.         |
-| Restore from backup                              | See §9 above.                          |
-| Handle a key-compromise incident                 | `participant.revoke_key` + chain audit.|
+| Onboard a new workspace                          | `workspace.create`, then the initial members join |
+| Onboard a new agent                              | Issue an identity, configure scopes, then run shadow, trial and production in turn |
+| Rotate a coordinator key                         | Rotate it in the KMS and broadcast the new JWK |
+| Pause / resume a misbehaving agent               | See [`examples/09-pause-resume-rollback.md`](../examples/09-pause-resume-rollback.md) |
+| Investigate an audit incident                    | `audit.read` filtered by `from`, then by `arrived` in the client |
+| Export an audit segment for compliance           | `audit.read`, in pages (`audit.export` is not built yet) |
+| Apply a redaction (GDPR / right-to-be-forgotten) | [`HANDBOOK.md`](../HANDBOOK.md#83-right-to-be-forgotten) §8.3 (`audit.redact`, which preserves the hash, is not built yet) |
+| Perform a chain-integrity check                  | `audit.verify_chain`, over the whole log |
+| Restore from backup                              | §9                                     |
+| Handle a key-compromise incident                 | `participant.revoke_key`, then an audit of the chain |
 
 ---
 
@@ -425,15 +426,15 @@ A minimum operational runbook for a CHAP deployment covers:
 
 | Decision               | Default recommendation                                  |
 |------------------------|---------------------------------------------------------|
-| Topology               | Coordinator-mediated.                                   |
-| HA                     | Leader election per workspace; sticky client routing.   |
-| Storage (hot)          | Postgres for small/medium; Kafka for high-throughput.   |
-| Storage (cold)         | Object store with signed exports.                       |
-| Transport (interactive) | WebSocket; HTTP+SSE fallback.                          |
-| Transport (server flows) | Kafka or NATS for high volume.                        |
-| Identity (human)        | OIDC sign-in at the desk, the authorisation code flow with PKCE; the token binds the key by `cnf.jwk` or by a nonce that is the key's thumbprint, and names the URI by `chap_participant_uri` or an invitation's `oidc_sub`. |
-| Identity (service)      | Keys of their own, registered at the join; provisioned from workload identity (SPIFFE, mTLS) where a mesh has one. |
-| Coordinator key custody | HSM or KMS.                                            |
+| Topology               | Coordinator-mediated                                    |
+| High availability      | Leader election per workspace, and sticky client routing |
+| Storage (hot)          | Postgres for small and medium, Kafka for high throughput |
+| Storage (cold)         | Object store with signed exports                        |
+| Transport (interactive) | WebSocket, with HTTP + SSE as the fallback             |
+| Transport (server flows) | Kafka or NATS for high volume                         |
+| Identity (human)        | OIDC sign-in at the desk, by the authorisation code flow with PKCE. The token binds the key (`cnf.jwk`, or a nonce that is its thumbprint) and names the URI (`chap_participant_uri`, or an invitation's `oidc_sub`). |
+| Identity (service)      | Keys registered at the join, and provisioned from workload identity (SPIFFE, mTLS) where a mesh has one |
+| Coordinator key custody | HSM or KMS                                             |
 
-Start simple, a single coordinator pair with Postgres is sufficient
-for most teams. Scale horizontally only when measured load demands it.
+A single coordinator pair with Postgres is sufficient for most teams. Scale
+horizontally when measured load demands it.

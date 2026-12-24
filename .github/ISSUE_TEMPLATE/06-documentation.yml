@@ -5,9 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        This includes samples that do not run. Several documents carry worked
-        examples, and an example that has drifted from the API is a real defect,
-        not a cosmetic one.
+        A sample that does not run belongs here too. When an example falls behind
+        the API, whoever copies it gets stuck.
   - type: input
     id: file
     attributes:

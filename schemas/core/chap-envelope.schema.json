@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://chap.dev/schemas/0.3/chap-envelope.schema.json",
   "title": "CHAP Envelope",
-  "description": "The envelope wrapping every Collaborative Human-Agent Protocol message.",
+  "description": "The message format of SPECIFICATION 4.1. The reference coordinators send and accept the JSON-RPC 2.0 form in core/SPEC.md 2, and roadmap milestone 0.4 settles one format for the whole specification.",
   "type": "object",
   "required": ["chap", "id", "ts", "workspace", "from", "to", "type", "evidence"],
   "properties": {

@@ -1,18 +1,18 @@
 # CHAP reference (Python)
 
-The Python reference implementation of CHAP Core plus every profile.
-A minimal HTTP server, a demo client, and an override-analytics
-tool, built on top of the `chap-coordinator` Python package.
+This directory holds a minimal HTTP server, a demo client and an
+override-analytics tool. They are built on the `chap-coordinator` Python
+package, which implements CHAP Core and every profile.
 
 ## Install
 
-From this directory (with the repo checked out):
+From this directory, in a clone of the repository:
 
 ```bash
 pip install -e ../../packages/coordinator-py
 ```
 
-For signed envelopes (`security-signed/1.0`):
+Signed envelopes (`security-signed/1.0`) need the `crypto` extra:
 
 ```bash
 pip install -e "../../packages/coordinator-py[crypto]"
@@ -31,27 +31,27 @@ python server.py
 python client.py
 ```
 
-The client performs the same workflow as
-`reference/core-plus-review/client.ts`: two participants, one task,
-one override with diff + rationale + tags, audit replay.
+The client runs the workflow of `reference/core-plus-review/client.ts`. Two
+participants join, one task is created, a person overrides the draft with a
+diff, a rationale and tags, and the client reads the audit log.
 
 ## Analytics
 
-After running the client (or a real workload), aggregate the
-override patterns:
+After you have run the client or a real workload, aggregate the override
+patterns:
 
 ```bash
 python analyze_overrides.py wsp_support_triage
 ```
 
-Outputs a tag histogram, intent-preserved breakdown, and top
-reviewers. The most common tags are the next prompt revision
-targets, not guessed but cited from the chain.
+The tool prints a tag histogram, a breakdown by `intent_preserved` and the top
+reviewers. The most common tags show what to revise next in the prompt, on the
+evidence of the log.
 
 ## Conformance
 
-The Python server speaks the same JSON-RPC 2.0 wire format as the
-TypeScript reference. Run the conformance harness against it:
+The server speaks the same JSON-RPC 2.0 wire format as the TypeScript
+reference. Run the conformance harness against it:
 
 ```bash
 cd ../../conformance/harness
@@ -67,9 +67,9 @@ python server.py --core-only             # advertise only core + review
 python server.py --require-signatures    # enforce security-signed/1.0
 ```
 
-The server answers under its own names only: `127.0.0.1`, `localhost` and
-`[::1]` on its port, and the `--host` it listens on. A proxy in front that
-forwards another name adds it to `CHAP_ALLOWED_HOSTS`, a comma-separated
-list of `host:port` names. A request under any other name is refused with
-421, one from a page on another origin with 403, and a POST that is not
-`application/json` with 415 (SPECIFICATION.md §14.3).
+The server answers under `127.0.0.1`, `localhost` and `[::1]` on its port, and
+under the `--host` it listens on. If a proxy in front forwards another name,
+add that to `CHAP_ALLOWED_HOSTS`, a comma-separated list of `host:port` names.
+A request under any other name is refused with 421, one from a page on another
+origin with 403, and a POST that is not `application/json` with 415
+(SPECIFICATION.md §14.3).

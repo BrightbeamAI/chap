@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use this when the specification could be read two ways and you want it
-        pinned down. If the spec is instead wrong, or disagrees with a reference
-        implementation, use **Specification defect** instead.
+        Use this when the specification could be read two ways and you want one
+        reading settled. If the specification is wrong, or disagrees with a reference
+        implementation, use **Specification defect**.
   - type: input
     id: location
     attributes:

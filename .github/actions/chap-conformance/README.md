@@ -1,9 +1,9 @@
-# CHAP Conformance Action
+# CHAP conformance action
 
-Reusable GitHub Action that runs the CHAP conformance harness against
-your CHAP coordinator endpoint and fails the job if any vector does
-not match. A new implementation can run it in its own CI and link the
-result from its entry in IMPLEMENTATIONS.md.
+This reusable GitHub Action runs the CHAP conformance harness against your
+coordinator's endpoint, and fails the job if any vector does not match. A new
+implementation can run it in CI and link the result from its entry in
+IMPLEMENTATIONS.md.
 
 ## Usage
 
@@ -40,7 +40,7 @@ jobs:
 | Input          | Required | Default      | Description                                                                                  |
 | -------------- | -------- | ------------ | -------------------------------------------------------------------------------------------- |
 | `url`          | yes      | (required)   | JSON-RPC endpoint of your coordinator.                                                       |
-| `ref`          | no       | `v0.3.5`     | Tag or branch of the CHAP repository to source the harness from: the release of this action. |
+| `ref`          | no       | `v0.3.5`     | Tag or branch of the CHAP repository to take the harness from. The default is the release of this action. |
 | `core-only`    | no       | `false`      | `true` runs the Core vectors alone, for a coordinator without `review/1.0`.                  |
 | `node-version` | no       | `24`         | Node version for the harness.                                                                |
 
@@ -57,4 +57,5 @@ jobs:
 ![CHAP conformance](https://github.com/<owner>/<repo>/actions/workflows/conformance.yml/badge.svg)
 ```
 
-Pair it with an entry in the [implementation registry](https://github.com/BrightbeamAI/chap/blob/main/IMPLEMENTATIONS.md).
+Pair the badge with an entry in the
+[implementation registry](https://github.com/BrightbeamAI/chap/blob/main/IMPLEMENTATIONS.md).

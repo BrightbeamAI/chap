@@ -1,8 +1,8 @@
 """
-analyze-overrides (Python): the override-as-learning-data dividend.
+Override analyser (Python).
 
-Reads a workspace's audit log and produces a tag histogram so prompt-
-revision targets are concrete, not guessed.
+Reads a workspace's audit log and counts its overrides by tag, by intent and
+by reviewer, to show what to change in the agent's prompt first.
 
 Mirrors the output of reference/core-plus-review/analyze-overrides.ts.
 
@@ -106,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
         if (e.get("envelope") or {}).get("method") == "decide.override"
     ]
 
-    print(f"Override Learning Report")
+    print("Override report")
     print("=" * 40)
     print(f"Workspace:       {args.workspace}")
     print(f"Total overrides: {len(overrides)}")
@@ -158,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {r_:40s}  {n}")
 
     print()
-    print("Hint: the most common tags are your next prompt revision targets.")
+    print("Look at the most common tags first when you revise the prompt.")
     return 0
 
 

@@ -200,8 +200,8 @@ def print_integrity(entries) -> None:
     intact_after, broken_seq = _verify(forged)
     print(f"   If one approval were quietly reattributed: verifies = {intact_after}"
           f" (breaks at seq {broken_seq})")
-    print("   -> when the chargeback lands, the draft, your decision, and the")
-    print("      outbound are provable, with no story about expired logs.")
+    print("   -> when a chargeback arrives, the log holds the draft, your")
+    print("      decision and what was sent.")
     print()
 
 
@@ -240,7 +240,7 @@ def print_reconstruction(send, ctx) -> None:
     esc = ctx["escalation"]
     print(f"   (separately, ticket {esc['ticket']} was escalated -> new task"
           f" {esc['new_task']} for {SPECIALIST})")
-    print("   -> the whole story in order, months after the provider logs expired.")
+    print("   -> every step in order, long after the provider's logs expired.")
     print()
 
 
@@ -261,9 +261,9 @@ def print_pattern_scan(send) -> None:
     print("=" * 52)
     print(f"   Drafts citing '{WRONG_POLICY}' (the wrong policy): {len(wrong)}")
     print(f"   Tickets: {', '.join(wrong)}")
-    print(f"   -> {len(wrong)} bad tickets, one cause. You fix the agent's")
-    print("      retrieval to consult the real policy; the next ticket cites")
-    print(f"      '{RIGHT_POLICY}' and is correct.")
+    print(f"   -> the {len(wrong)} tickets share one cause. You point the agent's")
+    print("      retrieval at the current policy, and the next ticket cites")
+    print(f"      '{RIGHT_POLICY}'.")
 
 
 if __name__ == "__main__":

@@ -2,11 +2,11 @@
 
 **Profile id:** `whisper/1.0` · **Depends on:** Core
 
-The `whisper` profile adds a deadline-bound interrupt-style question
-channel: an agent (or anyone) can ask a quick, narrow question with
-a defined default behaviour if no answer arrives in time. Distinct
-from review (no artefact required) and from free-form messaging (a
-typed answer is expected).
+An agent asked to cancel an order finds that the customer has two, and needs a
+quick answer. With a whisper, an agent (or anyone) asks a narrow question with
+a deadline, and a default applies if no answer arrives in time. A whisper
+differs from a review in needing no artefact, and from a free-form message in
+expecting a typed answer.
 
 ---
 
@@ -14,7 +14,7 @@ typed answer is expected).
 
 | Method            | Type    | Summary                                            |
 |-------------------|---------|----------------------------------------------------|
-| `whisper.ask`     | request | Pose a deadline-bound question with options and default. |
+| `whisper.ask`     | request | Ask a question with a deadline, options and a default. |
 | `whisper.answer`  | request | Answer a whisper.                                  |
 
 ---
@@ -46,16 +46,16 @@ typed answer is expected).
 |---------------------|--------------------------------------------------------|
 | `to`                | Required. The participant or participants asked. A `workspace:` or `group:` URI lets any workspace member answer. |
 | `task_id`           | Required. The task the question is raised against, which must exist. |
-| `question`          | Required. The plain-English question.                  |
-| `options`           | A closed set of typed answers. The answer must match.  |
+| `question`          | Required. The question, in plain English.              |
+| `options`           | A closed set of typed answers. The answer must match one of them. |
 | `deadline_ms`       | Required. Time budget in milliseconds from the ask. Once it passes, the next lapse check applies the default. |
 | `default_if_lapsed` | Required. The option id used if no answer arrives in time. |
-| `urgency`           | `low` / `medium` / `high`. Hints UI prioritisation.    |
+| `urgency`           | `low`, `medium` or `high`. A priority hint for the user interface. |
 | `whisper_id`        | Optional. An id for the new whisper. One already in use, one that is not a string, or `__proto__`, `constructor` or `prototype` is refused with `-32602`. Without it, the Coordinator generates one. |
 
-If no options are provided, the answer is free text, sent in `answer`
-(or its alias `answer_text`) on `whisper.answer`. This is discouraged
-because it defeats analytical aggregation.
+If no options are provided, the answer is free text, sent in `answer` (or its
+alias `answer_text`) on `whisper.answer`. This is discouraged, because
+free-text answers cannot be aggregated for analysis.
 
 ---
 
@@ -77,37 +77,35 @@ because it defeats analytical aggregation.
 }
 ```
 
-Only a participant the whisper was addressed to in `to` may answer it.
-A `workspace:` or `group:` entry in `to` admits any workspace member.
-Any other answerer, and a caller of either method who is not a
-workspace member, is refused with `-32011`.
+Only a participant the whisper was addressed to in `to` may answer it. A
+`workspace:` or `group:` entry in `to` admits any workspace member. Any other
+answerer, and a caller of either method who is not a workspace member, is
+refused with `-32011`.
 
-`task_id` identifies the task the whisper was raised against and is
-optional here. The Coordinator MUST record the envelope as it received
-it, and MUST resolve the answer's task from the `task_id` held on the
-whisper identified by `whisper_id`, disregarding any value the caller
-supplied. An `audit.read` filtered by `task_id` therefore returns the
-answer alongside the ask, so the thread is recoverable without knowing
-the whisper id, and an answer cannot be filed against a task it did not
-belong to. The Coordinator SHOULD echo the resolved `task_id` in the
-response.
+`task_id` identifies the task the whisper was raised against and is optional
+here. The Coordinator MUST record the envelope as it received it, and MUST
+resolve the answer's task from the `task_id` held on the whisper identified by
+`whisper_id`, disregarding any value the caller supplied. An `audit.read`
+filtered by `task_id` therefore returns the answer alongside the ask, so the
+thread is recoverable without knowing the whisper id, and an answer cannot be
+filed against a task it did not belong to. The Coordinator SHOULD echo the
+resolved `task_id` in the response.
 
-Writing the resolved value into the recorded envelope would make the
-chained copy differ from the one the client sent, so under
-`require_signatures` a `whisper.answer` would no longer verify against
-its own signature.
+If the resolved value were written into the recorded envelope, the chained
+copy would differ from the one the client sent, and under `require_signatures`
+a `whisper.answer` would fail to verify against its signature.
 
 ---
 
 ## 4. Lapse handling
 
-A Coordinator applies lapses when its lapse check runs, on a schedule
-the deployment sets. The check marks each pending whisper whose
-`deadline_ms` has passed as lapsed and MUST record a notification of
-the lapse and the applied default. An answer that arrives after the
-deadline and before the check is accepted. The notification MUST carry
-the whisper's `task_id`, so a lapse (where the default is applied with
-no human input) is visible on an `audit.read` filtered by task:
+A Coordinator applies lapses when its lapse check runs, on a schedule the
+deployment sets. The check marks as lapsed each pending whisper whose
+`deadline_ms` has passed, and MUST record a notification of the lapse and the
+applied default. Until the check runs, an answer that arrives after the
+deadline is accepted. The notification MUST carry the whisper's `task_id`, so a
+lapse, where the default is applied with no human input, is visible on an
+`audit.read` filtered by task:
 
 ```json
 {
@@ -125,20 +123,18 @@ no human input) is visible on an `audit.read` filtered by task:
 }
 ```
 
-The asker proceeds with the default. The lapse is recorded against the
-whisper's task, so an `audit.read` filtered by task returns the question
-and its lapse together.
+The asker proceeds with the default, and an `audit.read` filtered by the
+whisper's task returns the question and its lapse together.
 
-**What a lapse does and does not show.** The `whisper.ask` entry records
-who asked whom, when, and the deadline. The lapse notification records
-that no `whisper.answer` arrived before the lapse check ran, and the
-default applied. Neither records whether the participants asked were
-notified, saw the question or chose not to answer. Delivery is left to
-the deployment, and neither reference implementation provides it
+The `whisper.ask` entry records who asked whom, when, and the deadline. The
+lapse notification records that no `whisper.answer` arrived before the lapse
+check ran, and which default applied. Neither records whether the participants
+asked were notified, saw the question or chose not to answer. Delivery is left
+to the deployment, and neither reference implementation provides it
 ([SPECIFICATION.md §15.1](../SPECIFICATION.md#151-mandatory-protections),
-item 11). A person who was never told and a person who saw the question
-and let it pass therefore leave the same record. A deployment that needs
-to tell them apart has to record delivery itself.
+item 11). A person who was never told and a person who saw the question and let
+it pass therefore leave the same record. A deployment that needs to tell them
+apart has to record delivery itself.
 
 ---
 
@@ -146,14 +142,14 @@ to tell them apart has to record delivery itself.
 
 | Use whisper when…                            | Use review when…                              |
 |----------------------------------------------|-----------------------------------------------|
-| One human's answer is enough.                | Multiple humans must weigh in.                |
-| The answer fits a closed set of options.     | The output needs editing/approval.            |
-| Latency matters (seconds).                   | Quality matters (minutes-to-hours).           |
-| The agent will continue working after.       | The task is essentially done.                 |
+| One person's answer is enough.               | Several people must weigh in.                 |
+| The answer fits a closed set of options.     | The output needs editing or approval.         |
+| Latency matters (seconds).                   | Quality matters (minutes to hours).           |
+| The agent will continue working afterwards.  | The task is essentially done.                 |
 | No artefact is produced.                     | An artefact is the unit of approval.          |
 
-Whispers compose with reviews: an agent can whisper to disambiguate
-early, complete the task, then have it go through a normal review.
+An agent can also use both, with a whisper to settle an ambiguity early and a
+normal review once it has completed the task.
 
 ---
 
@@ -162,12 +158,13 @@ early, complete the task, then have it go through a normal review.
 | Code      | Meaning                                          |
 |-----------|--------------------------------------------------|
 | `-32011`  | The caller is not a workspace member, or the whisper was not addressed to it. |
-| `-32020`  | Whisper has already been answered.               |
-| `-32021`  | Whisper has already lapsed.                      |
-| `-32022`  | Answer option not in the whisper's option set.   |
+| `-32020`  | The whisper has already been answered.           |
+| `-32021`  | The whisper has already lapsed.                  |
+| `-32022`  | The answer option is not in the whisper's option set. |
 
 ---
 
 ## 7. Worked example
 
-Full walk-through in [`../examples/06-whisper-prompt.md`](../examples/06-whisper-prompt.md).
+[`../examples/06-whisper-prompt.md`](../examples/06-whisper-prompt.md) is a
+full walk-through.

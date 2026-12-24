@@ -1,21 +1,21 @@
-# Scenario 1: the solo dev who can't remember what they overrode
+# Scenario 1: the solo dev who cannot remember what they overrode
 
-> Narrative: [`IN_PRACTICE.md` §1](../../IN_PRACTICE.md#1-the-solo-dev-who-cant-remember-what-they-overrode)
-> · Profiles: `core/1.0`, `review/1.0`, `audit-scitt/1.0` · No framework · **good first issue**
+> Narrative: [`IN_PRACTICE.md` §1](../../IN_PRACTICE.md#1-the-solo-dev-who-cannot-remember-what-they-overrode)
+> · Profiles: `core/1.0`, `review/1.0`, `audit-scitt/1.0` · No framework · good first issue
 
 ## The story
 
-You ship to GitHub and a code-review bot comments on every pull request.
-You accept most of its comments, reject some, and rewrite a few before
-merging. Three months in you have a vague sense the bot is "pretty good"
-but couldn't tell a colleague which specific things it gets wrong.
+You ship to GitHub, and a code-review bot comments on every pull request.
+You accept most of its comments, reject some and rewrite a few before you
+merge. Three months in you have a vague sense that the bot is "pretty
+good", but you could not tell a colleague which things it gets wrong.
 
-With CHAP, every decision is a recorded envelope on a hash-linked audit
-chain. When you edit a comment before merging, that is a `decide.override`
-carrying the diff, a one-line rationale, and tags. Months later the
-override history is a query away, and because the chain is
-hash-linked it is tamper-evident: nobody can quietly rewrite what was
-decided.
+With CHAP, every decision is an envelope on a hash-linked audit chain. When
+you edit a comment before merging, you send a `decide.override` with the
+diff, a one-line rationale and tags. Months later you can query everything
+you overrode. If an entry is altered afterwards, the links that follow it
+stop matching, and a chain head kept elsewhere shows whether the whole log
+was rewritten.
 
 ## Run it
 
@@ -23,45 +23,42 @@ decided.
 python3 scenario.py
 ```
 
-That is the whole setup. The script has **no dependencies beyond the
-standard library**: from a clone of the repo it imports the in-repo
-`coordinator-py` automatically, and anywhere else `pip install
-chap-coordinator` runs the same script. No network, no services, no
-config.
+The script needs only the standard library, and calls no network or
+service. It uses an installed `chap-coordinator` if it finds one, and
+otherwise the `coordinator-py` in this repository, so a fresh clone needs
+no install. Outside a clone, run `pip install chap-coordinator` first.
 
 ### Two ways to run this scenario
 
 | | [`scenario.py`](./scenario.py) | [`system/`](./system/) |
 |---|---|---|
-| **What it is** | The story staged directly against the coordinator. | The story wired into a real agent framework (Pydantic AI). |
-| **Proves** | The CHAP mechanics: record, verify, query. | CHAP slots into a real system's human-in-the-loop path. |
-| **Runs with** | Standard library only. | `pip install chap-pydantic-ai "pydantic-ai-slim>=1.41"`, still offline, no API key. |
-| **Bar to read/copy** | Good first issue. | A completed system example to aspire to. |
+| What it is | The story, staged directly against the coordinator. | The story, wired into a real agent framework (Pydantic AI). |
+| What it shows | What CHAP records, and how to verify and query it. | CHAP in the approval path of a real framework. |
+| What it needs | The standard library. | `pip install chap-pydantic-ai "pydantic-ai-slim>=1.41"`, still offline, with no API key. |
+| What to copy it for | A first scenario. | A complete system example. |
 
-Start with `scenario.py` to understand what CHAP records; open
-[`system/`](./system/) to see it running inside a real agent loop. The
-two use slightly different decision sets (the system version models each
-review as a single approval-gated action), but both reach the same finding:
-the framework-signature false positive dominates your overrides.
+Start with `scenario.py`, then open [`system/`](./system/) to see the same
+story inside an agent's run. The two make slightly different decisions,
+because the system version treats each review as one action that needs
+approval. Both reach the same finding, that most of your overrides correct
+one false positive about framework signatures.
 
-## What you'll see
+## What you will see
 
-The script prints three things, each a distinct reason CHAP is worth more
-than a log file:
+The script prints three things:
 
-1. **Is this record trustworthy?** It re-walks the hash chain the way an
-   auditor would (recomputing `sha256(JCS(record) || prev_hash)` for
-   every entry, where the record is the envelope, or the outcome and request
-   of a refused call the coordinator recorded) and confirms it is intact, then shows that quietly editing
-   one past decision on a copy breaks verification at that entry. A
-   spreadsheet gives you no such guarantee.
-2. **Reconstruct one override.** It pulls PR-472 back out of the chain and
-   shows the exact JSON Patch you applied, the rationale, and the tags:
-   precisely what changed, and why.
-3. **The override learning report.** It tallies every override by tag and
-   prints the breakdown. The punchline: two thirds of your edits are the
-   same framework-signature false positive, so the next prompt you ship for
-   the bot names that pattern, on evidence.
+1. The first part checks whether the record can be trusted. It walks the
+   hash chain as an auditor would, computing
+   `sha256(JCS(record) || prev_hash)` for every entry, and confirms that
+   the chain is intact. The record is the envelope, or the outcome and
+   request of a refused call the coordinator recorded. Then it alters one
+   past decision on a copy, and the check fails at the next entry. A
+   spreadsheet has no such check.
+2. The second reconstructs one override. PR-472 comes back out of the chain
+   with the JSON Patch you applied, your rationale and your tags.
+3. The third counts every override by tag. Three of the four correct the
+   same false positive about framework signatures, so the next prompt you
+   give the bot can name that pattern.
 
 ### Output shape
 
@@ -84,24 +81,24 @@ than a log file:
      cosmetic-pref              #        1  (25.0%)
 ```
 
-The sample set is small so the run is instant; the point is the pattern,
-not the volume. A real workspace accumulates hundreds of decisions and the
-same three queries surface the dominant failure modes.
+The sample is small, so the script finishes at once. In a workspace with
+hundreds of decisions, the same three queries show what the bot gets wrong
+most often.
 
 ## CHAP methods used
 
 | Method | Role in the story |
 |---|---|
-| `workspace.create` | Open the workspace with `core/1.0` + `review/1.0` + `audit-scitt/1.0` (the last adds the hash-linked chain). |
+| `workspace.create` | Open the workspace with `core/1.0`, `review/1.0` and `audit-scitt/1.0`, which turns on the hash chain. |
 | `participant.join` | Join the developer (`human:me@local`) and the bot (`agent:cursor@local`). |
 | `task.create` | Open a `code_review` task for a PR, assigned to the bot. |
 | `task.update` | The bot reports `in_progress`. |
 | `task.complete` | The bot records its review as the task's output artefact. |
 | `review.request` | The bot asks the developer to review, addressed `to` the developer. |
-| `decide.approve` / `decide.reject` / `decide.override` | The developer's decision; overrides carry `diff`, `rationale`, `tags`. |
-| `audit.read` | Read the chain, filter to `decide.override` and `task.create`, and verify the links. |
+| `decide.approve` / `decide.reject` / `decide.override` | The developer decides. An override carries `diff`, `rationale` and `tags`. |
+| `audit.read` | Read the chain, verify its links, and filter it by method to find the overrides and the PR each one belongs to. |
 
-Note the authorisation shape every scenario must respect: the developer is
-joined before they decide, and the review is addressed to the developer who
-then decides it. A decision from a non-member, or from a member who was not
-an addressed reviewer, is refused (`-32011`).
+Every scenario has to respect the authorisation rules. The developer joins
+before they decide, and the review is addressed to them. A decision from a
+non-member, or from a member who was not an addressed reviewer, is refused
+(`-32011`).

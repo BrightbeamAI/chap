@@ -1,43 +1,27 @@
-# The CHAP Demo
+# The CHAP demo
 
-A single-page interactive demo that tells CHAP's story end-to-end.
-Self-contained: just `index.html`. No build, no server, no
-dependencies. Open it in any modern browser.
+This page tells CHAP's story from start to finish, through a support agent
+named Maya and the AI that drafts her replies. It is one self-contained file,
+`index.html`, with no build step, server or dependencies. The people and
+figures in it are illustrative.
 
-## What's in it
+## What is in it
 
-The demo walks through six sections:
+The demo has seven sections:
 
-1. **The story.** Maya's afternoon at TechCorp Support, 47 customer
-   responses drafted by an AI, waiting for review. The framing
-   question: *what if every one of those edits became data?*
-
-2. **The analogy.** CHAP is track changes for AI. The same shape an
-   editor uses when marking up a writer's draft, structured for
-   machines as well as for humans.
-
-3. **The protocol stack.** Three protocols, one stack. MCP for tools,
-   A2A for agents, CHAP for humans-with-agents. Plus the seven Core
-   methods.
-
-4. **A workspace at work.** An interactive walkthrough, click through
-   six envelopes and watch the audit log build up, watch participants
-   highlight as they exchange messages.
-
-5. **The killer move.** The four fields of an override artefact: diff,
-   rationale, tags, policy refs. Visually laid out so the structure is
-   obvious at a glance.
-
-6. **The dividend.** A week of overrides aggregated by tag, with the
-   interpretation made concrete: *tone-softened* dominates, here's the
-   one-line prompt change.
-
-7. **Adoption.** Profile picker, pointer to Core spec, Handbook,
-   reference implementation.
+| Section | What it shows |
+|---|---|
+| The story | Maya's afternoon at TechCorp Support. An AI agent has drafted 47 replies, and the page asks what the team could learn from every edit she makes. |
+| Track changes | An edit as Maya makes it, beside the `decide.override` call that records it. |
+| Where CHAP fits | MCP for an agent's tools, A2A for other agents and CHAP for the work agents do with people, then the seven Core methods. |
+| A workspace at work | Six calls to click through. The audit log grows with each one, and the participants exchanging the message are highlighted. |
+| Anatomy of an override | The four fields of an override (diff, rationale, tags and policy refs), laid out together. |
+| A week later | A week of overrides counted by tag. `tone-softened` leads, and the page traces it to a prompt that one line would fix. |
+| Turn on what you need | The profiles, and links to the Core spec, the Handbook and the reference implementation. |
 
 ## How to view
 
-Open `index.html` in any browser:
+Double-click `index.html`, or open it from a terminal:
 
 ```bash
 # macOS
@@ -50,29 +34,22 @@ xdg-open demo/index.html
 start demo/index.html
 ```
 
-Or just double-click the file. No server needed.
+## What it is for
 
-## What it's for
+In five minutes, and without a spec to read, the demo shows what CHAP does.
+Use it:
 
-This demo is the answer to *"what does CHAP actually do, in five
-minutes, without reading a spec?"*
+- to show non-technical stakeholders why your team is adopting CHAP
+- to introduce engineers to CHAP before they read [`core/SPEC.md`](../core/SPEC.md)
+- in a conference talk, where you can walk through the sections live
+- as a file to attach to an email or link from a slide
 
-Use it for:
-
-- **Sharing with non-technical stakeholders** who need to understand
-  why your team is adopting CHAP.
-- **Onboarding engineers** before they read [`core/SPEC.md`](../core/SPEC.md).
-- **Conference talks**: the sections can be walked through live as a
-  visual story.
-- **As a portable artefact**: single HTML file, opens anywhere,
-  works offline, easy to attach to an email or paste in a slide.
-
-For a working code demonstration of the same flow, see
-[`../reference/core-plus-review/`](../reference/core-plus-review/).
-which produces the actual audit log entries the demo visualises.
+[`../reference/core-plus-review/`](../reference/core-plus-review/) runs the
+same flow in working code, and writes audit log entries like the ones the
+demo draws.
 
 ## Browser compatibility
 
-Tested in current Chrome, Safari, Firefox, and Edge. Uses no
-JavaScript features newer than ES2020. Uses no external resources
-(no CDN, no Google Fonts, no analytics), it works fully offline.
+The demo was tested in current Chrome, Safari, Firefox and Edge, and uses no
+JavaScript features newer than ES2020. It loads no external resources (no
+CDN, Google Fonts or analytics), so it works fully offline.

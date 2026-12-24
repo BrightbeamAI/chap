@@ -1,10 +1,15 @@
 # chap-langgraph
 
-Bridge between [LangGraph](https://github.com/langchain-ai/langgraph) and the
-CHAP Coordinator. A node that makes a draft puts it in front of a person as
-a CHAP review; the graph waits for their decision, made at a CHAP desk, and
-carries on with what they decided. Every step is a hash-linked entry on the
-workspace's audit log, and the inside of your graph nodes stays as it is.
+A [LangGraph](https://github.com/langchain-ai/langgraph) node drafts a reply
+to a customer, and a person should decide on it before the graph sends it.
+With `chap-langgraph` the node puts its draft in front of a person as a CHAP
+review. The graph waits for their decision and carries on with what they
+decided, and the inside of your graph nodes stays as it is.
+
+In [CHAP](https://github.com/BrightbeamAI/chap), the Collaborative
+Human-Agent Protocol, a coordinator runs the workspace that people and
+agents share and records each change in its audit log. People decide at a
+desk, the page where their work waits. Each node makes these CHAP calls:
 
 ```
 LangGraph                          CHAP
@@ -21,9 +26,10 @@ review node: wait_for_decision     the decision, read back from the task
 pip install chap-langgraph
 ```
 
-Depends on `chap-coordinator>=0.3.5`. The bridge imports neither LangGraph
-nor LangChain: it takes dict-shaped state and returns LangGraph-shaped
-values. Install the extra to run the example and the graph tests:
+The package depends on `chap-coordinator>=0.3.5`. The bridge imports neither
+LangGraph nor LangChain, since it takes dict-shaped state and returns
+LangGraph-shaped values. To run the example and the graph tests, install the
+extra:
 
 ```bash
 pip install "chap-langgraph[langgraph]"
@@ -32,11 +38,11 @@ pip install "chap-langgraph[langgraph]"
 ## Quick start
 
 LangGraph runs a node again from its first line when the graph resumes, so
-the review is opened in one node and decided in the next. `draft` writes the
-draft and opens its review with `hil_review`; the node finishes, and its
+one node opens the review and the next applies the decision. `draft` writes
+the draft and opens its review with `hil_review`. The node finishes, and its
 result, with the review's task id, is checkpointed. `review` pauses the
 graph on `interrupt()` while the person decides. Resumed, it reads their
-decision from CHAP with `wait_for_decision` and applies it: the graph
+decision from CHAP with `wait_for_decision` and applies it, so the graph
 carries on with the draft as decided, and a draft the person did not approve
 goes no further.
 
@@ -107,25 +113,28 @@ final = graph.invoke(Command(resume=True), config)
 print("sent:", final["reply"])
 ```
 
-The resume value only wakes the graph: the decision is read from CHAP, so
+The resume value only wakes the graph. Since the decision is read from CHAP,
 the graph carries on with what the person decided at the desk, and nothing
-in the resume can change it. A graph that may hold a worker while the
-person decides can leave `interrupt()` out: `wait_for_decision` then waits in
-the node, reading the task every two seconds (`poll_seconds`) for as long as
-the reviewer takes, or until `timeout` seconds have passed. A wait that
-stops leaves the review open, since the graph's state holds its task id and
-resuming the graph waits on it again; `bridge.withdraw(task_id)` gives a
-draft up, so no decision lands on it.
+in the resume can change it.
 
-The review is addressed to every person in the workspace. In a coordinator
-of your own that requires no signatures, `reviewer` joins it when the first
-review opens.
+A graph that may hold a worker while the person decides can leave
+`interrupt()` out. `wait_for_decision` then waits in the node, reading the
+task every two seconds (`poll_seconds`) for as long as the reviewer takes,
+or until `timeout` seconds have passed. A wait that stops leaves the review
+open, since the graph's state holds its task id and resuming the graph waits
+on it again. To give a draft up, so that no decision lands on it, call
+`bridge.withdraw(task_id)`.
 
-## At a desk, over HTTP
+The review is addressed to every person in the workspace. When the
+coordinator is in your process and requires no signatures, `reviewer` joins
+the workspace as the first review opens.
 
-A desk such as `chap-coordinator serve`, or a project from
-`create-chap-app --template support-desk`, keeps the coordinator in its own
-process. The bridge reaches it with `chap_coordinator.client`:
+## Reach a desk over HTTP
+
+A desk, such as `chap-coordinator serve` or a project from
+`create-chap-app --template support-desk`, runs the coordinator in another
+process, and the bridge reaches it with `chap_coordinator.client`. This runs
+beside the `python desk.py` of a support-desk project:
 
 ```python
 from chap_coordinator.client import HttpCoordinator, Participant
@@ -135,36 +144,36 @@ agent = Participant(HttpCoordinator("http://127.0.0.1:8788/chap"), "wsp_support"
 bridge = ChapBridge(agent, workspace="wsp_support", agent="agent:drafter", reviewer="human:you@local")
 ```
 
-The bridge joins the agent first, takes the desk's workspace as it is, and
-reads each task with the desk's `GET /api/tasks/<id>`. Under the templates'
-`"require_signatures": "humans"`, the agent calls unsigned and each person
-signs at the desk. Where every call is signed, give the `Participant` the
-agent's key, `Signer.load_or_create("agent:drafter", "keys")`, and the
-bridge signs each of the agent's calls with it. Where people sign, the
-bridge joins nobody in a person's name and records no decision for them:
-`hil_review` waits until a person has joined from the desk, and each
-decision is theirs, signed with their own key.
+The bridge joins the agent, takes the desk's workspace as it is, and reads
+each task with the desk's `GET /api/tasks/<id>`. The template sets
+`"require_signatures": "humans"`, so the agent calls unsigned and each
+person signs at the desk. Where every call is signed, give the `Participant`
+the agent's key as well, `Signer.load_or_create("agent:drafter", "keys")`.
+Where people sign, the bridge joins no person and records no decision in
+anyone's name. A review opens once a person has joined from the desk, and
+each decision is theirs, signed with their key. `hil_review` waits until a
+person has joined.
 
 ## What `apply_decision` returns
 
 `apply_decision(task_id, decision, artefact)` returns the draft to carry on
-with, as the coordinator holds it:
+with, as the coordinator holds it. If the person approved it, that is the
+draft they were shown. If they overrode it, it is their version, the draft
+with their JSON Patch applied.
 
-- **approve:** the draft the person was shown;
-- **override:** their version, the draft with their JSON Patch applied;
-- anything else raises `ReviewRejected`, so a draft nobody approved goes no
-  further. Its `outcome` says how the review ended: `reject`, `revise` when
-  the person asked for another draft, `abstain`, or the state another
-  ending left the task in. It carries the task id, the reviewer and their
-  note as `rationale`. Catch it in the node and route, or let it end the
-  run: it is a `RuntimeError`, which LangGraph's default retry policy does
-  not retry.
+Anything else raises `ReviewRejected`, so a draft nobody approved goes no
+further. Its `outcome` says how the review ended, which is `reject`,
+`revise` when the person asked for another draft, `abstain`, or the state
+another ending left the task in. It also carries the task id, the reviewer
+and their note as `rationale`. Catch it in the node and route, or let it end
+the run, since LangGraph's default retry policy does not retry a
+`RuntimeError`.
 
 ## A revision
 
-When the person asks for another draft, the task goes back in progress and
-`ReviewRejected.outcome` is `revise`. Route back to the drafting node and
-open the next round of the same review with `existing_task_id`:
+When the person asks for another draft, the task goes back to `in_progress`
+and `ReviewRejected.outcome` is `revise`. Route back to the drafting node,
+and open the next round of the same review with `existing_task_id`:
 
 ```python
 def redraft(state: State) -> State:
@@ -175,7 +184,7 @@ def redraft(state: State) -> State:
 
 ## Recording a decision made elsewhere
 
-Where the person decides in your own interface, and the graph's resume value
+Where the person decides in your interface, and the graph's resume value
 carries their decision, `apply_decision` records it in the reviewer's name:
 
 ```python
@@ -186,21 +195,21 @@ carries their decision, `apply_decision` records it in the reviewer's name:
 {"diff": [...], "rationale": "...", "tags": [...]}       # decide.override
 ```
 
-The coordinator holds the call and nothing more: no signature from the
-person, and no sign that they saw anything but what your interface says
-they saw. So the call carries `via: "bridge-record"`, which the log keeps
-and chap-analytics reads, and `approved_artefact_digest`, the digest of the
-draft the graph's state holds, or the one your payload names, where your
-interface sends back `chap_artefact_digest` for the draft it showed. The
-coordinator refuses the decision unless that is the draft under review. A
-node that runs again after recording a decision reads it back, and records
-nothing twice. Where people sign, nothing is recorded:
-`apply_decision` raises `PersonRequired`, and they decide at the desk.
+The log then holds your code's word for the decision, with no signature from
+the person and no sign of what they saw. Each recorded decision therefore
+carries `via: "bridge-record"`, which chap-analytics reads, and
+`approved_artefact_digest`, the digest of the draft. That is the draft the
+graph's state holds, unless your interface sends back the
+`chap_artefact_digest` of the one it showed, as `approved_artefact_digest`
+in the payload. The coordinator refuses a decision on any draft but the one
+under review. A node that runs again after recording a decision reads it
+back, and records nothing twice. Where people sign, `apply_decision` raises
+`PersonRequired` and records nothing, and they decide at the desk.
 
 ## Parallel drafts
 
-Drafts made in parallel branches write their keys under a prefix of their
-own, so the branches do not write the same state key in one step:
+Give each parallel branch a prefix for its keys, so the branches do not
+write the same state key in one step:
 
 ```python
 def draft_refund(state):
@@ -218,7 +227,9 @@ wait for each review in the next node.
 
 ## What you get in the audit chain
 
-After one draft and a decision at the desk, `bridge.audit()` returns:
+With `Coordinator(enable_chain=True)`, as in the quick start, each entry
+carries the hash of the one before it in `prev_hash`. The quick start leaves
+these entries, which `bridge.audit()` returns:
 
 ```
 seq=0  workspace.create
@@ -229,65 +240,67 @@ seq=4  task.complete        the draft; opens the review
 seq=5  decide.approve       from=human:alice@example.org
 ```
 
-With `Coordinator(enable_chain=True)`, as in the quick start, every entry
-carries `prev_hash`, so you can verify the chain externally or anchor it to
-a SCITT transparency service with the `audit-scitt/1.0` profile.
+You can verify the chain outside the coordinator, or anchor it to a SCITT
+transparency service with the `audit-scitt/1.0` profile.
 
 ## Upgrading from 0.3.4
 
-- Lead with the desk: `hil_review`, then `wait_for_decision` and
-  `apply_decision`, as the quick start shows. A resume payload recorded in
-  the reviewer's name is the recording mode above, refused where people
-  sign.
+- Ask at the desk first, through `hil_review`, then `wait_for_decision` and
+  `apply_decision`. A resume payload records a decision made elsewhere, and
+  is refused where people sign.
 - `apply_decision` takes a third argument, the draft as the graph's state
-  holds it: `bridge.apply_decision(state["chap_task_id"], decision,
-  state["chap_artefact"])`. It returns the draft as the coordinator holds
-  it, and raises `ReviewRejected` for anything not approved. In 0.3.4 a
-  rejection returned `None`, and the documented `applied or draft` carried
-  the rejected draft on.
-- Call `hil_review` in the node that makes the draft, and wait or
-  interrupt in the next. In one node, the draft is made a second time on
-  resume and the decision lands on a draft the person never saw. Return
-  only the keys a node changes: the 0.3.4 README's
+  holds it, in
+  `bridge.apply_decision(state["chap_task_id"], decision, state["chap_artefact"])`.
+  It returns the draft as the coordinator holds it, and raises
+  `ReviewRejected` for anything not approved. In 0.3.4 a rejection returned
+  `None`, and the documented `applied or draft` carried the rejected draft
+  on.
+- Call `hil_review` in the node that makes the draft, and wait or interrupt
+  in the next. In one node, the draft is made a second time on resume and
+  the decision lands on a draft the person never saw. Return only the keys a
+  node changes, since the 0.3.4 README's
   `{"draft": applied or state["chap_artefact"], **state}` put the old draft
   back over the person's version.
-- `hil_review` opens the review on a task that requires one, with
-  `task.create` then `task.complete`, so the review is addressed to every
-  person in the workspace. Where nobody signs, the reviewer joins when the
-  first review opens.
+- `hil_review` opens the review with `task.create` then `task.complete`, on
+  a task that requires one, so it is addressed to every person in the
+  workspace.
+- The bridge joins the agent when it is made and, where nobody signs, the
+  reviewer when the first review opens.
 - The bridge checks its parties when it is made, and raises `ValueError`
-  when the agent is not an `agent:` or `service:` URI, when the reviewer
-  is not a person (a `human:` URI), when a `Participant` given as the
-  coordinator calls as someone other than the agent, and when the
-  workspace exists without `core/1.0` and `review/1.0`. An empty draft
-  raises `ValueError` too, since nobody can approve what they were not
-  shown.
+  when the agent is not an `agent:` or `service:` URI, the reviewer is not a
+  person (a `human:` URI), a `Participant` given as the coordinator calls as
+  anyone but the agent, or the workspace exists without `core/1.0` and
+  `review/1.0`. An empty draft raises `ValueError` too, since nobody can
+  approve what they were not shown.
 - `create_task`, `complete_with_review`, `approve`, `reject` and `override`
   are gone. They recorded a decision in a person's name bound to nothing
-  they were shown; `apply_decision` records one from your interface, bound
+  they were shown. `apply_decision` records one from your interface, bound
   to the draft.
 - A refusal raises `chap_coordinator.client.ChapError`, exported here as
-  `ChapError`; `ChapBridgeError` names the same class. Its message reads
-  `<method>: <message> (<code>)`.
+  `ChapError` and, under its earlier name, as `ChapBridgeError`. Its message
+  reads `<method>: <message> (<code>)`.
 - `ReviewRejected` is a `RuntimeError`, with an `outcome`.
-- `decide.approve` and `decide.reject` carry the person's note as
-  `comment`, where the desk and chap-analytics read it, and no note where
-  the payload gives none.
+- `decide.approve` and `decide.reject` carry the person's note as `comment`,
+  where the desk and chap-analytics read it, and no note where the payload
+  gives none.
 
 ## Example
 
-`examples/01-review-in-a-graph.py` runs the graph above with LangGraph's
-fake chat model drafting each reply (offline, no API key), and a person at
-a desk that shares the coordinator: one draft approved, one edited and one
-sent back for another, which is approved, then the chain, verified.
+[`examples/01-review-in-a-graph.py`](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-langgraph/examples/01-review-in-a-graph.py)
+runs the graph above offline, with no API key, and LangGraph's fake chat
+model drafts each reply. A person at a desk that shares the coordinator
+approves one draft, edits one, and sends one back for another, which they
+approve. The script then verifies the chain and prints it.
 
 ## Compatibility
 
 - `chap-coordinator` 0.3.5 and later
-- `langgraph` 1.x (optional; tested with langgraph 1.0.0 and 1.2.20, and
+- `langgraph` 1.x (optional, tested with langgraph 1.0.0 and 1.2.25, and
   langchain-core 1.7.6)
 - Python 3.10, 3.11, 3.12, 3.13
 
-## License
+## Licence
 
-Apache 2.0. See [LICENSE](./LICENSE).
+The package is under the Apache 2.0 licence, and its
+[LICENSE](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-langgraph/LICENSE)
+file holds the text.

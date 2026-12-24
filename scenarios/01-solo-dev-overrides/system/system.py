@@ -13,8 +13,8 @@ What is real here:
     mechanism, unchanged.
   - CHAP mediates. Each approval, edit, or denial is translated
     by the `chap-pydantic-ai` bridge into a real `decide.approve` /
-    `decide.override` / `decide.reject` on a hash-linked audit chain in the
-    reference coordinator.
+    `decide.override` / `decide.reject` on the reference coordinator's audit
+    log.
 
 What is stubbed, so this runs offline with no API key:
   - The model. A deterministic `FunctionModel` plays the review bot and
@@ -158,7 +158,7 @@ def main() -> None:
         results, meta = resolve(call, decision)
         results.metadata = {call.tool_call_id: meta}
 
-        # 3. CHAP records it: approve/override/reject on the audit chain.
+        # 3. CHAP records it: approve/override/reject on the audit log.
         bridge.record_results(pending, results)
 
     report(bridge)
@@ -224,7 +224,7 @@ def report(bridge) -> None:
         print(f"  {tag:<{width}}  {'#' * n:<8} {n}  ({pct:.1f}%)")
     print()
     print("Every decision above came from driving a real Pydantic AI agent")
-    print("through its approval gate; CHAP recorded each on a verifiable chain.")
+    print("through its approval gate, and CHAP recorded each one on the log.")
 
 
 # ---------------------------------------------------------------------------
@@ -233,12 +233,10 @@ def report(bridge) -> None:
 # To run this against a real model, set an API key and replace the
 # deterministic stub's agent definition above with:
 #
-#     agent = Agent("anthropic:claude-sonnet-4-5", output_type=[str, DeferredToolRequests])
+#     agent = Agent("anthropic:claude-sonnet-5-6", output_type=[str, DeferredToolRequests])
 #
-# and let real developer input drive the approval prompt that the
-# DECISIONS script drives here. Everything on the CHAP side is identical: the bridge and
-# the audit chain do not change. That is the point: the same integration
-# carries you from an offline demo to a live system.
+# and let the developer answer the approval prompt that the DECISIONS script
+# answers here. The bridge and the audit log stay as they are.
 
 
 if __name__ == "__main__":

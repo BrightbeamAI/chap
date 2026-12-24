@@ -2,9 +2,10 @@
 
 **Profile id:** `handoff/1.0` · **Depends on:** Core
 
-Transfer in-progress work between participants, shift changes,
-escalations, follow-the-sun coverage, graceful re-routing when a
-human goes offline.
+A shift ends with incidents still open, and someone has to take them on.
+This profile transfers in-progress work between participants, for shift
+changes, escalations, follow-the-sun coverage and graceful re-routing when
+a person goes offline.
 
 ---
 
@@ -13,12 +14,14 @@ human goes offline.
 | Method            | Type    | Summary                                          |
 |-------------------|---------|--------------------------------------------------|
 | `handoff.propose` | request | Propose transferring one or more tasks.          |
-| `handoff.accept`  | request | Accept a handoff. Atomically reassigns tasks.    |
-| `handoff.decline` | request | Decline; suggest an alternative target.          |
+| `handoff.accept`  | request | Accept a handoff, which reassigns its tasks atomically. |
+| `handoff.decline` | request | Decline a handoff and suggest an alternative target. |
 
 ---
 
 ## 2. `handoff.propose`
+
+Daniel's shift is ending, and he offers his open tasks to Priya:
 
 ```json
 {
@@ -49,16 +52,18 @@ human goes offline.
 `__proto__`, `constructor` or `prototype` is refused with `-32602`. Without
 it, the Coordinator generates one.
 
-Ownership transfer is **not** atomic on propose. The proposer
-remains the assignee until the recipient accepts.
+A proposal transfers no ownership, and the proposer remains the assignee
+until the recipient accepts.
 
-The target MAY be a `group:` URI, and the first member to accept wins
-(§5). No notification is delivered yet, so the proposal is not fanned
-out to the group.
+The target MAY be a `group:` URI, and the first member to accept wins (§5).
+No notification is delivered yet, so the proposal is not fanned out to the
+group.
 
 ---
 
 ## 3. `handoff.accept`
+
+Priya accepts both tasks:
 
 ```json
 {
@@ -75,31 +80,35 @@ out to the group.
 }
 ```
 
-`accepted_task_ids: []` MUST be refused with `-32602`; omitting `accepted_task_ids` accepts all proposed tasks, and a non-empty list selects a subset.
+`accepted_task_ids: []` MUST be refused with `-32602`. Omitting
+`accepted_task_ids` accepts all proposed tasks, and a non-empty list selects
+a subset.
 
 On accept, the Coordinator atomically:
 
-1. Updates each accepted task's `assignee` to the accepter, and adds the
-   proposer to the task's `prior_authors`, so it stays among the authors
-   of the work ([`review.md`](./review.md) §3.1).
+1. Updates each accepted task's `assignee` to the acceptor, and adds the
+   proposer to the task's `prior_authors`, so that the proposer stays among
+   the authors of the work ([`review.md`](./review.md) §3.1).
 2. Records the assignee change in the audit log.
 
 Each accepted task MUST still be assigned to the proposer when the accept
 arrives, and the accept is refused with `-32050` otherwise, changing
-nothing. A task routed, superseded or handed to someone else since the
-proposal is no longer the proposer's to give, and taking it would move it
-away from whoever holds it now.
+nothing. The proposer cannot give away a task that has been routed,
+superseded or handed to someone else since the proposal, and accepting it
+would take the task from whoever holds it now.
 
-Accepting makes the accepter the assignee, so an accepter paused under
+Accepting makes the acceptor the assignee, so an acceptor paused under
 `control/1.0` is refused with `-32063` ([`control.md`](./control.md) §2).
-The handoff stays open, and the accepter can take it once resumed.
+The handoff stays open, and the acceptor can take it once resumed.
 
-The profile also specifies a notification to interested participants.
-It is not built yet, so no notification is delivered.
+The profile also specifies a notification to interested participants, which
+is not built yet, so none is delivered.
 
 ---
 
 ## 4. `handoff.decline`
+
+Priya could also have declined, and suggested someone else:
 
 ```json
 {
@@ -117,13 +126,15 @@ It is not built yet, so no notification is delivered.
 ```
 
 Only the named recipient's decline resolves a handoff. A decline from
-anyone else is recorded and returns `state: "proposed"`, and the
-handoff stays open. The original assignee stays the assignee and can
-propose a fresh handoff to the suggested target.
+anyone else is recorded and returns `state: "proposed"`, and the handoff
+stays open. The original assignee stays the assignee, and can propose a
+fresh handoff to the suggested target.
 
 ---
 
 ## 5. Group handoffs
+
+A handoff can be addressed to a group:
 
 ```json
 {
@@ -131,14 +142,13 @@ propose a fresh handoff to the suggested target.
 }
 ```
 
-Any workspace member may accept a handoff addressed to a `group:` URI,
-because the Coordinator does not model group membership. The first
-accept reassigns the tasks, and a later accept is refused with
-`-32051`. A decline by one member leaves the handoff open for the
-others. This is how follow-the-sun coverage works without a human
-dispatcher. No notification is delivered yet: the Coordinator neither
-routes the proposal to the group nor tells the others when one member
-accepts.
+Any workspace member may accept it, because the Coordinator does not model
+group membership. The first accept reassigns the tasks, and a later accept
+is refused with `-32051`. A decline by one member leaves the handoff open
+for the others. Follow-the-sun coverage can therefore work without a person
+to dispatch it. No notification is delivered yet, so the Coordinator
+neither routes the proposal to the group nor tells the others when one
+member accepts.
 
 ---
 
@@ -147,12 +157,13 @@ accepts.
 | Code      | Meaning                                          |
 |-----------|--------------------------------------------------|
 | `-32050`  | One or more task ids are not currently assigned to the proposer, at `handoff.propose` or at `handoff.accept`. |
-| `-32051`  | Handoff has already been accepted/declined.      |
-| `-32052`  | The recipient is not a workspace member, or the accepter is not the named recipient. |
-| `-32063`  | The accepter is a paused participant.            |
+| `-32051`  | The handoff has already been accepted or declined. |
+| `-32052`  | The recipient is not a workspace member, or the acceptor is not the named recipient. |
+| `-32063`  | The acceptor is a paused participant.            |
 
 ---
 
 ## 7. Worked example
 
-Full walk-through in [`../examples/07-handoff-shift-change.md`](../examples/07-handoff-shift-change.md).
+[`../examples/07-handoff-shift-change.md`](../examples/07-handoff-shift-change.md)
+walks through a shift change in full.

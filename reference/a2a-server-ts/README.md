@@ -1,10 +1,10 @@
 # CHAP A2A reference server (TypeScript)
 
-An HTTP/JSON-RPC A2A server that wraps a CHAP Coordinator over
-Express. Point an A2A-aware orchestrator at this and drive a CHAP
-workspace as if it were any other A2A agent.
+This server wraps a CHAP coordinator as an A2A agent over HTTP and JSON-RPC,
+using Express. Point an orchestrator that speaks A2A at it, and the
+orchestrator drives a CHAP workspace as it would any other A2A agent.
 
-Spec target: A2A 1.0, serving A2A 0.3 clients as well. CHAP 0.3.
+It targets A2A 1.0 and serves A2A 0.3 clients as well, with CHAP 0.3.
 
 ## Install
 
@@ -32,9 +32,9 @@ npm start -- --db ~/chap-a2a.db            # keep the workspaces
 |--------|-------------|--------|
 | `--host <address>` | `CHAP_HOST` | The address to listen on. Default `127.0.0.1`. |
 | `--port <number>` | | The port. Default `9090`. |
-| `--as <uri>` | `CHAP_PARTICIPANT` | The participant every call is made as, a participant URI. Default `agent:orchestrator@local`. `from` is filled in, a call naming anyone else is refused with `-32011`, and a `human:` URI is refused at start: a person decides in a desk, never through an orchestrator. |
-| `--skills agent\|all` | | `agent`, the default, offers the agent's skills, the `AGENT_MCP_TOOLS` set the MCP server offers an assistant. `all` offers every CHAP method, still as the one participant. |
-| `--db <path>` | `CHAP_DB_PATH` | Keep the workspaces in this SQLite file; a leading `~` is the home directory. Without it, state is in memory only. |
+| `--as <uri>` | `CHAP_PARTICIPANT` | The participant every call is made as, a participant URI. Default `agent:orchestrator@local`. `from` is filled in, and a call naming anyone else is refused with `-32011`. A `human:` URI is refused at start, because a person decides at a desk, never through an orchestrator. |
+| `--skills agent\|all` | | `agent`, the default, offers the agent's skills, which are the `AGENT_MCP_TOOLS` set the MCP server offers an assistant. `all` offers every CHAP method, still as the one participant. |
+| `--db <path>` | `CHAP_DB_PATH` | Keep the workspaces in this SQLite file, where a leading `~` is the home directory. Without it, state is in memory only. |
 | `--allowed-host <name>` | `CHAP_ALLOWED_HOSTS` (comma separated) | Another name the server answers to, as a `Host` header carries it, such as `a2a.internal:9090`. Repeatable. |
 
 You should see, on stderr:
@@ -49,20 +49,22 @@ Listening on http://localhost:9090/
 
 ## What it checks
 
-The server answers only under its own names: a request whose `Host` is not
-`127.0.0.1`, `localhost` or `[::1]` on its port, or an allowed host, is
-refused with 421, so a page that rebinds its own name to this address gets
-nothing. A request from a browser on another origin is refused with 403; a
-client that is not a browser sends no `Origin`. A POST must be
-`application/json` (415), a body over 1,114,112 bytes is refused with 413,
-and one that nests deeper than 32 levels with 400. Each refusal is a short
-JSON body, and a fault inside the coordinator or the server reaches the
-client without its detail, which stays in this process's log. A refused
-call is kept as a task, the latest 1,000 of them, without the request.
+The server answers only under its names, which are `127.0.0.1`, `localhost`
+and `[::1]` on its port, the address it listens on and any allowed host.
+Another `Host` is refused with 421, so a page that rebinds its name to this
+address gets nothing. A browser's request from another origin is refused with
+403, and a client that is not a browser sends no `Origin`. Each POST must be
+`application/json` (415), with a body of at most 1,114,112 bytes (413) that
+nests no deeper than 32 levels (400).
 
-It has no authentication. Any local process can call it, as the one
-participant `--as` names. It binds `127.0.0.1` by default, and warns when
-bound to another address. Only expose it on a trusted network.
+Each refusal is a short JSON body. A fault inside the coordinator or the
+server reaches the client without its detail, which stays in this process's
+log. When CHAP refuses a call, the server keeps the refusal as a task, without
+the request, up to the latest 1,000.
+
+It has no authentication, so any local process can call it as the one
+participant `--as` names. It binds `127.0.0.1` by default and warns when bound
+to another address. Only expose it on a trusted network.
 
 ## Smoke test
 
@@ -70,10 +72,9 @@ bound to another address. Only expose it on a trusted network.
 curl http://localhost:9090/.well-known/agent-card.json | head -30
 ```
 
-A fresh server holds no workspace, and the agent's skills create none, so
-start it with `npm start -- --skills all` for the calls below. Send a
-`message/send`, as an A2A 0.3 client does. `from` is filled in as the
-participant:
+A fresh server holds no workspace and the agent's skills create none, so start
+it with `npm start -- --skills all` for the calls below. An A2A 0.3 client
+sends `message/send`, and `from` is filled in as the participant:
 
 ```bash
 curl -X POST http://localhost:9090/ \
@@ -96,8 +97,8 @@ curl -X POST http://localhost:9090/ \
   }'
 ```
 
-An A2A 1.0 client sends `SendMessage` with `A2A-Version: 1.0`, and parts
-as `{data, mediaType}`:
+An A2A 1.0 client sends `SendMessage` with `A2A-Version: 1.0`, and parts as
+`{data, mediaType}`:
 
 ```bash
 curl -X POST http://localhost:9090/ \
@@ -122,9 +123,10 @@ A call CHAP refuses comes back as a task in state `TASK_STATE_REJECTED`
 
 ## What it exposes
 
-The agent's skills, or with `--skills all` every CHAP method, each as an
-A2A skill named `chap.<method>` on the agent card, made as the one
-participant. New workspaces get the profiles listed above.
+Each skill on the agent card is a CHAP method named `chap.<method>`, and every
+call is made as the one participant. The card lists the agent's skills or,
+with `--skills all`, every method. New workspaces get the profiles listed
+above.
 
 ## Walkthrough
 
@@ -132,8 +134,9 @@ participant. New workspaces get the profiles listed above.
 
 ## Architecture
 
-See the [`@brightbeamai/chap-coordinator-a2a`](../../packages/coordinator-a2a/)
-package, which this reference uses unchanged.
+This server uses the
+[`@brightbeamai/chap-coordinator-a2a`](../../packages/coordinator-a2a/)
+package unchanged, and that package's README describes the design.
 
 ## License
 

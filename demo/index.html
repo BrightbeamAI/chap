@@ -84,23 +84,6 @@ h1 em, h2 em, h3 em {
   font-weight: inherit;
 }
 
-.section-tag {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ember);
-  margin-bottom: 22px;
-  display: inline-flex; align-items: center; gap: 14px;
-}
-.section-tag::before {
-  content: "";
-  width: 10px; height: 10px;
-  background: var(--ember);
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
 .lede {
   font-size: clamp(18px, 1.8vw, 22px);
   line-height: 1.45;
@@ -163,6 +146,7 @@ nav.topnav::after {
 }
 .nav-links { display: flex; gap: 30px; font-size: 13.5px; }
 .nav-links a {
+  white-space: nowrap;
   color: #c8c8ca;
   font-weight: 600;
   text-decoration: none;
@@ -242,25 +226,6 @@ nav.topnav::after {
   margin: 0 auto;
 }
 .hero-visual svg { width: 100%; height: 100%; overflow: visible; }
-.viz-line {
-  stroke: var(--ember);
-  stroke-width: 2.5;
-  opacity: 0.32;
-  fill: none;
-  stroke-dasharray: 6 8;
-  animation: dash 28s linear infinite;
-}
-@keyframes dash { to { stroke-dashoffset: -260; } }
-.viz-pulse {
-  fill: none;
-  stroke-width: 2.5;
-  opacity: 0;
-}
-.viz-pulse.animate { animation: pulse-ring 2.6s ease-out infinite; }
-@keyframes pulse-ring {
-  0%   { r: 42; opacity: 0.65; }
-  100% { r: 82; opacity: 0; }
-}
 .viz-label {
   font-family: Arial, sans-serif;
   font-size: 19px;
@@ -1046,14 +1011,6 @@ pre.code, .code {
   border-radius: 0 2px 2px 0;
   padding: 32px;
 }
-.insight-label {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-  color: var(--ember);
-  margin-bottom: 20px;
-}
 .insight h3 {
   font-size: 26px;
   margin-bottom: 20px;
@@ -1246,16 +1203,19 @@ pre.code, .code {
 
 section.s { scroll-margin-top: 80px; }
 
-.reveal {
+/* Without its script, the page shows everything at once. */
+.js .reveal {
   opacity: 0;
   transform: translateY(28px);
   transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.reveal.in-view { opacity: 1; transform: translateY(0); }
+.js .reveal.in-view { opacity: 1; transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) { .js .reveal { opacity: 1; transform: none; transition: none; } }
 .reveal--d1 { transition-delay: 0.1s; }
 .reveal--d2 { transition-delay: 0.2s; }
 .reveal--d3 { transition-delay: 0.3s; }
 </style>
+<script>document.documentElement.className = "js";</script>
 </head>
 <body>
 
@@ -1279,14 +1239,14 @@ section.s { scroll-margin-top: 80px; }
         </g>
       </svg>
     </div>
-    <div class="nav-tag">CHAP · Demonstrator</div>
+    <div class="nav-tag">CHAP demo</div>
   </div>
   <div class="nav-links">
-    <a href="#problem">Problem</a>
+    <a href="#problem">Story</a>
     <a href="#protocol">Protocol</a>
     <a href="#walkthrough">Walkthrough</a>
-    <a href="#anatomy">Anatomy</a>
-    <a href="#dividend">Dividend</a>
+    <a href="#anatomy">An override</a>
+    <a href="#dividend">A week later</a>
     <a href="#profiles">Profiles</a>
     <a href="https://github.com/BrightbeamAI/chap" target="_blank" rel="noopener">GitHub ↗</a>
   </div>
@@ -1298,77 +1258,40 @@ section.s { scroll-margin-top: 80px; }
 <header class="hero">
   <div class="hero-grid">
     <div class="hero-text">
-      <div class="section-tag reveal">The Collaborative Human-Agent Protocol</div>
       <h1 class="reveal reveal--d1">
-        The room where humans and agents do <em>real work.</em>
+        A shared workspace for <em>people and agents</em>
       </h1>
       <p class="lede reveal reveal--d2">
-        CHAP is the open standard for multi-human, multi-agent
-        collaboration. Third pillar of the agent protocol stack
-        (alongside MCP and A2A) for what happens when humans, agents,
-        and tools work together in one shared workspace.
+        The Collaborative Human-Agent Protocol (CHAP) is an open protocol
+        for work that people and agents do together. It sits beside MCP,
+        which connects an agent to its tools, and A2A, which connects an
+        agent to other agents.
       </p>
       <div class="cta-row reveal reveal--d3">
         <a href="#problem" class="btn btn--primary">
-          See it in action <span class="arrow">→</span>
+          Read the story <span class="arrow">→</span>
         </a>
         <a href="#protocol" class="btn">How it works</a>
       </div>
 
       <div class="hero-meta reveal reveal--d3">
-        <div><span>Core spec</span><strong>7 methods · weekend build</strong></div>
-        <div><span>Profiles</span><strong>11 optional · à la carte</strong></div>
-        <div><span>License</span><strong>CC-BY 4.0 · Apache 2.0</strong></div>
-        <div><span>Conformance</span><strong>21-test harness</strong></div>
+        <div><span>Core</span><strong>Seven methods</strong></div>
+        <div><span>Profiles</span><strong>Eleven, all optional</strong></div>
+        <div><span>Licence</span><strong>CC BY 4.0 · Apache 2.0</strong></div>
+        <div><span>Conformance</span><strong>Open test harness</strong></div>
       </div>
     </div>
 
-    <!-- HERO ILLUSTRATION: larger circles, bigger fonts -->
+    <!-- A workspace with a person, an agent and a service, drawn by docs/casts/chap_story.py -->
     <div class="hero-visual reveal reveal--d2">
       <svg viewBox="0 0 520 520" aria-hidden="true">
-        <!-- Connection lines between nodes -->
-        <line class="viz-line" x1="260" y1="100" x2="125" y2="365"/>
-        <line class="viz-line" x1="260" y1="100" x2="395" y2="365"/>
-        <line class="viz-line" x1="125" y1="365" x2="395" y2="365"/>
-
-        <!-- Background workspace ring -->
-        <circle cx="260" cy="260" r="195" fill="none" stroke="#d9dce0" stroke-width="1.5" stroke-dasharray="4 10"/>
-
-        <!-- Node 1: Human (top) -->
-        <g transform="translate(260, 100)">
-          <circle class="viz-pulse animate" r="50" stroke="#1f5b39"/>
-          <circle r="56" fill="#fff" stroke="#1f5b39" stroke-width="3"/>
-          <circle r="46" fill="#d8ecdf"/>
-          <text x="0" y="14" text-anchor="middle" font-family="Arial, sans-serif"
-                font-size="40" font-weight="900" fill="#1f5b39">M</text>
-          <text class="viz-label" x="0" y="96" text-anchor="middle" fill="#1a1a1c">HUMAN</text>
-        </g>
-
-        <!-- Node 2: Agent (bottom left) -->
-        <g transform="translate(125, 365)">
-          <circle class="viz-pulse animate" r="50" stroke="#6a3d8a" style="animation-delay: 0.9s;"/>
-          <circle r="56" fill="#fff" stroke="#6a3d8a" stroke-width="3"/>
-          <circle r="46" fill="#ede0f2"/>
-          <text x="0" y="14" text-anchor="middle" font-family="Arial, sans-serif"
-                font-size="40" font-weight="900" fill="#6a3d8a">T</text>
-          <text class="viz-label" x="0" y="96" text-anchor="middle" fill="#1a1a1c">AGENT</text>
-        </g>
-
-        <!-- Node 3: Coordinator (bottom right) -->
-        <g transform="translate(395, 365)">
-          <circle class="viz-pulse animate" r="50" stroke="#EA4700" style="animation-delay: 1.8s;"/>
-          <circle r="56" fill="#fff" stroke="#EA4700" stroke-width="3"/>
-          <circle r="46" fill="#FFE7DD"/>
-          <text x="0" y="14" text-anchor="middle" font-family="Arial, sans-serif"
-                font-size="40" font-weight="900" fill="#EA4700">C</text>
-          <text class="viz-label" x="0" y="96" text-anchor="middle" fill="#1a1a1c">SERVICE</text>
-        </g>
-
-        <!-- Center label -->
-        <text class="viz-center-label" x="260" y="252" text-anchor="middle" fill="#888">WORKSPACE</text>
-        <text x="260" y="280" text-anchor="middle"
-              font-family="JetBrains Mono, monospace"
-              font-size="16" font-weight="700" fill="#EA4700">wsp_support</text>
+        <rect width="520" height="520" rx="32" fill="#FFF8F2"/>
+        <g transform="translate(260 268) scale(0.6200)"><path d="M363.1 12.8L373.7 20.7L380.4 30L382.7 40L380.4 50L373.7 59.3L363.1 67.2L47.2 249.7L33.4 255.8L17.3 259.6L0 260.9L-17.3 259.6L-33.4 255.8L-47.2 249.7L-363.1 67.2L-373.7 59.3L-380.4 50L-382.7 40L-380.4 30L-373.7 20.7L-363.1 12.8L-47.2 -169.7L-33.4 -175.8L-17.3 -179.6L0 -180.9L17.3 -179.6L33.4 -175.8L47.2 -169.7Z" fill="#F8EADE"/><path d="M0 214.5L-16.8 213.2L-32.4 209.5L-45.8 203.5L-352.6 26.4L-362.9 18.7L-369.3 9.7L-371.5 0L-371.5 23L-369.3 32.7L-362.9 41.7L-352.6 49.5L-45.8 226.5L-32.4 232.5L-16.8 236.2L0 237.5Z" fill="#F1E3D8" stroke="#F1E3D8" stroke-width="0.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M371.5 0L369.3 9.7L362.9 18.7L352.6 26.4L45.8 203.5L32.4 209.5L16.8 213.2L0 214.5L0 237.5L16.8 236.2L32.4 232.5L45.8 226.5L352.6 49.5L362.9 41.7L369.3 32.7L371.5 23Z" fill="#E4D1C2" stroke="#E4D1C2" stroke-width="0.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M352.6 -26.4L362.9 -18.7L369.3 -9.7L371.5 0L369.3 9.7L362.9 18.7L352.6 26.4L45.8 203.5L32.4 209.5L16.8 213.2L0 214.5L-16.8 213.2L-32.4 209.5L-45.8 203.5L-352.6 26.4L-362.9 18.7L-369.3 9.7L-371.5 0L-369.3 -9.7L-362.9 -18.7L-352.6 -26.4L-45.8 -203.5L-32.4 -209.5L-16.8 -213.2L0 -214.5L16.8 -213.2L32.4 -209.5L45.8 -203.5Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M327.9 -24.6L337.5 -17.4L343.5 -9L345.5 0L343.5 9L337.5 17.4L327.9 24.6L42.6 189.3L30.1 194.8L15.6 198.3L0 199.5L-15.6 198.3L-30.1 194.8L-42.6 189.3L-327.9 24.6L-337.5 17.4L-343.5 9L-345.5 0L-343.5 -9L-337.5 -17.4L-327.9 -24.6L-42.6 -189.3L-30.1 -194.8L-15.6 -198.3L0 -199.5L15.6 -198.3L30.1 -194.8L42.6 -189.3Z" fill="none" stroke="#F3EAE3" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="0" cy="-138" rx="70.4" ry="40.7" fill="#EFE2D7" stroke="none" stroke-width="0"/><path d="M0 -125.6L-3.5 -125.9L-6.8 -126.6L-9.6 -127.9L-74.9 -165.6L-77 -167.2L-78.4 -169.1L-78.9 -171.1L-78.9 -138L-78.4 -136L-77 -134.1L-74.9 -132.5L-9.6 -94.8L-6.8 -93.5L-3.5 -92.7L0 -92.5Z" fill="#F6EEE8" stroke="#1A1A1C" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M78.9 -171.1L78.4 -169.1L77 -167.2L74.9 -165.6L9.6 -127.9L6.8 -126.6L3.5 -125.9L0 -125.6L0 -92.5L3.5 -92.7L6.8 -93.5L9.6 -94.8L74.9 -132.5L77 -134.1L78.4 -136L78.9 -138Z" fill="#E9DDD3" stroke="#1A1A1C" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M74.9 -176.6L77 -175L78.4 -173.1L78.9 -171.1L78.4 -169.1L77 -167.2L74.9 -165.6L9.6 -127.9L6.8 -126.6L3.5 -125.9L0 -125.6L-3.5 -125.9L-6.8 -126.6L-9.6 -127.9L-74.9 -165.6L-77 -167.2L-78.4 -169.1L-78.9 -171.1L-78.4 -173.1L-77 -175L-74.9 -176.6L-9.6 -214.4L-6.8 -215.6L-3.5 -216.4L0 -216.6L3.5 -216.4L6.8 -215.6L9.6 -214.4Z" fill="#FFFFFF" stroke="#1A1A1C" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M-66.9 -144.4L-66.9 -144.4" fill="none" stroke="#EA4700" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><path d="M-50.2 -134.8L-22.3 -118.7" fill="none" stroke="#B9AEA5" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M0 -166.1L-3.5 -166.3L-6.8 -167.1L-9.6 -168.4L-74.9 -206.1L-77 -207.7L-78.4 -209.6L-78.9 -211.6L-78.9 -178.5L-78.4 -176.5L-77 -174.6L-74.9 -173L-9.6 -135.2L-6.8 -134L-3.5 -133.2L0 -133Z" fill="#F6EEE8" stroke="#1A1A1C" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M78.9 -211.6L78.4 -209.6L77 -207.7L74.9 -206.1L9.6 -168.4L6.8 -167.1L3.5 -166.3L0 -166.1L0 -133L3.5 -133.2L6.8 -134L9.6 -135.2L74.9 -173L77 -174.6L78.4 -176.5L78.9 -178.5Z" fill="#E9DDD3" stroke="#1A1A1C" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M74.9 -217.1L77 -215.5L78.4 -213.6L78.9 -211.6L78.4 -209.6L77 -207.7L74.9 -206.1L9.6 -168.4L6.8 -167.1L3.5 -166.3L0 -166.1L-3.5 -166.3L-6.8 -167.1L-9.6 -168.4L-74.9 -206.1L-77 -207.7L-78.4 -209.6L-78.9 -211.6L-78.4 -213.6L-77 -215.5L-74.9 -217.1L-9.6 -254.8L-6.8 -256.1L-3.5 -256.9L0 -257.1L3.5 -256.9L6.8 -256.1L9.6 -254.8Z" fill="#FFFFFF" stroke="#1A1A1C" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M-66.9 -184.9L-66.9 -184.9" fill="none" stroke="#EA4700" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><path d="M-50.2 -175.3L-22.3 -159.2" fill="none" stroke="#B9AEA5" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="235" cy="0" rx="53.4" ry="30.8" fill="#EFE2D7" stroke="none" stroke-width="0"/><path d="M159.3 -102.1L235 -58.4L235 29L159.3 -14.7Z" fill="#EA4700" stroke="#EA4700" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M310.7 -102.1L235 -58.4L235 29L310.7 -14.7Z" fill="#BC3900" stroke="#BC3900" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M235 -145.8L310.7 -102.1L235 -58.4L159.3 -102.1Z" fill="#FF8247" stroke="#FF8247" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M-19.9 107.9L-23.1 107.7L-26.1 106.9L-28.7 105.8L-150.6 35.4L-152.6 33.9L-153.8 32.2L-154.2 30.4L-154.2 35L-153.8 36.8L-152.6 38.5L-150.6 40L-28.7 110.4L-26.1 111.5L-23.1 112.3L-19.9 112.5Z" fill="#F1E3D8" stroke="#1A1A1C" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M154.2 7.4L153.8 9.2L152.6 10.9L150.6 12.4L-11.2 105.8L-13.7 106.9L-16.7 107.7L-19.9 107.9L-19.9 112.5L-16.7 112.3L-13.7 111.5L-11.2 110.4L150.6 17L152.6 15.5L153.8 13.8L154.2 12Z" fill="#E4D1C2" stroke="#1A1A1C" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M150.6 2.3L152.6 3.8L153.8 5.5L154.2 7.4L153.8 9.2L152.6 10.9L150.6 12.4L-11.2 105.8L-13.7 106.9L-16.7 107.7L-19.9 107.9L-23.1 107.7L-26.1 106.9L-28.7 105.8L-150.6 35.4L-152.6 33.9L-153.8 32.2L-154.2 30.4L-153.8 28.5L-152.6 26.8L-150.6 25.3L11.2 -68.1L13.7 -69.2L16.7 -69.9L19.9 -70.2L23.1 -69.9L26.1 -69.2L28.7 -68.1Z" fill="#FFFFFF" stroke="#1A1A1C" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M7.6 -45.1L101 8.9" fill="none" stroke="#D8D0C9" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/><path d="M-22 -28L51.9 14.7" fill="none" stroke="#D8D0C9" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/><path d="M-51.6 -10.9L47.4 46.2" fill="none" stroke="#D8D0C9" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/><path d="M-94.6 13.9L-29.1 51.8" fill="none" stroke="#D8D0C9" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/><path d="M-118.8 27.9L-31 78.6" fill="none" stroke="#D8D0C9" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/><path d="M-57.2 -14.1L53 49.5" fill="none" stroke="#EA4700" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"/><path d="M-73.1 1.5L13.3 51.4" fill="none" stroke="#1A1A1C" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="-235" cy="0" rx="55.2" ry="31.9" fill="#EFE2D7" stroke="none" stroke-width="0"/><g transform="translate(-235 0) scale(1.0000)"><path d="M-45 -8C-45 -50 -30 -76 0 -76C30 -76 45 -50 45 -8A45 18 0 0 1 -45 -8Z" fill="#1A1A1C"/><circle cx="0" cy="-105" r="27" fill="#1A1A1C" stroke="none" stroke-width="0"/><path d="M-33 -14C-33 -44 -24 -62 -9 -68M-15 -108A15 15 0 0 1 -5 -119" fill="none" stroke="#5A5A60" stroke-width="6" stroke-linecap="round"/></g></g>
+        <text class="viz-label" x="114" y="150" text-anchor="middle" fill="#1a1a1c">PERSON</text>
+        <text class="viz-label" x="406" y="146" text-anchor="middle" fill="#1a1a1c">AGENT</text>
+        <text class="viz-label" x="260" y="92" text-anchor="middle" fill="#1a1a1c">SERVICE</text>
+        <text class="viz-center-label" x="260" y="470" text-anchor="middle" fill="#6b6b6f">WORKSPACE</text>
+        <text x="260" y="498" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="16" font-weight="700" fill="#C73D00">wsp_support</text>
       </svg>
     </div>
   </div>
@@ -1377,55 +1300,49 @@ section.s { scroll-margin-top: 80px; }
 <!-- ============================== PROBLEM ============================== -->
 <section class="s s--lead" id="problem">
   <div class="container container--narrow">
-    <div class="section-tag reveal">The problem · told as a story</div>
-    <h2 class="reveal">Tuesday afternoon at TechCorp&nbsp;Support.</h2>
+    <h2 class="reveal">Tuesday afternoon at TechCorp&nbsp;Support</h2>
 
     <p class="story-intro reveal">
-      <strong>Maya</strong>, a senior support agent, opens her review
-      queue. Forty-seven customer responses are waiting, drafted
-      overnight by an AI agent. She'll approve most. A few she'll
-      reject. Some she'll edit before sending.
+      Maya, a senior support agent, opens her review queue. An AI agent
+      drafted forty-seven replies overnight, and they are waiting for her.
+      She will approve most of them, edit some and reject a few.
     </p>
 
     <div class="stat-row reveal">
       <div class="stat">
         <div class="stat-num">47</div>
-        <div class="stat-label">drafts in Maya's queue this afternoon</div>
+        <div class="stat-label">drafts in her queue this afternoon</div>
       </div>
       <div class="stat">
         <div class="stat-num">300</div>
-        <div class="stat-label">drafts she'll review by Friday</div>
+        <div class="stat-label">drafts she will review by Friday</div>
       </div>
       <div class="stat">
         <div class="stat-num">15,000</div>
-        <div class="stat-label">drafts she'll review by year-end</div>
+        <div class="stat-label">drafts she will review by the end of the year</div>
       </div>
     </div>
 
-    <p class="reveal">Here's the question that pays for CHAP:</p>
-
     <p class="pullquote reveal">
-      what if every one of those edits became <em>data?</em>
+      What could the team learn from <em>every edit she makes?</em>
     </p>
 
     <p class="reveal">
-      In most companies today, they don't. Maya edits the AI's draft,
-      sends the response, and moves on. The edit lives in nobody's
-      database. Nobody learns from it. Next week the AI makes the
-      same mistake. Maya edits it again.
+      In most teams the edit disappears. Maya corrects the draft, sends the
+      reply and moves on. Nobody keeps what she changed, so next week the
+      agent makes the same mistake and she corrects it again.
     </p>
 
     <p class="reveal">
-      Repeat for a year, and you've thrown away the world's richest
-      fine-tuning dataset: the one your humans built for free by
-      doing their normal job.
+      After a year she has made thousands of corrections, and the team has a
+      record of none of them.
     </p>
 
     <p class="reveal">
-      CHAP exists to capture that signal. <em>Not as a side feature.</em>
-      As the core wire format. Every override is structured (diff,
-      rationale, tags, policy references) and lives in the audit log
-      forever. Queryable. Aggregatable. Trainable on.
+      CHAP keeps each one. An override holds what she changed, her reason, her
+      tags and the policies she cited, and it stays in the workspace's audit
+      log. Whoever may read the log can search the overrides, count them, and
+      use them to improve the prompt or train the model.
     </p>
   </div>
 </section>
@@ -1434,11 +1351,10 @@ section.s { scroll-margin-top: 80px; }
 <section class="s s--gray">
   <div class="container">
     <div class="container container--narrow" style="padding: 0;">
-      <div class="section-tag reveal">The analogy</div>
-      <h2 class="reveal">It's <em>track changes</em> for&nbsp;AI.</h2>
+      <h2 class="reveal"><em>Track changes</em> for an agent's&nbsp;drafts</h2>
       <p class="lede reveal">
-        The same shape an editor uses when marking up a writer's draft:
-        structured for machines as well as for humans.
+        An editor marks up a draft and leaves the marks for the writer to read.
+        CHAP keeps a reviewer's marks in a form that software can read too.
       </p>
     </div>
 
@@ -1446,9 +1362,9 @@ section.s { scroll-margin-top: 80px; }
       <div class="compare-panel compare-panel--draft">
         <div class="compare-label">What Maya sees</div>
         <p class="draft-doc">
-          We <span class="strike">sincerely apologise for the extreme delay</span><span class="ins">just wanted to follow up, your order</span> is in transit and will arrive within the next three business days. <span class="strike">We deeply regret any inconvenience caused.</span><span class="ins">Let me know if you don't see it by then.</span>
+          <span class="strike">We sincerely apologise for the extreme delay.</span> <span class="ins">Thanks for following up.</span> Your order is in transit and will arrive within the next three business days. <span class="strike">We deeply regret any inconvenience caused.</span> <span class="ins">Let me know if you don't see it by then.</span>
         </p>
-        <span class="draft-note">Tone too apologetic for a routine tracking question</span>
+        <span class="draft-note">Too apologetic for a routine question</span>
       </div>
 
       <div class="compare-panel compare-panel--code">
@@ -1459,28 +1375,30 @@ section.s { scroll-margin-top: 80px; }
   <span class="k">"diff"</span>: [
     { <span class="k">"op"</span>: <span class="s">"replace"</span>,
       <span class="k">"path"</span>: <span class="s">"/body"</span>,
-      <span class="k">"value"</span>: <span class="s">"Thanks for following…"</span> },
+      <span class="k">"value"</span>: <span class="s">"Thanks for following up…"</span> },
     { <span class="k">"op"</span>: <span class="s">"replace"</span>,
       <span class="k">"path"</span>: <span class="s">"/tone"</span>,
       <span class="k">"value"</span>: <span class="s">"warm_professional"</span> }
   ],
-  <span class="k">"rationale"</span>: <span class="s">"Over-apologetic for routine"</span>,
+  <span class="k">"rationale"</span>:
+    <span class="s">"Too apologetic for a routine question"</span>,
   <span class="k">"tags"</span>: [<span class="s">"tone-softened"</span>],
-  <span class="k">"policy_refs"</span>: [<span class="s">"support-tone-v2"</span>]
+  <span class="k">"policy_refs"</span>: [<span class="s">"support-tone-guideline-v2"</span>]
 }</pre>
       </div>
     </div>
 
     <div class="container container--narrow" style="padding: 0;">
       <p class="reveal" style="margin-top: 32px;">
-        The track changes on the left are what Maya naturally does. The
-        JSON on the right is what the protocol records. <em>Same shape, different audience.</em>
+        On the left is the edit Maya makes. On the right is what the protocol
+        records of it.
       </p>
       <p class="reveal">
-        JSON Patch (<a href="https://datatracker.ietf.org/doc/html/rfc6902">RFC 6902</a>)
-        isn't new. Rationale fields aren't new. Tags aren't new. What's
-        new is that they live together as a typed protocol primitive,
-        captured automatically as part of the review flow.
+        The parts are familiar. JSON Patch
+        (<a href="https://datatracker.ietf.org/doc/html/rfc6902">RFC 6902</a>)
+        has been a standard since 2013, and people have always given reasons and
+        added tags. CHAP puts them in one message, which the review itself
+        sends, so nobody fills in a form afterwards.
       </p>
     </div>
   </div>
@@ -1490,23 +1408,22 @@ section.s { scroll-margin-top: 80px; }
 <section class="s" id="protocol">
   <div class="container">
     <div class="container container--narrow" style="padding: 0;">
-      <div class="section-tag reveal">The protocol</div>
-      <h2 class="reveal">Three pillars. <em>One stack.</em></h2>
+      <h2 class="reveal">Where CHAP fits</h2>
       <p class="lede reveal">
-        The open agent protocol stack has been forming over the last two
-        years. CHAP is the layer where humans live.
+        Agents have open protocols for reaching their tools and one another.
+        CHAP covers the work they do with people.
       </p>
     </div>
 
     <div class="stack-section reveal">
       <div class="stack">
         <div class="stack-layer stack-layer--chap">
-          <div class="stack-name">CHAP <small>THIS LAYER</small></div>
-          <div class="stack-role">Humans + agents collaborating in workspaces</div>
+          <div class="stack-name">CHAP</div>
+          <div class="stack-role">People and agents working in a shared workspace</div>
         </div>
         <div class="stack-layer">
           <div class="stack-name">A2A</div>
-          <div class="stack-role">Agents delegating to agents</div>
+          <div class="stack-role">Agents delegating to other agents</div>
         </div>
         <div class="stack-layer">
           <div class="stack-name">MCP</div>
@@ -1515,22 +1432,21 @@ section.s { scroll-margin-top: 80px; }
       </div>
 
       <div class="stack-explain">
-        <h3>Each protocol owns one concern.</h3>
+        <h3>Each protocol has one job</h3>
         <p>
-          They compose without conflict. An agent inside a CHAP workspace
-          can call MCP tools and delegate to A2A peers. The CHAP audit
-          log cites those interactions <em>without re-implementing either protocol.</em>
+          The three work together. An agent in a CHAP workspace can call tools
+          over MCP and delegate to other agents over A2A, and the CHAP log
+          refers to those calls.
         </p>
       </div>
     </div>
   </div>
 
   <div class="container container--narrow" style="margin-top: 72px;">
-    <div class="section-subhead reveal">Core in seven methods</div>
+    <div class="section-subhead reveal">Core has seven methods</div>
     <p class="reveal" style="margin-bottom: 20px;">
-      CHAP Core is the minimum, implementable in a weekend in any
-      language. Seven methods over JSON-RPC 2.0. That's enough to run
-      a compliant workspace.
+      CHAP Core is the smallest workspace you can run. It is seven methods over
+      JSON-RPC 2.0, and one developer can build it in a weekend in any language.
     </p>
   </div>
 
@@ -1538,39 +1454,39 @@ section.s { scroll-margin-top: 80px; }
     <div class="method-grid reveal">
       <div class="method">
         <div class="method-name">workspace.describe</div>
-        <div class="method-desc">What is this room? Who's in it? Which profiles are advertised?</div>
+        <div class="method-desc">Say who is in the workspace and which profiles it uses.</div>
       </div>
       <div class="method">
         <div class="method-name">participant.join</div>
-        <div class="method-desc">Add a human, agent, or service to the workspace.</div>
+        <div class="method-desc">Join the workspace as a person, an agent or a service.</div>
       </div>
       <div class="method">
         <div class="method-name">participant.leave</div>
-        <div class="method-desc">Remove a participant.</div>
+        <div class="method-desc">Leave the workspace.</div>
       </div>
       <div class="method">
         <div class="method-name">task.create</div>
-        <div class="method-desc">Delegate work to an assignee with structured input.</div>
+        <div class="method-desc">Give work to a participant, with its input.</div>
       </div>
       <div class="method">
         <div class="method-name">task.update</div>
-        <div class="method-desc">Report progress; transition state.</div>
+        <div class="method-desc">Report progress, or change the task's state.</div>
       </div>
       <div class="method">
         <div class="method-name">task.complete</div>
-        <div class="method-desc">Deliver output and finalise the task.</div>
+        <div class="method-desc">Hand in the output and finish the task.</div>
       </div>
       <div class="method">
         <div class="method-name">audit.read</div>
-        <div class="method-desc">Query the workspace's history with filters and ranges.</div>
+        <div class="method-desc">Read the log, whole or filtered.</div>
       </div>
     </div>
 
     <div class="container container--narrow" style="padding: 0;">
       <p class="reveal">
-        Everything else (structured review, multi-party deliberation,
-        mode promotion, signed audit, identity binding) is an optional
-        profile layered on top. <em>You pay for what you use.</em>
+        Review, group decisions, modes, signed calls and verified identity are
+        optional profiles on top of Core. A workspace turns on the ones it
+        needs.
       </p>
     </div>
   </div>
@@ -1580,12 +1496,10 @@ section.s { scroll-margin-top: 80px; }
 <section class="s s--gray" id="walkthrough">
   <div class="container container--wide">
     <div class="container container--narrow" style="padding: 0;">
-      <div class="section-tag reveal">Interactive · step through</div>
-      <h2 class="reveal">Watch a workspace at work.</h2>
+      <h2 class="reveal">Watch a workspace at work</h2>
       <p class="lede reveal">
-        Six envelopes. One support ticket. From "AI drafts a response"
-        to "human overrides with rationale" to "audit log preserves the
-        structured edit." Click through to see each step build the log.
+        Six calls take one support ticket from the agent's draft to Maya's
+        correction. Click through them and watch the log grow.
       </p>
     </div>
 
@@ -1613,7 +1527,7 @@ section.s { scroll-margin-top: 80px; }
           <div class="participant" data-uri="agent:triage-bot">
             <div class="avatar avatar--agent">T</div>
             <div>
-              <div class="participant-name">Triage Bot</div>
+              <div class="participant-name">Triage bot</div>
               <div class="participant-role">agent · drafter</div>
             </div>
           </div>
@@ -1627,7 +1541,7 @@ section.s { scroll-margin-top: 80px; }
         </div>
 
         <div class="audit-log" id="audit-log">
-          <div class="audit-empty">Audit log empty. Click "Start" to begin.</div>
+          <div class="audit-empty">The log is empty. Click Start.</div>
         </div>
       </div>
 
@@ -1639,7 +1553,7 @@ section.s { scroll-margin-top: 80px; }
           <div class="step-counter" id="step-counter">0 / 6</div>
         </div>
         <div class="step-explainer" id="step-explainer">
-          Click <strong>Start</strong> to walk through a real CHAP flow, envelope by envelope.
+          Click <strong>Start</strong> to send the first call.
         </div>
       </div>
     </div>
@@ -1650,12 +1564,9 @@ section.s { scroll-margin-top: 80px; }
 <section class="s" id="anatomy">
   <div class="container">
     <div class="container container--narrow" style="padding: 0;">
-      <div class="section-tag reveal">The killer move</div>
-      <h2 class="reveal">Anatomy of <em>an override.</em></h2>
+      <h2 class="reveal">Anatomy of <em>an override</em></h2>
       <p class="lede reveal">
-        When Maya edits the bot's draft, four things get recorded
-        together. Every one of them is queryable structured data, no
-        separate tagging step, no manual logging, no afterthought.
+        When Maya edits the bot's draft, one message records four things.
       </p>
     </div>
 
@@ -1668,7 +1579,7 @@ section.s { scroll-margin-top: 80px; }
       <div class="fields-grid">
         <div class="field">
           <div class="field-name">diff</div>
-          <div class="field-purpose">What changed · RFC 6902</div>
+          <div class="field-purpose">What changed, as JSON Patch</div>
           <div class="field-body">
             <div class="diff-line">
               <span class="diff-op">replace</span>
@@ -1687,16 +1598,16 @@ section.s { scroll-margin-top: 80px; }
 
         <div class="field">
           <div class="field-name">rationale</div>
-          <div class="field-purpose">Why · free text</div>
+          <div class="field-purpose">Why, in her words</div>
           <div class="field-body rationale">
-            Tone was over-apologetic for a routine tracking enquiry.
-            Severity downgraded since the order is in normal transit.
+            Too apologetic for a routine question. Severity lowered, since the
+            order is on its way as planned.
           </div>
         </div>
 
         <div class="field">
           <div class="field-name">tags</div>
-          <div class="field-purpose">Aggregation keys · controlled vocab</div>
+          <div class="field-purpose">Words to count by</div>
           <div class="field-body tag-list">
             <span class="tag-pill">tone-softened</span>
             <span class="tag-pill">severity-downgraded</span>
@@ -1706,7 +1617,7 @@ section.s { scroll-margin-top: 80px; }
 
         <div class="field">
           <div class="field-name">policy_refs</div>
-          <div class="field-purpose">Anchors · external guidelines</div>
+          <div class="field-purpose">The guidance it follows</div>
           <div class="field-body">
             <span class="policy-pill">support-tone-guideline-v2</span>
             <span class="policy-pill">severity-rubric-v3</span>
@@ -1726,16 +1637,13 @@ section.s { scroll-margin-top: 80px; }
 
     <div class="container container--narrow" style="padding: 0; margin-top: 48px;">
       <p class="reveal">
-        None of the four fields is novel on its own. The novelty is that
-        they live together as a single typed protocol object, captured
-        at the moment of review, preserved in the audit log forever,
-        available to anyone with audit access.
+        Each field is familiar by itself. An override keeps the four together,
+        written at the moment of review, for anyone who may read the log.
       </p>
       <p class="reveal">
-        Think of it as <em>double-entry bookkeeping for AI oversight.</em>
-        Each override has both <strong>what changed</strong> and <strong>why</strong>,
-        locked together at the time of the entry. You can't have one
-        without the other; the protocol won't let the entry through.
+        A bookkeeper enters every amount twice so that the books can be checked.
+        An override works in a similar way. The change arrives with the reason
+        for it, and the protocol refuses an override that gives none.
       </p>
     </div>
   </div>
@@ -1745,20 +1653,18 @@ section.s { scroll-margin-top: 80px; }
 <section class="s s--gray" id="dividend">
   <div class="container container--wide">
     <div class="container container--narrow" style="padding: 0;">
-      <div class="section-tag reveal">A week later</div>
-      <h2 class="reveal">The <em>dividend.</em></h2>
+      <h2 class="reveal">A week later</h2>
       <p class="lede reveal">
-        One override is a data point. A week is a tuning signal. A
-        month is a fine-tuning dataset. All produced as a side effect
-        of normal work.
+        By the next Tuesday the log holds seventy-nine overrides, and their tags
+        show a pattern.
       </p>
     </div>
 
     <div class="chart-section reveal">
       <div class="chart" id="chart">
         <div class="chart-title">Override tags</div>
-        <div class="chart-period">May 6 – May 12</div>
-        <div class="chart-period-detail">79 overrides · workspace wsp_support_triage</div>
+        <div class="chart-period">13 to 19 May</div>
+        <div class="chart-period-detail">79 overrides in wsp_support_triage, illustrative data</div>
 
         <div class="chart-bar">
           <div class="chart-tag">tone-softened</div>
@@ -1793,34 +1699,28 @@ section.s { scroll-margin-top: 80px; }
       </div>
 
       <aside class="insight">
-        <div class="insight-label">What this tells you</div>
-        <h3>The agent is getting <em>the tone wrong.</em></h3>
+        <h3>The agent <em>apologises too much</em></h3>
         <p>
-          <span class="key">tone-softened</span> dominates at 52% of
-          overrides. The agent is over-apologetic for routine queries.
-          <em>One-line prompt change away from a fix.</em>
+          <span class="key">tone-softened</span> is on 52% of the overrides. The
+          agent apologises too much when the question is routine, and one line in
+          its prompt would address that.
         </p>
         <p>
-          Secondary signal: severity classification skews high. The
-          rubric needs more low-severity examples.
+          The agent also rates severity too high. Its rubric needs more examples
+          of low severity.
         </p>
         <div class="insight-detail">
-          This report came from nothing but the audit log. No analytics
-          instrumentation. No retroactive labelling. Every data point
-          fell out of Maya doing her job.
+          The chart is a count of the tags in the audit log. Maya added them as
+          she reviewed.
         </div>
       </aside>
     </div>
 
     <div class="container container--narrow" style="padding: 0; margin-top: 56px;">
       <p class="reveal">
-        That's the dividend. By Wednesday next week, the prompt is
-        updated. By Friday, the tag distribution starts shifting. By
-        the end of the next sprint, the agent is <em>measurably better</em> at
-        the thing Maya was already correcting it on.
-      </p>
-      <p class="reveal">
-        The protocol made the loop visible. <em>The protocol kept the loop short.</em>
+        By Wednesday the team has changed the prompt. In the weeks that follow,
+        the tags show whether the agent still makes the mistake Maya kept
+        correcting.
       </p>
     </div>
   </div>
@@ -1830,12 +1730,10 @@ section.s { scroll-margin-top: 80px; }
 <section class="s" id="profiles">
   <div class="container">
     <div class="container container--narrow" style="padding: 0;">
-      <div class="section-tag reveal">Adoption</div>
-      <h2 class="reveal">Pick what you need. <em>Skip what you don't.</em></h2>
+      <h2 class="reveal">Turn on <em>what you need</em></h2>
       <p class="lede reveal">
-        CHAP is Core plus eleven optional profiles. A working deployment
-        starts with Core alone. Each profile adds a focused capability
-        and stays independent of the rest.
+        A workspace can run on Core alone. Each of the eleven optional profiles
+        adds one capability to it.
       </p>
     </div>
 
@@ -1848,16 +1746,15 @@ section.s { scroll-margin-top: 80px; }
           <div class="profile profile--core">
             <div class="profile-header">
               <span class="profile-name">core/1.0</span>
-              <span class="profile-badge">Mandatory</span>
+              <span class="profile-badge">Required</span>
             </div>
-            <div class="profile-desc">7 methods. Workspaces, participants, tasks, audit log. Weekend build.</div>
+            <div class="profile-desc">Workspaces, participants, tasks and the audit log.</div>
           </div>
           <div class="profile profile--core">
             <div class="profile-header">
               <span class="profile-name">review/1.0</span>
-              <span class="profile-badge">Killer feature</span>
             </div>
-            <div class="profile-desc">request, approve, reject, override, abstain, escalate. The one you just saw.</div>
+            <div class="profile-desc">Ask for a review, then approve, reject, override, abstain or escalate.</div>
           </div>
         </div>
       </div>
@@ -1869,23 +1766,23 @@ section.s { scroll-margin-top: 80px; }
         <div class="profile-grid">
           <div class="profile">
             <div class="profile-header"><span class="profile-name">modes/1.0</span></div>
-            <div class="profile-desc">Shadow → trial → production. Roll out new agents safely.</div>
+            <div class="profile-desc">Take a new agent from shadow to trial to production.</div>
           </div>
           <div class="profile">
             <div class="profile-header"><span class="profile-name">routing/1.0</span></div>
-            <div class="profile-desc">Cost, criticality, confidence-driven routing. <em>Carry signals, decide depth.</em></div>
+            <div class="profile-desc">Choose who does the work, and how closely to review it, from its cost, its criticality and the agent's confidence.</div>
           </div>
           <div class="profile">
             <div class="profile-header"><span class="profile-name">deliberation/1.0</span></div>
-            <div class="profile-desc">Quorum, weighted votes, vetoes. Multi-party decisions.</div>
+            <div class="profile-desc">Decide as a group, by quorum, weighted vote or veto.</div>
           </div>
           <div class="profile">
             <div class="profile-header"><span class="profile-name">whisper/1.0</span></div>
-            <div class="profile-desc">Deadline-bound interrupt questions with default-if-lapsed.</div>
+            <div class="profile-desc">Ask a person a question, with a deadline and a default.</div>
           </div>
           <div class="profile">
             <div class="profile-header"><span class="profile-name">handoff/1.0</span></div>
-            <div class="profile-desc">Shift changes; group-routed handoffs.</div>
+            <div class="profile-desc">Pass work to the next shift or to a group.</div>
           </div>
         </div>
       </div>
@@ -1897,19 +1794,19 @@ section.s { scroll-margin-top: 80px; }
         <div class="profile-grid">
           <div class="profile">
             <div class="profile-header"><span class="profile-name">identity-oidc/1.0</span></div>
-            <div class="profile-desc">OIDC binding with cnf.jwk or DPoP. Reuse your existing identity layer.</div>
+            <div class="profile-desc">Check who a person is with your identity provider.</div>
           </div>
           <div class="profile">
             <div class="profile-header"><span class="profile-name">identity-vc/1.0</span></div>
-            <div class="profile-desc">W3C Verifiable Credentials. For regulated or cross-org identity.</div>
+            <div class="profile-desc">Check who a person is with a W3C Verifiable Credential.</div>
           </div>
           <div class="profile">
             <div class="profile-header"><span class="profile-name">security-signed/1.0</span></div>
-            <div class="profile-desc">Ed25519 + JCS canonicalisation. Per-message non-repudiation.</div>
+            <div class="profile-desc">Sign every call, so the log shows which key sent it.</div>
           </div>
           <div class="profile">
             <div class="profile-header"><span class="profile-name">audit-scitt/1.0</span></div>
-            <div class="profile-desc">IETF SCITT transparency log. Offline-verifiable receipts.</div>
+            <div class="profile-desc">Chain the log, and register its entries with a transparency service.</div>
           </div>
         </div>
       </div>
@@ -1921,21 +1818,19 @@ section.s { scroll-margin-top: 80px; }
         <div class="profile-grid">
           <div class="profile">
             <div class="profile-header"><span class="profile-name">control/1.0</span></div>
-            <div class="profile-desc">Pause, resume, snapshot, rollback. Operational control plane.</div>
+            <div class="profile-desc">Pause, resume, cancel, snapshot and roll back.</div>
           </div>
         </div>
       </div>
     </div>
 
     <div class="standards-note reveal">
-      <div class="title">Standards reused</div>
+      <div class="title">Standards CHAP builds on</div>
       <div>
-        <strong>JSON-RPC 2.0</strong>, <strong>RFC 8785</strong> (JCS),
-        <strong>RFC 6902</strong> (JSON Patch), <strong>OIDC + RFC 7800</strong> (cnf.jwk),
-        <strong>W3C VC 2.0</strong>, <strong>IETF SCITT</strong>, <strong>COSE</strong> (RFC 9052),
-        <strong>SPIFFE</strong>, <strong>in-toto</strong>. The only protocol-level inventions are
-        the methods themselves and the override-with-rationale shape.
-        Everything else is composition.
+        JSON-RPC 2.0, RFC 8785 (JCS), RFC 6902 (JSON Patch), OpenID Connect with
+        RFC 7800 (cnf.jwk), W3C Verifiable Credentials 2.0, IETF SCITT, COSE
+        (RFC 9052), SPIFFE and in-toto. CHAP adds the methods and the form of an
+        override.
       </div>
     </div>
   </div>
@@ -1943,11 +1838,10 @@ section.s { scroll-margin-top: 80px; }
 
 <!-- ============================== FINAL CTA ============================== -->
 <section class="final-cta">
-  <h2>The smallest weekend that <em>pays off forever.</em></h2>
+  <h2>Start with <em>Core and review</em></h2>
   <p class="lede">
-    Implement Core. Add the review profile. Watch the
-    override-as-data dividend start the day you ship. Layer in other
-    profiles as your workflow demands.
+    Run the reference workspace, approve one draft and edit another. Then read
+    what the log kept.
   </p>
   <div class="cta-row">
     <a href="https://github.com/BrightbeamAI/chap" target="_blank" rel="noopener" class="btn" style="background:#fff;color:var(--ember);border-color:#fff;">
@@ -1960,7 +1854,7 @@ section.s { scroll-margin-top: 80px; }
   <div class="footer-meta">
     <span>Apache 2.0 (code)</span>
     <span>·</span>
-    <span>CC-BY 4.0 (specification)</span>
+    <span>CC BY 4.0 (specification)</span>
     <span>·</span>
     <span>Open standard</span>
   </div>
@@ -1974,19 +1868,19 @@ section.s { scroll-margin-top: 80px; }
       explainer: "Maya, a senior support agent, joins the workspace as a reviewer." },
     { seq: 1, method: "participant.join", from: "agent:triage-bot", to: "service:coord",
       activate: ["agent:triage-bot"],
-      explainer: "The Triage Bot agent joins as a drafter, capable of producing draft_response artefacts." },
+      explainer: "The triage bot joins as a drafter." },
     { seq: 2, method: "task.create", from: "human:maya", to: "agent:triage-bot",
       activate: ["human:maya", "agent:triage-bot"],
-      explainer: "Maya creates a draft_response task for the bot. Input: ticket INC-48219, the customer message." },
+      explainer: "Maya gives the bot a task, which is to draft a reply to ticket INC-48219. The customer's message goes with it." },
     { seq: 3, method: "task.update", from: "agent:triage-bot", to: "human:maya",
       activate: ["agent:triage-bot"],
-      explainer: "The bot reports in_progress; it's looking up the order in the carrier's system." },
+      explainer: "The bot reports that it has started. It is looking up the order in the carrier's system." },
     { seq: 4, method: "review.request", from: "agent:triage-bot", to: "human:maya",
       activate: ["agent:triage-bot", "human:maya"],
-      explainer: "The bot finishes drafting and requests Maya's review on the draft response artefact." },
+      explainer: "The bot has a draft and asks Maya to review it." },
     { seq: 5, method: "decide.override", from: "human:maya", to: "service:coord",
       activate: ["human:maya"], highlight: true,
-      explainer: "Maya overrides. The draft was over-apologetic for a routine tracking question. She edits the body, downgrades severity from high → low, softens the tone. Her diff + rationale + tags + policy refs are captured as a structured artefact." }
+      explainer: "Maya overrides the draft. It apologised too much for a routine question, so she edits the text, softens the tone and lowers the severity from high to low. The log keeps her changes, her reason, her tags and the policies she cited." }
   ];
 
   const auditLog  = document.getElementById("audit-log");
@@ -2012,8 +1906,8 @@ section.s { scroll-margin-top: 80px; }
   function render() {
     auditLog.innerHTML = "";
     if (current === 0) {
-      auditLog.innerHTML = `<div class="audit-empty">Audit log empty. Click "Start" to begin.</div>`;
-      explainer.innerHTML = `Click <strong>Start</strong> to walk through a real CHAP flow, envelope by envelope.`;
+      auditLog.innerHTML = `<div class="audit-empty">The log is empty. Click Start.</div>`;
+      explainer.innerHTML = `Click <strong>Start</strong> to send the first call.`;
     } else {
       for (let i = 0; i < current; i++) {
         auditLog.insertAdjacentHTML("beforeend", entryHtml(steps[i]));

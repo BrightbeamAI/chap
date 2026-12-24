@@ -1,9 +1,7 @@
 /**
- * Override analyser - reads the workspace audit log, aggregates
- * `decide.override` envelopes, and produces the learning-data report.
- *
- * This is what makes "your overrides become training data for free"
- * concrete. Run after the demo client (or your real workspace).
+ * Override analyser. Reads a workspace's audit log, counts what its
+ * `decide.override` calls changed, and prints a report. Run it after the
+ * demo client, or on a workspace of your own.
  *
  * Usage:
  *   # HTTP mode (default; coordinator runs as a server)
@@ -102,7 +100,7 @@ async function main(): Promise<void> {
   const total = entries.length;
 
   console.log("\n" + "═".repeat(60));
-  console.log(`  Override Learning-Data Report - ${WS}`);
+  console.log(`  Override report for ${WS}`);
   console.log("═".repeat(60));
   console.log(`\nTotal overrides:  ${total}`);
 
@@ -189,43 +187,36 @@ async function main(): Promise<void> {
     const untagged  = total - intentTagged.length;
 
     console.log(`\n┌─ Override intent ${"─".repeat(41)}┐`);
-    console.log(`│  refined  (same decision, better delivery)  ${bar(refined,  intentTagged.length, 14)} ${refined}  (${pct(refined,  total)})`);
-    console.log(`│  replaced (different decision substituted)  ${bar(replaced, intentTagged.length, 14)} ${replaced}  (${pct(replaced, total)})`);
+    console.log(`│  refined  (the same decision, put better)   ${bar(refined,  intentTagged.length, 14)} ${refined}  (${pct(refined,  total)})`);
+    console.log(`│  replaced (a different decision)            ${bar(replaced, intentTagged.length, 14)} ${replaced}  (${pct(replaced, total)})`);
     if (untagged > 0) {
-      console.log(`│  untagged (client did not emit field)       ${" ".repeat(16)} ${untagged}  (${pct(untagged, total)})`);
+      console.log(`│  unsaid   (the call left it out)            ${" ".repeat(16)} ${untagged}  (${pct(untagged, total)})`);
     }
     console.log(`└${"─".repeat(58)}┘`);
   }
 
   // -------- The interpretation --------
-  console.log("\n┌─ What this tells you " + "─".repeat(37) + "┐");
+  console.log("\n┌─ Where to look first " + "─".repeat(37) + "┐");
   if (tagsSorted.length > 0) {
     const [topTag, topCount] = tagsSorted[0];
     console.log(`│`);
-    console.log(`│  Dominant pattern: ${topTag} (${pct(topCount, total)} of overrides).`);
+    console.log(`│  The most common tag is ${topTag}, on ${pct(topCount, total)} of overrides.`);
     if (topTag.includes("tone")) {
-      console.log(`│  → Your drafts are getting the tone wrong consistently.`);
-      console.log(`│  → Action: revise the agent's tone prompts or rubric.`);
+      console.log(`│  Look at what the agent's prompt says about tone.`);
     } else if (topTag.includes("severity")) {
-      console.log(`│  → Your severity classification is biased.`);
-      console.log(`│  → Action: re-anchor the severity rubric with examples.`);
+      console.log(`│  Add examples to the agent's severity rubric.`);
     } else if (topTag.includes("length")) {
-      console.log(`│  → Drafts run too long or too short for the use case.`);
-      console.log(`│  → Action: add explicit length guidance to prompts.`);
+      console.log(`│  Say in the agent's prompt how long a draft should be.`);
     } else if (topTag.includes("factual")) {
-      console.log(`│  → Drafts contain factual errors.`);
-      console.log(`│  → Action: improve the agent's retrieval / grounding.`);
+      console.log(`│  Look at the sources the agent draws on.`);
     } else {
-      console.log(`│  → Investigate this pattern - it's the cheapest win.`);
+      console.log(`│  Read those overrides first.`);
     }
   }
   console.log(`│`);
   console.log("└" + "─".repeat(58) + "┘");
 
-  console.log("\nThis report was produced from the CHAP audit log alone.");
-  console.log("No additional instrumentation. No retroactive tagging.");
-  console.log("Every override fed into this report was captured as a side effect");
-  console.log("of normal work. That's the dividend.\n");
+  console.log("\nThe report is a count of what the audit log holds.\n");
 }
 
 main().catch((e) => {

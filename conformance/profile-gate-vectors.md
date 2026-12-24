@@ -1,30 +1,28 @@
 # Profile dispatch-gate conformance vectors
 
-`profile-gate-vectors.json` is the shared golden fixture for SPECIFICATION
-§15.4: a Coordinator refuses a method whose owning profile the workspace does
-not advertise. Both coordinator test suites replay the same envelopes with
-deterministic ids and a deterministic clock, and compare the entire response.
+A Coordinator refuses a method when the workspace does not advertise the
+profile that owns it (SPECIFICATION §15.4). `profile-gate-vectors.json`
+fixes the exact answers on both sides of that gate. Both coordinator test
+suites replay the same envelopes with deterministic ids and a deterministic
+clock, and compare the entire response.
 
-Eight cases, in two halves.
+In half of the cases the gate refuses the call, with one case each for
+`control/1.0`, `whisper/1.0`, `routing/1.0` and `audit-scitt/1.0`. Each
+answers `-32601` with the message a Coordinator that never implemented the
+method would give, and carries `data: {"profile": …, "advertised": [...]}`.
 
-**Four refusals**, one for each shape of unadvertised profile: `control/1.0`,
-`whisper/1.0`, `routing/1.0` and `audit-scitt/1.0`. Each answers `-32601` with
-the message a Coordinator that never implemented the method would give, and
-carries `data: {"profile": …, "advertised": [...]}`.
-
-**Four that pass the gate**, which is the half that makes the fixture worth
-having. Three carry a refusal from the handler, and telling a handler refusal
-from a gate refusal is the property under test:
+In the other half the call passes the gate. The method's handler then
+refuses three of the four, and these cases test that its refusal can be told
+from the gate's:
 
 - `control.pause` with `control/1.0` advertised reaches the handler and is
   refused `-32602 Unknown task`.
 - `control.pause` with `control/1.1` advertised does the same, because the
-  gate matches the profile name rather than an exact version, so a minor
-  release is not a break.
+  gate matches the profile name and a later minor version breaks nothing.
 - `workspace.describe` answers with the descriptor. A read is never gated.
 - `participant.revoke_key` reaches the handler and is refused `-32071` for an
-  absent key. The key lifecycle belongs to Core, so an operator's response to
-  a compromised key does not depend on a profile entry.
+  absent key. The key lifecycle belongs to Core, so an operator can respond
+  to a compromised key whatever the workspace advertises.
 
 Run them:
 

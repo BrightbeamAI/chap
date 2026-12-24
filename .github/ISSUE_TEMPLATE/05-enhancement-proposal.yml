@@ -5,14 +5,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        Substantive changes go through a CHAP Enhancement Proposal, described in
-        [GOVERNANCE.md](https://github.com/BrightbeamAI/chap/blob/main/GOVERNANCE.md)
-        §3.2. This issue is the discussion step before a CEP, so an idea can be
-        shaped in public before anyone writes the document.
+        A substantive change goes through a CHAP Enhancement Proposal (CEP), described
+        in [GOVERNANCE.md](https://github.com/BrightbeamAI/chap/blob/main/GOVERNANCE.md)
+        §3.2. This issue is the discussion before it, so others can shape the idea in
+        public before anyone writes the document.
 
-        Two design principles get asked about early, so they are asked here:
-        adding to Core requires an extraordinary case, and a new profile must
-        justify not using an existing standard.
+        We ask two questions early. Does the change have to be in Core, which takes an
+        extraordinary case? For a new profile, which existing standards did you look
+        at, and what do they leave out?
   - type: input
     id: summary
     attributes:

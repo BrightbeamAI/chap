@@ -1,12 +1,16 @@
 # chap-ag2
 
-Bridge between [AG2](https://github.com/ag2ai/ag2) (AutoGen) and the CHAP
-Coordinator. At an AG2 human-input turn, the bridge puts the agent's
-message, its text and the tool calls it would make, in front of a person as
-a CHAP review, waits for their decision, made at a CHAP desk, and gives AG2
-the reply that carries it out. With AG2 1.x, a tool middleware puts each
-call of a tool in front of a person the same way. Every step is a
-hash-linked entry on the workspace's audit log.
+An [AG2](https://github.com/ag2ai/ag2) (AutoGen) agent writes a message that
+promises a refund, and a person should see it first. At the chat's
+human-input turn, `chap-ag2` puts the message, with its text and the tool
+calls it would make, in front of a person as a CHAP review. It waits for
+their decision and gives AG2 the reply that carries it out. With AG2 1.x, a
+tool middleware does the same for each call of a tool.
+
+In [CHAP](https://github.com/BrightbeamAI/chap), the Collaborative
+Human-Agent Protocol, a coordinator runs the workspace that people and
+agents share and records each change in its audit log. People decide at a
+desk, the page where their work waits.
 
 ## Install
 
@@ -14,20 +18,20 @@ hash-linked entry on the workspace's audit log.
 pip install chap-ag2
 ```
 
-Depends on `chap-coordinator>=0.3.5`. AG2 is optional: the bridge reads
-messages and replies as plain values. Install the extra to run a live
-conversation:
+The package depends on `chap-coordinator>=0.3.5`. AG2 is optional, since the
+bridge reads messages and replies as plain values. To run a live
+conversation, install the extra:
 
 ```bash
 pip install "chap-ag2[ag2]"
 ```
 
-The extra installs AG2 0.x, whose `autogen` package asks for human input
-through `get_human_input`, where `request_reply` works; it asks for
-`ag2>=0.9,<1`. AG2 1.0 replaced that package: it asks a person through its
-own hook (`ag2.hitl`), and its `approval_required()` tool middleware asks a
-yes or no through that hook. With AG2 1.x, install it yourself and gate
-tools with `tool_approval`, below:
+The extra installs AG2 0.x (`ag2>=0.9,<1`), whose `autogen` package asks for
+human input through `get_human_input`, where `request_reply` works. AG2 1.0
+replaced that package. It asks a person through a hook, `ag2.hitl`, and its
+`approval_required()` tool middleware asks a yes or no through that hook.
+With AG2 1.x, install it yourself and gate tools with `tool_approval`,
+below:
 
 ```bash
 pip install chap-ag2 "ag2>=1.2,<2"
@@ -35,11 +39,11 @@ pip install chap-ag2 "ag2>=1.2,<2"
 
 ## Quick start
 
-The message under review and the reply meet inside `get_human_input`:
-`self.last_message()` is the agent's message, and the return value is the
-human's reply. `request_reply` opens a review of the message and waits for
-the person's decision. This runs offline: the assistant answers with a
-fixed draft, and a thread stands in for Alice at her desk.
+AG2 asks for human input by calling `get_human_input`. There
+`self.last_message()` is the agent's message and the return value is the
+person's reply, so `request_reply` opens a review of the one, waits for the
+person's decision and returns the other. This runs offline. The assistant
+answers with a fixed draft, and a thread stands in for Alice at her desk.
 
 ```python
 import threading
@@ -85,10 +89,10 @@ print([message["content"] for message in result.chat_history])
 
 ## What the person's decision does
 
-The message is reviewed whole: its text, and every tool or function call
-it would make, with their arguments. A message with neither is refused with
-`ValueError`, since nobody can approve what they were not shown. The review
-is on a task that requires review, so only a person's decision completes
+The person reviews the whole message, its text and every tool or function
+call it would make, with their arguments. If it has neither, the bridge
+raises `ValueError`, since nobody can approve what they were not shown. The
+review is on a task that requires one, so only a person's decision completes
 it. The reply carries the decision out:
 
 ```
@@ -104,24 +108,24 @@ any other ending                       raises ReviewRejected
 ```
 
 AG2 0.x runs a tool call only with the arguments the model wrote, and a
-non-empty human reply stops the calls of the message it answers. So an
-edit of a call is not run: the reply gives the agent the person's version,
-to make again, and that call is reviewed in its turn. A revision request
-sends the person's note, and its task is declined: the agent's next
-message is reviewed on a task of its own. A rejection raises
-`ReviewRejected` from `get_human_input`, which ends the chat, so nothing
-takes its last message for an approved one; its `outcome` says how the
-review ended.
+non-empty human reply stops the calls of the message it answers, so an edit
+of a call is not run. The reply gives the agent the person's version to make
+again, and that call is reviewed in its turn. When the person asks for a
+revision, the reply is their note, and the task is declined because the
+agent's next message is reviewed on a new one. When they reject the message,
+`get_human_input` raises `ReviewRejected`, which ends the chat, so nothing
+takes its last message for an approved one. The exception's `outcome` says
+how the review ended.
 
 ## What a chat does with it
 
-An override of a text message reaches the agent as the human's reply: the
-chat carries the person's version as feedback, and the agent's next message
-is a message of its own, which is reviewed at the next human turn. A chat
-that ends on `max_turns` ends on a message nobody was asked about, since
-AG2 asks for no human input then: end the chat on the person's approval
-with `is_termination_msg`, or take what was approved from CHAP, where the
-task's output is the message as decided.
+When the person overrides a text message, the agent gets their version as
+the human's reply. The chat carries it as feedback, and the agent answers
+with a new message, which is reviewed at the next human turn. A chat that
+ends on `max_turns` ends on a message nobody was asked about, since AG2 asks
+for no human input then. End the chat on the person's approval with
+`is_termination_msg`, or take what was approved from CHAP, where the task's
+output is the message as decided.
 
 In a group chat the person's agent talks to the `GroupChatManager`, and
 `self.last_message()` is the group's last message, whoever wrote it. The
@@ -130,12 +134,12 @@ where that agent spoke last, by its `name`.
 
 ## Waiting, timeouts and async chats
 
-The bridge reads the task every two seconds (`poll_seconds`) for as long
-as the reviewer takes, or until `timeout` seconds have passed. It then
+The bridge reads the task every two seconds (`poll_seconds`) for as long as
+the reviewer takes, or until `timeout` seconds have passed. It then
 withdraws the review, so no decision lands later on a message the chat did
 not wait for, and raises `TimeoutError`, which ends the chat.
 
-A chat started with `a_initiate_chat` asks `a_get_human_input`; await
+A chat started with `a_initiate_chat` asks `a_get_human_input`. Await
 `request_reply_async` there. It never holds up the event loop, and
 cancelling the awaiting task withdraws the review:
 
@@ -145,12 +149,12 @@ class ReviewedUser(UserProxyAgent):
         return await bridge.request_reply_async(self.last_message())
 ```
 
-## AG2 1.x: approve a tool call
+## Approve a tool call with AG2 1.x
 
-AG2 1.x gates a tool with middleware. `bridge.tool_approval()` is a tool
-middleware of the same kind as AG2's own `approval_required()`: it puts
-each call of the tool in front of a person at a CHAP desk, where they can
-also change its arguments, and runs it as they decide:
+`bridge.tool_approval()` is a tool middleware of the same kind as AG2's
+`approval_required()`. It puts each call of the tool in front of a person at
+a CHAP desk, where they can also change its arguments, and runs it as they
+decide:
 
 ```python
 from ag2 import Agent, tool
@@ -168,21 +172,21 @@ def transfer(amount: int, to: str) -> str:
     return f"sent {amount} to {to}"
 ```
 
-The call, its tool name, arguments and call id, is the artefact under
-review, on a task that requires review. An approval runs the call as the
-model made it, and an override of its arguments runs it with the person's.
-Anything else runs nothing and answers the model with the person's note: a
-rejection, an abstention, an edit to anything but the arguments, or a
-revision, whose task is then declined. The wait never holds up the event
-loop. A call nobody decided within `timeout` seconds runs nothing, the
-model is told so, and the review is withdrawn; a cancelled turn withdraws
-it too.
+The person reviews the call, its tool name, arguments and call id, on a task
+that requires review. If they approve it, the call runs as the model made
+it, and if they override its arguments, it runs with theirs. Anything else
+runs nothing and answers the model with the person's note, whether they
+rejected the call, abstained, edited anything but the arguments or asked for
+a revision, whose task is then declined. Waiting never holds up the event
+loop. When nobody decides within `timeout` seconds nothing runs, the model
+is told so and the review is withdrawn, as it is when the turn is cancelled.
 
-## At a desk, over HTTP
+## Reach a desk over HTTP
 
-A desk such as `chap-coordinator serve`, or a project from
-`create-chap-app --template support-desk`, keeps the coordinator in its own
-process. The bridge reaches it with `chap_coordinator.client`:
+A desk, such as `chap-coordinator serve` or a project from
+`create-chap-app --template support-desk`, runs the coordinator in another
+process, and the bridge reaches it with `chap_coordinator.client`. This runs
+beside the `python desk.py` of a support-desk project:
 
 ```python
 import json
@@ -201,19 +205,20 @@ bridge = ChapTurnBridge(
 )
 ```
 
-The bridge joins the agent first, takes the desk's workspace as it is, and
-reads each task with the desk's `GET /api/tasks/<id>`. Under the template's
-`"require_signatures": "humans"` the agent calls unsigned and each person
-signs at the desk. Where every call is signed, give the `Participant` the
-agent's key, `Signer.load_or_create(agent_uri, "keys")`. Where people sign,
-the bridge joins nobody in a person's name and records no decision for
-them: the review opens once a person has joined from the desk, and each
-decision is theirs, signed with their own key.
+The bridge joins the agent, takes the desk's workspace as it is, and reads
+each task with the desk's `GET /api/tasks/<id>`. The template sets
+`"require_signatures": "humans"`, so the agent calls unsigned and each
+person signs at the desk. Where every call is signed, give the `Participant`
+the agent's key as well, `Signer.load_or_create(agent_uri, "keys")`. Where
+people sign, the bridge joins no person and records no decision in anyone's
+name. A review opens once a person has joined from the desk, and each
+decision is theirs, signed with their key.
 
 ## Recording a decision made elsewhere
 
-Where people decide in your own interface, `record_turn(message, reply,
-decision=...)` records the turn your code took, in the reviewer's name:
+Where people decide in your interface,
+`record_turn(message, reply, decision=...)` records the turn your code took,
+in the reviewer's name:
 
 ```
 decision      CHAP envelope
@@ -223,28 +228,30 @@ override      decide.override   (message vs reply, as a diff)
 reject        decide.reject
 ```
 
-AG2's human turn is a weak signal: the same loop carries plain dialogue,
+AG2's human turn is a weak signal. The same loop carries plain dialogue,
 edits, approvals and "exit", and inferring intent would write decisions
-nobody made. So `decision` says which it was, and the one inference is
-that an empty reply approves: a non-empty reply with no `decision` records
-nothing. An edit of a tool call is refused with `ValueError`, since AG2
-0.x would not run it. An override is a refining edit
-(`intent_preserved=true`) by default; set it `false` for a substituting
-edit.
+nobody made, so `decision` says which it was. Only an empty reply is taken
+to approve, and a non-empty reply with no `decision` records nothing. An
+edit of a tool call is refused with `ValueError`, since AG2 0.x would not
+run it. An override is recorded as a refining edit
+(`intent_preserved=true`), which keeps the agent's decision. Pass
+`intent_preserved=False` for a substituting edit, which decides differently.
 
-It writes the agent's `task.create` and `task.complete`, then the
-`decide.*` call in the approver's name: a person's `human:` URI, the
-bridge's `reviewer` unless `approver` names another. The coordinator holds
-that call and nothing more: no signature from the person, and no sign
-that they saw anything but what your code says. So each recorded decision
-carries `via: "bridge-record"`, which the log keeps and chap-analytics
-reads, and `approved_artefact_digest`, the digest of the message. Where
-people sign, nothing is recorded: `record_turn` raises `PersonRequired`,
-and they decide at the desk through `request_reply`.
+The bridge writes the agent's `task.create` and `task.complete`, then the
+`decide.*` call in the name of the approver, a person's `human:` URI. That
+is the bridge's `reviewer` unless `approver` names another. The log then
+holds your code's word for the decision, with no signature from the person
+and no sign of what they saw. Each recorded decision therefore carries
+`via: "bridge-record"`, which chap-analytics reads, and
+`approved_artefact_digest`, the digest of the message. Where people sign,
+`record_turn` raises `PersonRequired` and records nothing, and they decide
+at the desk through `request_reply`.
 
 ## What you get in the audit chain
 
-The quick start yields the following, every entry carrying `prev_hash`:
+With `Coordinator(enable_chain=True)`, as in the quick start, each entry
+carries the hash of the one before it in `prev_hash`. The quick start leaves
+these entries, which `bridge.audit()` returns:
 
 ```
 seq=0  workspace.create
@@ -255,54 +262,54 @@ seq=4  task.complete     agent:assistant#v1   the message; opens the review
 seq=5  decide.override   human:alice@example.org  diff=[{op:replace, path:, value:"Draft: refund $50 to Alice."}]
 ```
 
-The chain verifies externally, or anchors to a SCITT transparency service
-with the `audit-scitt/1.0` profile.
+You can verify the chain outside the coordinator, or anchor it to a SCITT
+transparency service with the `audit-scitt/1.0` profile.
 
 ## Upgrading from 0.3.4
 
-- The `ag2` extra installs AG2 0.x (`ag2>=0.9,<1`). Under 0.3.4 it
-  resolved to AG2 1.x, which has no `autogen` module.
-- Lead with the desk: `request_reply` opens the review and waits for the
-  person's decision, as the quick start shows. `record_turn` is the
-  recording mode above, refused where people sign.
-- A message is reviewed with its tool calls. Its content alone was
-  reviewed before, which for a tool-call message was nothing, and an
-  approval ran the call.
-- A recorded turn opens its review on a task that requires one, with
-  `task.create` then `task.complete`, and no `review.request`; it carries
-  `via: "bridge-record"` and the message's digest. The approver must be a
-  person, a `human:` URI.
-- The bridge joins the agent when it is made. Where nobody signs, the
-  reviewer joins when the first review opens; where people sign, the
-  bridge joins no person.
+- The `ag2` extra installs AG2 0.x (`ag2>=0.9,<1`). Under 0.3.4 it resolved
+  to AG2 1.x, which has no `autogen` module.
+- Ask at the desk first, through `request_reply`. `record_turn` records a
+  decision made elsewhere, and is refused where people sign.
+- A message is reviewed with its tool calls. Before, a person saw only its
+  content, which for a tool-call message was nothing, and approving it ran
+  the call.
+- A recorded turn opens its review with `task.create` then `task.complete`,
+  on a task that requires one, and sends no `review.request`. Its approver
+  must be a person, a `human:` URI.
+- The bridge joins the agent when it is made and, where nobody signs, the
+  reviewer when the first review opens.
 - The bridge checks its parties when it is made, and raises `ValueError`
-  when the agent is not an `agent:` or `service:` URI, when the reviewer
-  is not a person (a `human:` URI), when a `Participant` given as the
-  coordinator calls as someone other than the agent, and when the
-  workspace exists without `core/1.0` and `review/1.0`.
+  when the agent is not an `agent:` or `service:` URI, the reviewer is not a
+  person (a `human:` URI), a `Participant` given as the coordinator calls as
+  anyone but the agent, or the workspace exists without `core/1.0` and
+  `review/1.0`.
 - A refusal raises `chap_coordinator.client.ChapError`, exported here as
-  `ChapError`; `ChapBridgeError` names the same class. `ReviewRejected` is
-  a `RuntimeError`, with an `outcome`.
+  `ChapError` and, under its earlier name, as `ChapBridgeError`. Its message
+  reads `<method>: <message> (<code>)`.
+- `ReviewRejected` is a `RuntimeError`, with an `outcome`.
 
 ## Example
 
-`examples/01-approve-edit-reject.py` runs a real AG2 0.x conversation (no
-LLM needed) whose messages Sam decides at a desk, an approval, an edit, a
-revision and a rejection, then records a turn taken in the script's own
-interface, and prints the chain. `tests/test_conversation.py` runs
-`request_reply` in real conversations, tool calls included, and
-`tests/test_tool_approval.py` runs `tool_approval` on an AG2 1.x agent with
-a scripted model, each with a person deciding at a desk.
+[`examples/01-approve-edit-reject.py`](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-ag2/examples/01-approve-edit-reject.py)
+runs a real AG2 0.x conversation, with no LLM needed. Sam decides its
+messages at a desk, with an approval, an edit, a revision and a rejection,
+and the script then records a turn taken in its interface and prints the
+chain. `tests/test_conversation.py` runs `request_reply` in real
+conversations, tool calls included, and `tests/test_tool_approval.py` runs
+`tool_approval` on an AG2 1.x agent with a scripted model.
 
 ## Compatibility
 
 - `chap-coordinator` 0.3.5 and later
 - `ag2` 0.9 to 0.x for `request_reply` and `record_turn`, through
-  `get_human_input` (optional; tested with ag2 0.9 and 0.14.0)
+  `get_human_input` (optional, tested with ag2 0.9 and 0.14.0)
 - `ag2` 1.2 and later 1.x for `tool_approval` (tested with ag2 1.2.0 and
   1.2.2)
 - Python 3.10, 3.11, 3.12, 3.13
 
-## License
+## Licence
 
-Apache 2.0. See [LICENSE](./LICENSE).
+The package is under the Apache 2.0 licence, and its
+[LICENSE](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-ag2/LICENSE)
+file holds the text.

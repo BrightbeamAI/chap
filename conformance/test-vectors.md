@@ -1,31 +1,31 @@
-# CHAP Conformance Test Vectors
+# CHAP conformance test vectors
 
-This document provides canonical input/output pairs that an
-implementation can use to self-check its signing, canonicalisation,
-and evidence-chain code. The values are reproducible: anyone with a
-working Ed25519 and SHA-256 library can regenerate them.
+An implementation can check its signing, canonicalisation and
+evidence-chain code against the inputs and outputs on this page. Anyone
+with an Ed25519 and a SHA-256 library can regenerate the values.
 
 The vectors cover:
 
-1. **Ed25519 signing** (against RFC 8032 test vector 1), and a **WebAuthn
-   assertion** signing a request (§1a).
-2. **JCS canonicalisation** of a sample CHAP envelope.
-3. **Review and audit behaviour**: the harness vectors `rv-09` to `rv-13`
+1. Ed25519 signing, against RFC 8032 test vector 1, and a WebAuthn
+   assertion that signs a request (§1a).
+2. JCS canonicalisation of a sample CHAP envelope.
+3. Review and audit behaviour, with the harness vectors `rv-09` to `rv-13`
    (§2a, §2c) and the `audit-scitt/1.0` vectors `av-01` to `av-05` (§2b).
-4. **Evidence-chain linkage** of a chain both coordinators record (§3).
+4. Linkage of an evidence chain that both reference coordinators record
+   (§3).
 
-If an implementation matches the signing, canonicalisation and chain
-vectors, its cryptographic core is conformant. (The conformance ladder,
-Minimal, Recommended and the planned Full level, is described in
-[SPECIFICATION.md §17](../SPECIFICATION.md#17-conformance) and the
-profile-selection checklist is in
-[`conformance-checklist.md`](./conformance-checklist.md).)
+An implementation that matches the signing, canonicalisation and chain
+vectors has a conformant cryptographic core.
+[SPECIFICATION.md §17](../SPECIFICATION.md#17-conformance) describes the
+conformance levels (Minimal, Recommended and the planned Full), and
+[`conformance-checklist.md`](./conformance-checklist.md) holds the
+checklist for each profile.
 
 ---
 
 ## 1. Ed25519 signing (RFC 8032 test vector 1)
 
-This is the canonical Ed25519 test vector. Any correct
+This is the canonical Ed25519 test vector, and any correct
 implementation MUST produce the listed signature.
 
 ```
@@ -41,23 +41,23 @@ EXPECTED SIGNATURE (64 bytes, hex):
   e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b
 ```
 
-In CHAP, the signature is base64-encoded and prefixed with the
-algorithm and key id, e.g.
+CHAP encodes the signature in base64 and puts the algorithm and the key
+id in front of it:
 
 ```
 ed25519:test-vector-rfc8032:5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc+bRr0lv18FlbviRlUUFDjnoQCw==
 ```
 
-If your `ed25519:` tag's base64 decodes to the 64-byte signature
-above, you're conformant on this vector.
+Your implementation conforms on this vector if the base64 in its
+`ed25519:` tag decodes to the 64-byte signature above.
 
 ---
 
 ## 1a. WebAuthn assertion (ES256)
 
 A key held by a browser's authenticator signs a request through WebAuthn
-(`profiles/security-signed.md` §3). The P-256 key, its private scalar
-included so the vector can be signed again, is
+(`profiles/security-signed.md` §3). The vector uses this P-256 key, whose
+private scalar is included so that anyone can sign the vector again:
 
 ```
 PRIVATE SCALAR (hex):
@@ -67,16 +67,16 @@ JWK:
   {"kty": "EC", "crv": "P-256", "x": "CsYhYX2_Jqr0OdRW5ufv9GCHGOW14IP5YTd1Rn0aSWs", "y": "mi1Ydg9HoewqMjlM5wdMOCpW3sO2VHyhLT16qifo8sw", "alg": "ES256", "use": "sig", "webauthn": {"rp_id": "example.org", "origins": ["https://desk.example.org"]}, "kid": "-LdUidQD8kFF7ZtXCIeH_nSbH1gCzBDCGTwjM9uDwu8"}
 ```
 
-Its `kid` is the key's RFC 7638 thumbprint. The request is the `task.create`
-under `accepted` in
-[`webauthn-vectors.json`](./webauthn-vectors.json). Its challenge, the
-base64url SHA-256 of the JCS form of the request without `sig`, is
+The `kid` is the key's RFC 7638 thumbprint. The request is the
+`task.create` under `accepted` in
+[`webauthn-vectors.json`](./webauthn-vectors.json). Its challenge is the
+base64url SHA-256 of the JCS form of the request without `sig`:
 
 ```
 EUZDL93TLwGVPMpRVRvqEtJdEWarVRIJU4xoX2lFgXA
 ```
 
-and the assertion is
+The authenticator returns this assertion:
 
 ```
 authenticatorData (hex):
@@ -97,28 +97,32 @@ webauthn:-LdUidQD8kFF7ZtXCIeH_nSbH1gCzBDCGTwjM9uDwu8:v6vDdDKViwYzYNOtZGHJxHNa5_j
 ```
 
 A conformant Coordinator that requires signatures accepts the request, and
-answers each case under `refused` in the same file with its `-32070`
-message: one per check, a request changed after it was signed, and a
-`webauthn:` tag naming an Ed25519 key.
+answers each case under `refused` in the same file with that case's
+`-32070` message. The cases cover each check, a request changed after it
+was signed, a `webauthn:` tag naming an Ed25519 key, and `ed25519:` tags
+that name the WebAuthn key or encode a valid signature another way.
 
 ---
 
 ## 2. JCS canonicalisation
 
-JCS (RFC 8785) is required because Ed25519 signing is over bytes,
-and signing arbitrary JSON requires a deterministic byte
-representation. The CHAP rules:
+Ed25519 signs bytes, and one JSON object can be written as many different
+byte strings. CHAP therefore signs and hashes one form of it, the JCS form
+(RFC 8785), under these rules:
 
-- Keys sorted lexicographically at every nesting level.
-- No insignificant whitespace.
-- UTF-8 encoding.
+- Keys are sorted lexicographically, by UTF-16 code unit, at every
+  nesting level.
+- There is no insignificant whitespace.
+- The text is encoded as UTF-8.
 - Strings use minimal JSON escaping.
-- Numbers are integers within the safe-integer range. A non-integer
-  number is rejected rather than canonicalised, so a fractional value
-  travels as a decimal string. See SPECIFICATION.md §5.2 and the
-  machine-readable cases in `canonical-number-vectors.json`.
-- The `evidence.sig` field is **removed** before canonicalisation
-  for signing (and reinserted after).
+- Numbers are integers within the safe-integer range. Any other number is
+  refused, so a fractional value travels as a decimal string
+  (SPECIFICATION.md §5.2). `canonical-number-vectors.json` holds
+  machine-readable cases.
+- The signature is removed before canonicalisation for signing and put
+  back afterwards. Both coordinators carry it in a top-level `sig`, and
+  the envelope of SPECIFICATION.md §4.1, which the sample follows, in
+  `evidence.sig`.
 
 ### Sample envelope
 
@@ -149,89 +153,88 @@ representation. The CHAP rules:
 sha256:d07ac6c9ca7a88ac8578b342ac9845875750e298b613f1cef768bece1a8faf51
 ```
 
-If your JCS implementation produces those exact bytes and that
-exact hash, you're conformant on canonicalisation. If the hash
-differs but the bytes look almost right, check (in order):
+A JCS implementation that produces those exact bytes and that exact hash
+conforms on canonicalisation. If the hash differs and the bytes look
+almost right, check these in order:
 
-- Key ordering at every nesting level (especially `evidence` and `params`).
-- Whitespace: there must be none.
-- Number representation: `load` is the string `"0.42"`, copied byte for byte.
-  A JSON number `0.42` has no CHAP canonical form, and a Coordinator refuses a
-  call that carries one with `-32602`.
-- The presence of `evidence.sig`: it must be **absent** during canonicalisation.
+1. The order of the keys at every nesting level, especially in `evidence`
+   and `params`.
+2. Whitespace, of which there must be none.
+3. The value of `load`, which is the string `"0.42"`, copied byte for byte.
+   A JSON number `0.42` has no CHAP canonical form, and a Coordinator
+   refuses a call that carries one with `-32602`.
+4. The signature field, `evidence.sig` here, which must be absent during
+   canonicalisation.
 
 ---
 
 ## 2a. Refusals that must leave state untouched
 
-Four vectors cover the artefact digest, the open-review guard and the reviewer
-set a required review is addressed to. `rv-09` checks that a matching digest
-approves as normal. The others assert on a refusal, which is easy to implement
-as a refusal that quietly does not.
+Four vectors cover the artefact digest, the open-review guard and the
+reviewer set a required review is addressed to. `rv-09` checks that a
+matching digest approves as normal. The other three check that a refused
+call changes nothing, which is easy to get wrong in a handler that acts
+before it refuses.
 
 | Vector  | Sends                                                        | Expects                                   |
 |---------|--------------------------------------------------------------|-------------------------------------------|
 | `rv-09` | `decide.approve` with `approved_artefact_digest` equal to `sha256:` + SHA-256 over the JCS form of the artefact under review | approval proceeds, task `completed`       |
-| `rv-10` | the same with a digest of different content                   | `-32074`, no decision takes effect, and the review still open so the reviewer can decide afterwards |
-| `rv-11` | `review.request` on an open review carrying different content  | `-32014`; then the identical artefact returns `amended: true` |
-| `rv-12` | `task.complete` on a `review_required` task, then `decide.approve` from a second agent in the workspace | the completion opens a review; the agent's decision is refused with `-32011`; a human the review was addressed to completes it |
+| `rv-10` | the same with a digest of different content                   | `-32074`, no decision takes effect, and the review stays open, so the reviewer can decide afterwards |
+| `rv-11` | `review.request` on an open review carrying different content  | `-32014`, and then the identical artefact returns `amended: true` |
+| `rv-12` | `task.complete` on a `review_required` task, then `decide.approve` from another agent | the completion opens a review, the agent's decision is refused with `-32011`, and a person the review was addressed to completes it |
 
-`rv-10` deliberately decides again after the refusal. A Coordinator that let
-the refused decision take effect, or that closed the review, fails on the
-second call rather than the first.
+`rv-10` decides again after the refusal, which catches a Coordinator that
+let the refused decision take effect or closed the review.
 
 ---
 
 ## 2b. Verification coverage (`audit-scitt/1.0`)
 
-Five vectors covering what `audit.verify_chain` may and may not call a pass.
-Each asserts on the verdict a Coordinator gives about a range it did not
-evaluate, which is easy to implement as a pass with a smaller count beside
-it.
+Five vectors fix what `audit.verify_chain` may call a pass. A Coordinator
+that did not evaluate part of the log has to say so, and an implementation
+can easily report a pass with a smaller count beside it.
 
 | Vector  | Sends                                                        | Expects                                   |
 |---------|--------------------------------------------------------------|-------------------------------------------|
 | `av-01` | `audit.verify_chain` on a workspace chained from creation     | `status: "verified"`, `ok: true`, `entries_unchecked: 0` |
 | `av-02` | the same after `workspace.set_profiles` added `audit-scitt/1.0` to a workspace with existing entries | `status: "not_evaluated"`, `ok: false`, `reason: "unchained_prefix"`, `entries_unchecked` equal to the entries written before the enabling call |
-| `av-03` | the same on a workspace that never enabled chaining           | `-32602`; a refusal, not a verdict        |
-| `av-04` | the same after tampering with a covered entry                 | an error; tampering is never downgraded to `not_evaluated` |
-| `av-05` | `audit.verify_chain` with `from_seq` or `to_seq`              | `-32602`; a narrowing range is refused, never widened to the whole log |
+| `av-03` | the same on a workspace that never enabled chaining           | `-32602`, a refusal that carries no verdict |
+| `av-04` | the same after tampering with a covered entry                 | an error, because tampering is never downgraded to `not_evaluated` |
+| `av-05` | `audit.verify_chain` with `from_seq` or `to_seq`              | `-32602`, because a narrowing range is refused and never widened to the whole log |
 
-`av-02` is the vector that matters. `ok` must be `false` even though every
-covered entry replayed cleanly, because the question asked was about the
-whole log. `entries_checked` plus `entries_unchecked` must equal
-`entries_total` in every verdict, and `ok` must be `true` only when `status`
-is `verified`.
+`av-02` matters most. `ok` must be `false` even though every covered entry
+replayed cleanly, because the question was about the whole log. In every
+verdict `entries_checked` plus `entries_unchecked` must equal
+`entries_total`, and `ok` must be `true` only when `status` is `verified`.
 
-The harness runs Core and `review/1.0` against reference servers that do not
-enable `audit-scitt/1.0`, so these five are covered by unit tests in both
-reference implementations instead: `av-01`,
-`av-02`, `av-04` and `av-05` in `verify_coverage.test.ts` and
-`test_verify_coverage.py`, and `av-03` in `verify_chain_unchained.test.ts`
-and `test_verify_chain_unchained.py`. The two implementations answer them
-identically.
+The harness runs Core and `review/1.0` against reference servers that do
+not enable `audit-scitt/1.0`, so unit tests in both coordinators cover
+these five. `av-01`, `av-02`, `av-04` and `av-05` are in
+`verify_coverage.test.ts` and `test_verify_coverage.py`, and `av-03` is in
+`verify_chain_unchained.test.ts` and `test_verify_chain_unchained.py`. The
+two coordinators answer them identically.
 
 ---
 
 ## 2c. Refused calls on the log
 
-SPECIFICATION §10.1 has a Coordinator record a member's refused call under
-`request`, with an `outcome`, and leave a non-member's off the log.
+A Coordinator records a member's refused call under `request`, with an
+`outcome`, and leaves a non-member's off the log (SPECIFICATION §10.1).
 `refusal-record-vectors.json` pins the recorded entries and chain heads for
 the two coordinator packages. Over HTTP, one harness vector reads back the
 refusals of `rv-07` and `rv-08`:
 
 | Vector  | Sends                                                        | Expects                                   |
 |---------|--------------------------------------------------------------|-------------------------------------------|
-| `rv-13` | `audit.read` with `filter: {task_id, outcome: "refused"}` for the task of `rv-07` and `rv-08` | one entry: the bystander's `decide.approve` under `request`, no `envelope`, and `outcome` `{"status": "refused", "code": -32011}`. The non-member's attempt is absent |
+| `rv-13` | `audit.read` with `filter: {task_id, outcome: "refused"}` for the task of `rv-07` and `rv-08` | one entry, with the `decide.approve` of the member the review did not name under `request`, no `envelope`, and `outcome` `{"status": "refused", "code": -32011}`. The non-member's attempt is absent |
 
 ---
 
 ## 3. Evidence-chain linkage
 
-The chain is a sequence of entries. Each entry carries the chain head
-as it stood before that entry, and the new head is the SHA-256 of the
-entry's canonical record concatenated with that previous head.
+The chain is a sequence of entries. Each entry carries the chain head as it
+stood before that entry, and the new head is the SHA-256 of the entry's
+canonical record followed by that previous head.
 
 ```
 entry[N].prev_hash = head before entry N   (sha256:0*64 for the first entry)
@@ -239,21 +242,21 @@ head after entry N = sha256( JCS(record[N]) || entry[N].prev_hash )
 ```
 
 For an accepted call, `record[N]` is the envelope exactly as received, `id`
-and any top-level `sig` included. For a recorded refusal (SPECIFICATION
-§10.1), it is the object `{"outcome": …, "request": …}`.
-`refusal-record-vectors.json` pins worked examples of those. The entry's own
-`seq` and `arrived` are not part of the record.
+and any top-level `sig` included, except that a `participant.join` holds
+the digest of any credential it carried (SPECIFICATION §5.4). For a recorded
+refusal (SPECIFICATION §10.1), it is the object
+`{"outcome": …, "request": …}`, and `refusal-record-vectors.json` pins
+worked examples. An entry's `seq` and `arrived` are not part of the record.
 
 Every digest is `sha256:` followed by 64 lowercase hex characters.
-`JCS(record[N])` is the canonical serialisation of the record; `prev_hash`
-is concatenated as its full UTF-8 string form, prefix included. The first
-chained entry, which SPECIFICATION §10.1 calls the genesis entry, carries
-`sha256:` followed by 64 zeros as its `prev_hash`.
+`JCS(record[N])` is the canonical serialisation of the record, and
+`prev_hash` is appended as its full UTF-8 string, prefix included. The
+first chained entry, which SPECIFICATION §10.1 calls the genesis entry,
+carries `sha256:` followed by 64 zeros as its `prev_hash`.
 
-Below is the chain both coordinators record for three accepted calls on a
-workspace created with `audit-scitt/1.0`: the `workspace.create` that
-created it and two `participant.join` calls. Each record is shown in its
-canonical form.
+Both coordinators record the chain below for three accepted calls, the
+`workspace.create` that makes a workspace with `audit-scitt/1.0` and two
+`participant.join` calls. Each record is shown in its canonical form.
 
 ### Entry 0 (seq = 0)
 
@@ -296,14 +299,14 @@ assert entry[i].prev_hash == expected_prev_hash_at_i
 ```
 
 Finally, the head after the last entry must equal the workspace's
-`evidence_head`. If your chain walker reports the values above, you've
-verified linkage.
+`evidence_head`. A chain walker that reports the values above has verified
+the linkage.
 
 ---
 
 ## 4. Reproducing these vectors
 
-A short Python script that regenerates §3:
+This short Python script regenerates §3:
 
 ```python
 import hashlib
@@ -326,21 +329,21 @@ for seq, record in enumerate(records):
     prev = head
 ```
 
-Run it; the printed heads must match §3. If they do, your hashing and
-linkage rules are correct.
+The script prints the heads in §3. An implementation that arrives at the
+same heads has the hashing and linkage rules right.
 
 ---
 
-## 5. What these vectors do NOT cover
+## 5. What these vectors do not cover
 
-These vectors check the cryptographic and structural primitives.
-They do not (and cannot) check:
+These vectors check the cryptographic and structural primitives. They
+cannot show that a Coordinator:
 
-- That an implementation enforces method-role authorisation.
-- That an implementation handles step-up authentication correctly.
-- That a Coordinator behaves correctly under concurrent writes.
-- That mode-ceiling and policy enforcement work end-to-end.
+- enforces method-role authorisation
+- handles step-up authentication correctly
+- behaves correctly under concurrent writes
+- enforces the mode ceiling and its policies end to end
 
-Those behaviours are tested by integration tests against a running
-deployment. See [`conformance-checklist.md`](./conformance-checklist.md)
-for the self-attestation template that covers them.
+Integration tests against a running deployment check those behaviours, and
+the self-attestation template in
+[`conformance-checklist.md`](./conformance-checklist.md) covers them.

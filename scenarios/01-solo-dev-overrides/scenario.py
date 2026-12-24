@@ -184,8 +184,8 @@ def print_integrity(entries) -> None:
     intact_after, broken_seq = _verify(forged)
     print(f"   If one decision were quietly edited: verifies = {intact_after}"
           f" (breaks at seq {broken_seq})")
-    print("   -> the history cannot be rewritten after the fact without")
-    print("      detection. A plain log or spreadsheet gives no such guarantee.")
+    print("   -> an edit to any entry breaks the chain, so a rewritten")
+    print("      history shows.")
     print()
 
 
@@ -213,8 +213,7 @@ def print_reconstruction(send) -> None:
     print(f"   edit (JSON Patch): {p['diff']}")
     print(f"   rationale:         {p['rationale']}")
     print(f"   tags:              {p.get('tags')}")
-    print("   -> the precise diff, the reason and the category of the change,")
-    print("      recovered from the record.")
+    print("   -> the diff, the reason and the tags, as you gave them.")
     print()
 
 
@@ -241,9 +240,8 @@ def print_override_report(send) -> None:
         pct = (n / total * 100) if total else 0
         print(f"     {tag:<{width}}  {bar:<8} {n}  ({pct:.1f}%)")
     print()
-    print("   Two thirds of your edits are the same framework-signature false")
-    print("   positive. The next prompt you ship for the bot names that")
-    print("   pattern, on evidence.")
+    print("   Most of your edits correct the same false positive about framework")
+    print("   signatures. The next prompt you write for the bot can name it.")
 
 
 def _task_to_pr(send):

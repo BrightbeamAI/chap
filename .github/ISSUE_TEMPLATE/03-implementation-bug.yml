@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        For a defect in the specification text itself, use **Specification
-        defect**. For a security issue, do not open a public issue: see
-        [SECURITY.md](https://github.com/BrightbeamAI/chap/blob/main/SECURITY.md).
+        For a fault in the text of the specification, use **Specification defect**.
+        Report a security problem in private, as
+        [SECURITY.md](https://github.com/BrightbeamAI/chap/blob/main/SECURITY.md) describes.
   - type: dropdown
     id: package
     attributes:
@@ -37,7 +37,7 @@ body:
     id: runtime
     attributes:
       label: Runtime
-      description: Node or Python version, and OS. Node 22 is the floor; Python 3.10 is the floor.
+      description: Node or Python version, and OS. The oldest supported versions are Node 22 and Python 3.10.
       placeholder: Node 22.11.0, macOS 15
     validations:
       required: true

@@ -208,8 +208,8 @@ def print_integrity(entries) -> None:
     intact_after, broken_seq = _verify(forged)
     print(f"   If one decision were quietly edited: verifies = {intact_after}"
           f" (breaks at seq {broken_seq})")
-    print("   -> the copy that ships was approved by a named editor, provably,")
-    print("      and that record cannot be rewritten after the fact.")
+    print("   -> the log names the editor who approved the copy, and an edit")
+    print("      to any entry breaks the chain.")
     print()
 
 
@@ -237,8 +237,7 @@ def print_reconstruction(send) -> None:
     print(f"   edit (JSON Patch): {p['diff']}")
     print(f"   rationale:         {p['rationale']}")
     print(f"   tags:              {p.get('tags')}")
-    print("   -> the precise diff, the reason and the category of the edit,")
-    print("      recovered from the record.")
+    print("   -> the diff, the reason and the tags, as the editor gave them.")
     print()
 
 
@@ -265,9 +264,9 @@ def print_override_report(send) -> None:
         pct = (n / total * 100) if total else 0
         print(f"     {tag:<{width}}  {bar:<8} {n}  ({pct:.1f}%)")
     print()
-    print("   The opener is where most of the editing goes. The next prompt")
-    print("   revision bans those corporate opener patterns by name, and the")
-    print("   team watches the rewrite rate drop, on the record.")
+    print("   Most of the editing goes into the opener. The next prompt can")
+    print("   name the patterns to avoid, and the log will show whether")
+    print("   editors rewrite fewer openers.")
 
 
 def _task_to_brief(send):

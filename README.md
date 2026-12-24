@@ -24,6 +24,7 @@
   <a href="./START_HERE.md"><strong>Start here</strong></a> ·
   <a href="#why-chap">Why CHAP</a> ·
   <a href="#concepts">Concepts</a> ·
+  <a href="./workspaces/README.md">Workspaces</a> ·
   <a href="#install">Install</a> ·
   <a href="./docs/tour.md">90-second tour</a> ·
   <a href="./examples/drive-chap-from-claude-desktop.md">MCP quickstart</a> ·
@@ -55,10 +56,10 @@ Agents are also jagged. An agent can do one task better than most people and fai
 
 Work like this needs a shared workspace, where every worker has a name and a role, and a shared notation for how work moves between them. CHAP provides both. The same verbs describe each step whoever takes it, and every step lands in one record that can be queried and verified.
 
-- **Structured overrides.** When a person edits an agent's work, the edit is recorded with a diff, a rationale and tags your team defines, so corrections can be analysed later.
-- **A tamper-evident log.** Every change is recorded in order. With the hash chain on, an altered entry is detected on verification, provided a recent chain head is kept out of the operator's reach ([`SECURITY.md`](./SECURITY.md) §5). The history survives key rotation, expired vendor logs and staff changes.
-- **Signatures and identity.** Optional extensions, called profiles, require every call to be signed, bind signing keys to verified identities, and submit entries to a transparency log.
-- **Alongside MCP and A2A.** MCP connects agents to tools and A2A connects agents to each other. CHAP records the work that agents share with people and services.
+- A structured override records a person's edit to an agent's work with a diff, a rationale and tags your team defines, so corrections can be analysed later.
+- A tamper-evident log records every change in order. With the hash chain on, an altered entry is detected on verification, provided a recent chain head is kept out of the operator's reach ([`SECURITY.md`](./SECURITY.md) §5). The history survives key rotation, expired vendor logs and staff changes.
+- Signatures and identity come as optional extensions, called profiles, which require every call to be signed, bind signing keys to verified identities, and submit entries to a transparency log.
+- CHAP works alongside MCP and A2A. MCP connects agents to tools and A2A connects agents to each other. CHAP records the work that agents share with people and services.
 
 <p align="center">
   <img src="docs/img/hero-before-after.svg" alt="One question asked of two stacks. A customer disputes a refund that the agent decided last month. Without CHAP, the answer is spread across six tools: OpenAI logs that expired after 30 days, a Zendesk thread with only the final reply, a Slack channel that scrolled past, Linear comments with no reason recorded, a webhook tail whose keys were rotated and a Notion runbook that went stale. Answering takes about 45 minutes. With CHAP, three hash-linked entries hold the answer: task.create, the artefact and decide.override with the reason. One audit.read call returns them in 30 seconds, and the record verifies every link." width="100%">
@@ -66,20 +67,22 @@ Work like this needs a shared workspace, where every worker has a name and a rol
 
 ## Concepts
 
-CHAP is a protocol: a set of calls that agents, people and their tools send to a **coordinator**, the service that mediates a workspace. The coordinator checks each call against the workspace's rules, answers it, and records each accepted change in the workspace's audit log. The TypeScript and Python packages below are coordinators, to embed in your own process or run as a server.
+CHAP is a set of calls that agents, people and their tools send to a coordinator, the service that runs a workspace. The coordinator checks each call against the workspace's rules, answers it, and records each accepted change in the workspace's audit log. The TypeScript and Python packages below are both coordinators, to embed in your process or run as a server.
 
 | Term | What it is |
 |---|---|
-| **Workspace** | A named context for one body of work: its members, its tasks, and the profiles it uses |
-| **Participant** | A member, named by a URI such as `human:alice@example.org` or `agent:triage`; `group:` names a set of members |
-| **Task** | A unit of work, assigned to a participant |
-| **Artefact** | What a participant produces in a task: a draft, a decision, an override |
-| **Envelope** | One call, as a JSON-RPC 2.0 message; its `method` is the verb, such as `task.create` or `decide.approve` |
-| **Audit log** | The ordered record of every change to the workspace; with the hash chain on, each entry carries the hash of the one before it |
+| Workspace | A named context for one body of work, with its members, its tasks and the profiles it uses |
+| Participant | A member, named by a URI such as `human:alice@example.org` or `agent:triage`. A `group:` URI names a set of members |
+| Task | A unit of work, assigned to a participant |
+| Artefact | What a participant produces in a task, such as a draft, a decision or an override |
+| Envelope | One call, as a JSON-RPC 2.0 message. Its `method` is the verb, such as `task.create` or `decide.approve` |
+| Audit log | The ordered record of every change to the workspace. With the hash chain on, each entry carries the hash of the one before it |
 
-The verbs read as their names. A task is created, completed and sent for review (`task.create`, `task.complete`, `review.request`). A reviewer approves, rejects or overrides it (`decide.approve`, `decide.reject`, `decide.override`). Work is handed off or escalated (`handoff.propose`, `escalate.raise`), and `audit.read` returns the record.
+A participant creates a task, completes it and sends the result for review (`task.create`, `task.complete`, `review.request`). A reviewer approves, rejects or overrides it (`decide.approve`, `decide.reject`, `decide.override`). Work moves to someone else by handoff or escalation (`handoff.propose`, `escalate.raise`), and `audit.read` returns the log.
 
-**Core and profiles.** Every coordinator implements **Core** (`core/1.0`): workspaces, participants, tasks and the audit log. Everything else is an optional **profile**, named with its version. `review/1.0` adds review requests and decisions. Others add quick questions to a person (`whisper/1.0`), group votes (`deliberation/1.0`), handoffs (`handoff/1.0`), pausing and rollback (`control/1.0`), routing (`routing/1.0`), shadow and trial modes (`modes/1.0`), signed calls (`security-signed/1.0`), verified identities (`identity-oidc/1.0`, `identity-vc/1.0`) and a transparency log (`audit-scitt/1.0`). A workspace advertises the profiles it uses, and the coordinator refuses calls that belong to any other profile. [`core/SPEC.md`](./core/SPEC.md) fits Core on one page, [`profiles/PROFILES.md`](./profiles/PROFILES.md) lists the profiles, and [`GLOSSARY.md`](./GLOSSARY.md) defines every term.
+Every coordinator implements Core (`core/1.0`), which covers workspaces, participants, tasks and the audit log. Everything else is an optional profile, named with its version. The `review/1.0` profile adds review requests and decisions. Others add quick questions to a person (`whisper/1.0`), group votes (`deliberation/1.0`), handoffs (`handoff/1.0`), pausing and rollback (`control/1.0`), routing (`routing/1.0`), shadow and trial modes (`modes/1.0`), signed calls (`security-signed/1.0`), verified identities (`identity-oidc/1.0`, `identity-vc/1.0`) and a transparency log (`audit-scitt/1.0`).
+
+A workspace advertises the profiles it uses, and the coordinator refuses calls that belong to any other profile. [`core/SPEC.md`](./core/SPEC.md) fits Core on one page, [`profiles/PROFILES.md`](./profiles/PROFILES.md) lists the profiles, and [`GLOSSARY.md`](./GLOSSARY.md) defines every term.
 
 ## Install
 
@@ -89,40 +92,42 @@ The verbs read as their names. A task is created, completed and sent for review 
 | Python | `pip install chap-coordinator` |
 | A new project with a review desk | `npx create-chap-app my-gate` |
 
-Each package implements Core and every profile; a new workspace advertises `core/1.0` and `review/1.0` unless you name others. [`START_HERE.md`](./START_HERE.md) is the full guide: a first recorded decision from a clone of this repository, with Python alone, and every other way in.
+Both coordinators implement Core and every profile, and a new workspace advertises `core/1.0` and `review/1.0` unless you name others. [`START_HERE.md`](./START_HERE.md) takes you from a clone of this repository to a first recorded decision with Python alone, and lists every other way in.
 
 ## The override envelope
 
-The override envelope records a reviewer's change to an agent's output. Each field is annotated below:
+The override envelope records a reviewer's change to an agent's output. The figure explains each field.
 
 <p align="center">
-  <img src="docs/img/override-anatomy.svg" alt="Anatomy of a decide.override envelope, with each field annotated: task_id links to the review chain, from carries queryable identity, logical_id survives revision, intent_preserved separates refining from substituting overrides, diff is RFC 6902 JSON Patch, rationale is the 'why' alongside the 'what', tags are structured supervision data." width="100%">
+  <img src="docs/img/override-anatomy.svg" alt="A decide.override envelope with a note on each field. The task_id links to the review, from names the reviewer and logical_id survives revision. The intent_preserved field separates refining overrides from substituting ones. The diff is an RFC 6902 JSON Patch, the rationale gives the reason, and the tags are words the team has agreed." width="100%">
 </p>
 
-`intent_preserved` separates a refining override, which keeps the agent's decision and rewrites its wording, from a substituting one, which decides differently. `tags` are the small vocabulary a team agrees on and counts by later. [`ABOUT.md`](./ABOUT.md#the-override-envelope) says what each points at.
+`intent_preserved` separates a refining override, which keeps the agent's decision and rewrites its wording, from a substituting one, which decides differently. `tags` come from a small vocabulary that a team agrees on and counts by later. [`ABOUT.md`](./ABOUT.md#the-override-envelope) says what these two fields can show you.
 
 ## Status
 
-CHAP 0.3 is a public draft: a small Core and optional profiles ([`SPECIFICATION.md`](./SPECIFICATION.md)), with reference coordinators in TypeScript and Python that a differential fuzzer checks answer and log alike. Before 1.0 a minor release may break things, and its changelog lists each break with a migration. [`ABOUT.md`](./ABOUT.md#status) says what is built so far, and [`ROADMAP.md`](./ROADMAP.md) sets out the milestones to 1.0.
+CHAP 0.3 is a public draft, made up of a small Core and optional profiles ([`SPECIFICATION.md`](./SPECIFICATION.md)). A fuzzer checks that its two reference coordinators, in TypeScript and Python, answer and log alike. Before 1.0 a minor release may break things, and its changelog lists each break with a migration. [`ABOUT.md`](./ABOUT.md#status) says what is built so far, and [`ROADMAP.md`](./ROADMAP.md) sets out the milestones to 1.0.
 
 ## Read this next
 
 | Read | For |
 |---|---|
-| [`START_HERE.md`](./START_HERE.md) | A first recorded decision, and every way in |
-| [`docs/tour.md`](./docs/tour.md) | The 90-second tour: a clip of one review, and the code for each step in TypeScript and Python |
-| [`IN_PRACTICE.md`](./IN_PRACTICE.md) | Scenarios, from a solo developer with Cursor to GMP-regulated manufacturing |
-| [`ABOUT.md`](./ABOUT.md) | How Core and the profiles are adopted, what the override envelope's fields point at, how CHAP sits with MCP and A2A, the standards it reuses, the status and the repository's layout |
-| [`SPECIFICATION.md`](./SPECIFICATION.md) | Core and every profile, in one document |
-| [`core/SPEC.md`](./core/SPEC.md) | Core, on one page |
-| [`profiles/PROFILES.md`](./profiles/PROFILES.md) | The optional profiles, and how they combine |
+| [`START_HERE.md`](./START_HERE.md) | A first recorded decision, and every other way in |
+| [`docs/tour.md`](./docs/tour.md) | A 90-second tour, with a clip of one review and the code for each step in TypeScript and Python |
+| [`IN_PRACTICE.md`](./IN_PRACTICE.md) | Illustrative scenarios, from a solo developer with Cursor to GMP-regulated manufacturing |
+| [`examples/`](./examples/) | Ten worked examples, one for each kind of call, that you can run |
+| [`workspaces/README.md`](./workspaces/README.md) | How to design a workspace for a job, with a tested design for each kind |
+| [`ABOUT.md`](./ABOUT.md) | How teams adopt Core and the profiles, what an override can show, how CHAP works with MCP and A2A, the standards it reuses, the status and the repository's layout |
+| [`SPECIFICATION.md`](./SPECIFICATION.md) | Core and every profile in one document |
+| [`core/SPEC.md`](./core/SPEC.md) | Core on one page |
+| [`profiles/PROFILES.md`](./profiles/PROFILES.md) | The optional profiles and how they combine |
 | [`GLOSSARY.md`](./GLOSSARY.md) | Every term |
-| [`IMPLEMENTATIONS.md`](./IMPLEMENTATIONS.md) | The packages, the framework bridges and other implementations |
+| [`IMPLEMENTATIONS.md`](./IMPLEMENTATIONS.md) | The coordinators, adapters and framework bridges, and how each is tested |
 | [`packages/chap-analytics/`](./packages/chap-analytics/) | The audit log as pandas tables and charts |
-| [`SECURITY.md`](./SECURITY.md) | The threat model, and how to report a vulnerability |
+| [`SECURITY.md`](./SECURITY.md) | The threat model and how to report a vulnerability |
 | [`CHANGELOG.md`](./CHANGELOG.md) | What changed in each release |
-| [`CONTRIBUTING.md`](./CONTRIBUTING.md) | How to contribute; [`GOVERNANCE.md`](./GOVERNANCE.md) for how the protocol evolves |
-| [The technical report](https://arxiv.org/abs/2606.09751) | The architecture, profile semantics and threat model, with the scenarios as JSON traces |
+| [`CONTRIBUTING.md`](./CONTRIBUTING.md) | How to contribute. [`GOVERNANCE.md`](./GOVERNANCE.md) says how the protocol evolves |
+| [The technical report](https://arxiv.org/abs/2606.09751) | The architecture, the profile semantics and the threat model, with the scenarios as JSON traces |
 
 ## Cite
 
@@ -147,4 +152,4 @@ If you reference CHAP in academic or technical work, please cite the technical r
 
 ---
 
-CC BY 4.0 (specification text, see LICENSE-SPEC.md) · Apache 2.0 (everything else) · Any language, any deployment.
+The specification text is CC BY 4.0 (see LICENSE-SPEC.md) and everything else is Apache 2.0. Anyone may implement CHAP, in any language and for any deployment.

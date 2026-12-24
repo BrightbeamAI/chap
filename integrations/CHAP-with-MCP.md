@@ -1,32 +1,32 @@
 # CHAP + MCP
 
-This document specifies how the Collaborative Human-Agent Protocol composes with the
-[Model Context Protocol (MCP)](https://modelcontextprotocol.io). CHAP and
-MCP address disjoint concerns:
+An agent looks up a customer's order through a tool on an MCP server, then
+drafts a reply that rests on what it found. CHAP and the [Model Context
+Protocol (MCP)](https://modelcontextprotocol.io) divide this work between
+them:
 
 | Concern                                | Protocol |
 |----------------------------------------|----------|
 | An agent calling a tool                | MCP      |
-| The shared room around the agent       | CHAP      |
+| The workspace around the agent         | CHAP     |
 
-The composition pattern is **citation, not encapsulation**. CHAP does not
-wrap MCP messages; instead, CHAP artefacts cite MCP tool invocations by
-their identifiers and content hashes. The result is one signed audit
-covering both protocols, while each protocol keeps its own ownership
-boundary.
+CHAP carries no MCP messages. The draft cites each tool call behind it, with
+the server, the tool, an identifier for the call and hashes of what went in
+and what came out. One audit log then accounts for the work done over both
+protocols. A coordinator can also act as an MCP server itself (§10).
 
 ---
 
 ## 1. The boundary
 
-Inside a CHAP workspace, an agent participant may call MCP tools to
-gather information or perform side-effects. The MCP traffic does not
-cross the CHAP wire, it goes directly from the agent to the MCP server,
-authenticated and audited by MCP's own mechanisms.
+An agent in a workspace may call MCP tools to gather information or to change
+something in another system. That traffic goes straight from the agent to the
+MCP server, which authenticates and logs it, and none of it crosses the CHAP
+wire.
 
-What enters CHAP is the **result of the tool call as it influenced the
-artefact**, plus a cryptographic reference that lets an auditor verify
-exactly which call produced it.
+The agent brings CHAP the artefact, with whatever the tool's result
+contributed to it, and a cryptographic reference that lets an auditor check
+exactly which call produced that result.
 
 ```
 ┌──────────────────────────── CHAP workspace ─────────────────────────────┐
@@ -51,10 +51,10 @@ exactly which call produced it.
 
 ## 2. Citation schema
 
-Every artefact that depended on an MCP call MUST cite that call. The
-citation appears in the artefact's `citations[]` array
-(see [`schemas/chap-task.schema.json`](../schemas/core/chap-task.schema.json),
-`$defs.Citation`).
+Every artefact that depended on an MCP call MUST cite that call. The citation
+is an entry in the artefact's `citations[]` array, which `$defs.Citation` in
+[`schemas/core/chap-task.schema.json`](../schemas/core/chap-task.schema.json)
+describes.
 
 ```json
 {
@@ -68,29 +68,25 @@ citation appears in the artefact's `citations[]` array
 }
 ```
 
-Field semantics:
-
 | Field         | Source                                                    |
 |---------------|-----------------------------------------------------------|
-| `server`      | The MCP server URL (with the `mcp+https://` scheme).      |
-| `tool`        | The tool name as advertised by the server's `tools/list`. |
-| `call_id`     | A locally unique identifier for this invocation. The agent generates it. |
+| `server`      | The MCP server's URL, with the `mcp+https://` scheme.     |
+| `tool`        | The tool's name, as the server's `tools/list` gives it.   |
+| `call_id`     | An identifier the agent generates for this call, unique locally. |
 | `input_hash`  | SHA-256 of the JCS canonicalisation of the call's `arguments`. |
 | `output_hash` | SHA-256 of the JCS canonicalisation of the call's `result`. |
-| `summary`     | Optional free-text precis for human readers.              |
+| `summary`     | An optional summary, in free text, for people.            |
 
-The hashes (not the bodies) are what enter the CHAP evidence chain. An
-auditor who also has access to the MCP server's call log can confirm
-that the recorded hashes match the logged bodies, closing the audit
-loop without requiring CHAP to store sensitive tool inputs/outputs.
+The citation holds the hashes and leaves out the bodies, so CHAP does not have
+to store a tool's sensitive inputs and outputs (§7).
 
 ---
 
 ## 3. Worked example
 
-The agent in [`examples/02-task-delegation.md`](../examples/02-task-delegation.md)
-calls two MCP tools (`order-lookup`, `carrier_tracking`) while producing
-its draft response. Sequence:
+The agent in
+[`examples/02-task-delegation.md`](../examples/02-task-delegation.md) calls
+two MCP tools, `lookup_order` and `carrier_tracking`, while it drafts a reply:
 
 ```mermaid
 %%{init: {
@@ -129,55 +125,46 @@ sequenceDiagram
 
 ## 4. Generating the hashes
 
-The hashes are SHA-256 over the **JCS canonicalisation** of the call's
-arguments and result. JCS is required to make the hash deterministic
-regardless of field-ordering or whitespace.
-
-Pseudocode:
+Each hash is SHA-256 over the JCS canonicalisation of the call's arguments or
+result. JCS is required because it gives the same bytes whatever the order of
+the fields and the whitespace. In pseudocode:
 
 ```
 input_hash  = sha256( JCS( tool_call.arguments ) )
 output_hash = sha256( JCS( tool_call.result    ) )
 ```
 
-For tools that return binary content, JCS the wrapping JSON (which
-contains a base64 encoding of the binary), do not hash the raw bytes
-directly. The wrapping JSON is what the MCP wire format produces and
-what the MCP audit log preserves.
+When a tool returns binary content, canonicalise the JSON that wraps it, which
+holds the binary in base64, and do not hash the raw bytes. MCP sends the
+wrapping JSON, and the MCP server's log keeps it.
 
-If a tool call **fails**, the citation MAY still be included, with
-`output_hash` set to the SHA-256 of the JCS-canonicalised error
-object. Recording failures is recommended; it makes "the tool tried
-and failed" distinguishable from "the agent didn't try."
+When a tool call fails, the citation MAY still be included, with `output_hash`
+set to the SHA-256 of the JCS-canonicalised error object. Recording failures
+is recommended, because a reader can then tell a tool that was tried and
+failed from one that was never called.
 
 ---
 
 ## 5. MCP authorisation gated by CHAP
 
-A common pattern: certain MCP tool calls should require explicit
-human approval before they execute. CHAP provides the approval
-machinery; MCP provides the tool dispatch.
+Some tool calls, such as one that moves money, need a person's approval before
+they run. CHAP carries the approval and MCP carries the call:
 
-Pattern:
+1. The agent identifies a call that needs approval. CHAP does not prescribe
+   which calls do. The agent decides, or a policy in your application, the
+   workspace or the MCP server.
+2. The agent sends `review.request` with the proposed call as the artefact
+   under review, giving the tool's name, the arguments and a summary of the
+   expected outcome.
+3. The reviewer answers with `decide.approve`, with `decide.override` to
+   correct the call, or with `decide.reject`. When they approve or override,
+   the task completes and its output is the call as decided.
+4. The agent makes the call as decided and records it in a second task. That
+   task holds the result, an MCP citation of the call, and `fulfils`, which
+   names the task whose decision the call carries out.
+5. After a rejection, the agent does not make the call.
 
-1. The agent identifies that a tool call requires approval. (This
-   determination is made by the agent or by an MCP-server-side
-   policy; CHAP does not prescribe.)
-2. The agent emits `review.request` with the proposed MCP call (tool
-   name, arguments, expected outcome summary) as the artefact under
-   review.
-3. The reviewer issues `decide.approve`, `decide.override` with the call
-   corrected, or `decide.reject`. An approval or an override completes the
-   task, and its output is the call as decided.
-4. The agent makes the MCP call as decided, and records it in a task of
-   its own: the result, an MCP citation of the call, and `fulfils` naming
-   the task whose decision it carries out.
-5. On rejection, the agent does not make the call.
-
-This is mechanism; the policy of "which tools need approval" lives in
-your application or workspace policy, not in the protocol.
-
-Worked example. The agent has a task, `tsk_…`, and proposes the call for
+In this example the agent has a task, `tsk_…`, and proposes a credit for
 review:
 
 ```json
@@ -202,15 +189,15 @@ review:
 }
 ```
 
-`to` names the reviewers, and `artefact` is the proposal itself, so the
-decision is made on the exact call. The amount is a decimal string: a CHAP
-envelope carries no fractional numbers (SPECIFICATION §7). The task moves to
-`review_requested`. The approver's `decide.approve` completes it, and the
-proposal becomes its output; a `decide.override` patches the proposal, and
-the patched call is the output the agent carries out.
+`to` names the reviewers, and `artefact` is the proposal, so the approver
+decides on the exact call. The amount is a string because a CHAP envelope
+carries no fractional numbers (SPECIFICATION §5.2). With this call the task
+moves to `review_requested`. If the approver sends `decide.approve`, the task
+completes with the proposal as its output. A `decide.override` patches the
+proposal first, and the patched call is the output the agent carries out.
 
-After the decision, the agent makes the call and records it. The wrap
-helper (§10) writes that task in one call, with the arguments and result
+After the decision the agent makes the call and records it. The wrap helper
+(§10) writes that second task in one call, with the arguments and the result
 hashed in a citation and `fulfils` naming the decided task:
 
 ```python
@@ -225,74 +212,78 @@ wrap_mcp_tool_call(
 )
 ```
 
-Anyone replaying the chain sees: proposed call → human approval →
-executed call, all linked. `fulfils` is the agent's own claim, which the
-coordinator does not check (SPECIFICATION §9.4); the MCP server, asked
-separately, can confirm the call happened with the recorded hashes.
+Anyone who reads the log can follow the proposed call to the person's
+approval, and from there to the call that ran. `fulfils` is the agent's claim,
+which the coordinator does not check (SPECIFICATION §9.4). The MCP server's
+log can confirm that the call happened with the recorded hashes.
 
 ---
 
 ## 6. Validation at acceptance time
 
-A conformant Coordinator that wishes to validate MCP citations at
-acceptance time MAY:
+A conformant Coordinator that validates MCP citations when an artefact arrives
+MAY:
 
-1. Confirm the cited `server` URI is in the workspace's
-   `permitted_mcp_servers` list. If not, reject with
-   `-32500` (`policy_denied`).
-2. Confirm the cited tool exists on that server (via cached
-   `tools/list` snapshot or live query).
-3. (Optional, expensive) Query the MCP server's audit log for the
-   `call_id` and verify hashes match.
+1. Confirm that the cited `server` is in the workspace's
+   `permitted_mcp_servers` list, and otherwise refuse the call with `-32500`
+   (`policy_denied`).
+2. Confirm that the cited tool exists on that server, from a cached
+   `tools/list` or a live query.
+3. Look up the `call_id` in the MCP server's log and check that the hashes
+   match, which is optional and expensive.
 
-Steps 1 and 2 are recommended. Step 3 is typically deferred to
-audit time.
+Steps 1 and 2 are recommended, and step 3 usually waits for an audit.
 
-If the Coordinator cannot reach the cited MCP server at acceptance
-time, it MUST still accept the artefact (the chain integrity does not
-depend on liveness of external services). The verification simply
-becomes "deferred to audit."
+If the Coordinator cannot reach the cited MCP server, it MUST still accept the
+artefact, because the chain's integrity does not depend on an outside service.
+The validation then waits for the audit too.
+
+Neither reference coordinator makes these checks, keeps a
+`permitted_mcp_servers` list or defines `-32500`.
 
 ---
 
 ## 7. Privacy and the hash boundary
 
-The CHAP evidence chain contains only **hashes** of MCP inputs and
-outputs by default. This is a deliberate privacy boundary:
+A citation written as §2 shows puts only the hashes of a tool's inputs and
+outputs on the CHAP log, which is a deliberate privacy boundary:
 
-- Sensitive customer data the agent fetched (e.g. PII from
-  `customer-history`) is *not* duplicated into CHAP.
-- A verifier with access only to the CHAP chain can confirm *that* a
-  particular tool was called and *that* the recorded effects are
-  intact, but cannot read the call's contents.
-- A verifier with the MCP server's audit log can additionally read
-  the bodies and confirm the hashes match.
+- Someone who can read only the CHAP log sees which tool the agent cited and,
+  with the hash chain on, can confirm that the recorded hashes have not
+  changed. They cannot read what the call contained, so personal data the
+  agent fetched, from a `customer-history` tool for example, is not copied
+  into CHAP.
+- Someone who also has the MCP server's log can read the bodies there and
+  confirm that the hashes match.
 
-This split makes CHAP a good fit for environments where the workspace
-audit must be highly available and broadly readable, while the tool
-audit lives under stricter access controls.
+The workspace's log can therefore be open to many readers and always
+available, and the tool's log can stay under stricter access controls.
 
-If an application *does* want the bodies in the CHAP chain (because
-the workspace and the MCP server share an access boundary), it MAY
-inline the call's arguments and result in the citation's optional
-`raw_input` / `raw_output` fields. Implementations should not do
-this for sensitive content.
+The wrap helper (§10) crosses this boundary. It records the arguments and the
+result in the task, so both bodies go on the log beside the hashes. Where a
+body is sensitive, send the task's calls yourself and leave the body out.
+
+Where the workspace and the MCP server share an access boundary, an
+application that wants the bodies on the log MAY put the call's arguments and
+result in the citation, as `raw_input` and `raw_output`. Implementations
+should not do this for sensitive content.
 
 ---
 
 ## 8. Failure handling
 
-If an MCP call fails (network error, server error, tool error), the
+When an MCP call fails, in the network, on the server or in the tool, the
 agent has three options:
 
-1. **Retry** transparently, then cite only the successful call.
-2. **Cite the failure** with `output_hash` set to the hash of the
+1. Retry, and cite only the call that succeeds.
+2. Cite the failure, with `output_hash` set to the hash of the
    JCS-canonicalised error, and use that information in the artefact.
-3. **Abstain** with `abstain.declare` if the failure is material.
+3. When the failure is material, decline the task with `task.update` or hand
+   it up with `escalate.raise`.
 
-The protocol does not prescribe which option to pick; the right
-answer depends on the tool's idempotency, the failure mode, and the
-workspace policy.
+The protocol does not prescribe which to pick, because the right answer
+depends on whether the tool can safely be called twice, on how the call failed
+and on the workspace's policy.
 
 ---
 
@@ -300,99 +291,101 @@ workspace policy.
 
 | Question                                            | Answer                              |
 |-----------------------------------------------------|-------------------------------------|
-| Do MCP messages cross the CHAP wire?                 | No.                                 |
-| Where does CHAP record the MCP call?                 | In the artefact's `citations[]`.    |
-| What does CHAP commit to the chain?                  | The hashes, not the bodies.         |
-| Can a CHAP-only auditor verify the chain?            | Yes (signatures + hash links).      |
-| Can a CHAP-only auditor read MCP inputs/outputs?     | No (by design).                     |
-| What if an MCP server requires approval per call?   | Use `review.request` → `decide.*` then call. |
+| Do MCP messages cross the CHAP wire?                | No.                                 |
+| Where does CHAP record the MCP call?                | In the artefact's `citations[]`.    |
+| What does CHAP commit to the chain?                 | The hashes. The wrap helper adds the bodies. |
+| Can a CHAP-only auditor verify the chain?           | Yes, with the chain on, and the signatures where calls are signed. |
+| Can a CHAP-only auditor read MCP inputs/outputs?    | Only if they are on the log.        |
+| What if an MCP server requires approval per call?   | Send `review.request`, wait for the `decide.*` call, then make the call (§5). |
 | What about cross-organisation tool calls?           | Wrap them in an A2A bridge (see [CHAP-with-A2A.md](./CHAP-with-A2A.md)). |
 
-For the wire-level details, see [`SPECIFICATION.md`](../SPECIFICATION.md)
-§16.1.
+[`SPECIFICATION.md`](../SPECIFICATION.md) §16.1 gives the details on the wire.
 
 ---
 
 ## 10. Code
 
-The patterns above describe the **semantic** integration: how an MCP
-tool call shows up in a CHAP audit trail. CHAP also ships a
-**transport** integration that goes in the other direction: a CHAP
-Coordinator can present itself **as** an MCP server, so any MCP
-client (Claude Desktop, Cursor, Claude Code, the rest) can drive a
-CHAP workspace from natural language.
+CHAP also ships a connection that runs the other way. A coordinator can
+present itself as an MCP server, so any MCP client, such as Claude Desktop,
+Cursor or Claude Code, can drive a workspace from natural language.
 
 ### What ships
 
-- `packages/coordinator-mcp/`. TypeScript adapter. Wrap a `Coordinator`
-  with `makeChapMcpServer(coord, options)` and pass the result to any
-  MCP transport, or serve it on an HTTP endpoint with
-  `chapMcpHttpHandler(coord, options)`, which answers MCP 2026-07-28 and
-  the handshake-era revisions alike, under the server's own names only: a
-  foreign `Host` is refused with 421 and a browser's request from another
-  origin with 403, as the MCP specification requires against DNS
-  rebinding, and `allowedHosts` and `allowedOrigins` add names. Its
-  command, `chap-mcp-server`, runs the server on stdio.
-- `chap_coordinator.transports.mcp_server`. Python adapter (installable
-  via `pip install chap-coordinator[mcp]`). Same shape:
-  `make_chap_mcp_server(coord, name=..., version=..., participant=...,
-  tool_filter=...)`. Its command is
-  `python -m chap_coordinator.transports.mcp_cli`, with the same options
-  as `chap-mcp-server`.
-- `reference/mcp-server-ts/` and `reference/mcp-server-py/`. Runnable
-  stdio servers, each an example of embedding the adapter.
+- `packages/coordinator-mcp/` is the TypeScript adapter.
+  `makeChapMcpServer(coord, options)` wraps a `Coordinator` as an MCP server
+  for any transport, and `chapMcpHttpHandler(coord, options)` serves it on an
+  HTTP endpoint. The handler answers MCP 2026-07-28 and the earlier revisions
+  that open with a handshake. It answers only under the server's names, as the
+  MCP specification requires against DNS rebinding. A request for any other
+  `Host` is refused with 421 and a browser's request from another origin with
+  403, and `allowedHosts` and `allowedOrigins` add names. On stdio, the
+  package's command, `chap-mcp-server`, runs the server.
+- `chap_coordinator.transports.mcp_server` is the Python adapter, which
+  `pip install chap-coordinator[mcp]` installs.
+  `make_chap_mcp_server(coord, name=..., version=..., participant=..., tool_filter=...)`
+  takes the options `makeChapMcpServer` takes. The Python command,
+  `python -m chap_coordinator.transports.mcp_cli`, takes the options
+  `chap-mcp-server` takes.
+- `reference/mcp-server-ts/` and `reference/mcp-server-py/` are stdio servers
+  you can run, each an example of embedding the adapter.
 
-Spec target: MCP **2026-07-28**, serving MCP **2025-11-25** clients as well.
+All of them target MCP 2026-07-28 and serve MCP 2025-11-25 clients as well.
 
 ### Who the server acts as
 
-An MCP call carries no signature, so a server that lets each call name its
-own `from` lets one client act as anyone: join as a person, approve in
-their name, and leave a log that credits the person. A server that is one
-participant's connection is pinned to that participant:
+An MCP call carries no signature. When each call names its `from`, as it does
+by default in the libraries, one client can join as a person and approve in
+that person's name, and the log credits the person. A server that is one
+participant's connection is therefore pinned to that participant, with two
+options:
 
-- `participant` (`participant=` in Python) fills in `from` on every call
-  and refuses a call that names anyone else. The tools then list `from` as
+- `participant` (`participant=` in Python) fills in `from` on every call and
+  refuses a call that names anyone else. The tools then list `from` as
   optional, with the participant's URI in its description.
-- `AGENT_MCP_TOOLS` is the tool set an agent's connection offers: task
-  create, update and complete, `whisper.ask`, the three decisions and
-  `review.acknowledge`, for work the agent is asked to review,
-  `workspace.describe`, `audit.read` and `audit.verify_chain`. It leaves
-  out the tools that choose who reviews the agent's work or pass its review
-  on, such as `review.request`, whose `to` could name the agent itself.
-  `task.update` stays: it can take a task under review back to
-  `in_progress`, which withdraws the draft, and the next completion opens
-  the review again, so a task that holds a review completes only through a
-  decision. A task with no review open completes when the agent completes
-  it, so set `review_required` on any task the agent must not finish
-  alone. Pass the set as `toolFilter` (`tool_filter=`); a tool the filter
-  excludes is refused when called by name.
+- `toolFilter` (`tool_filter=`) says which tools the connection offers. A tool
+  it excludes is refused when called by name. For an agent's connection, pass
+  `AGENT_MCP_TOOLS`.
 
-The commands are pinned by default: they act as `agent:assistant`, the
-agent a `create-chap-app` mcp-gate project names (`--as` or
-`CHAP_PARTICIPANT` names another), offer the agent's tools (`--tools all`
-offers every method, still as the one participant), and refuse a `human:`
-participant at start; the libraries refuse one too. A person decides in a
-desk. With `--url`, the command forwards every call to a running CHAP
-server's JSON-RPC endpoint, such as the desk server an mcp-gate project
-runs, so the assistant on stdio works in a workspace whose person decides
-there:
+`AGENT_MCP_TOOLS` holds `task.create`, `task.update`, `task.complete`,
+`whisper.ask`, `workspace.describe`, `audit.read` and `audit.verify_chain`,
+and, for work the agent is asked to review, the three decisions and
+`review.acknowledge`. It leaves out the tools that choose who reviews the
+agent's work or pass its review on, such as `review.request`, whose `to` could
+name the agent.
+
+`task.update` can take a task under review back to `in_progress`, which
+withdraws the draft. The next completion opens the review again, so a task
+that holds a review completes only through a decision. With no review open, a
+task completes when the agent completes it, so set `review_required` on any
+task the agent must not finish alone.
+
+Both commands are pinned by default. They act as `agent:assistant`, the agent
+that a `create-chap-app` mcp-gate project names, unless `--as` or
+`CHAP_PARTICIPANT` names another, and they offer the agent's tools.
+`--tools all` offers every method, still as the one participant. A person
+decides at a desk, so the commands and the libraries refuse a `human:`
+participant.
+
+With `--url`, a command forwards every call to the JSON-RPC endpoint of a
+running CHAP server, such as the desk server that an mcp-gate project runs.
+The assistant on stdio then works in a workspace whose person decides at that
+desk:
 
 ```bash
 npx -y @brightbeamai/chap-coordinator-mcp --url http://127.0.0.1:8792/chap --as agent:assistant
 ```
 
-The pin covers the connection only. It records that a call came through
-this server, and does not show who sent it; any process that can start the
-command, or reach an MCP endpoint, acts as its participant. A person's
-decisions hold where the server requires the desk's signature on them. The
-[package README](../packages/coordinator-mcp/README.md) says what an
-unsigned local server trusts.
+The pin covers the connection only. It shows that a call came through this
+server and does not show who sent it, because any process that can start the
+command or reach an MCP endpoint acts as its participant. The record of a
+person's decision holds only where the server requires the desk's signature on
+it, and the [package README](../packages/coordinator-mcp/README.md) says what
+an unsigned local server trusts.
 
 ### What gets exposed
 
-Every CHAP method becomes an MCP tool, named with a `chap.` prefix to
-avoid collisions with other servers a client might have loaded:
+Every method the coordinator implements becomes an MCP tool, named with a
+`chap.` prefix so that it does not collide with another server's tools:
 
 ```
 chap.workspace.create
@@ -434,55 +427,53 @@ chap.audit.verify_receipt
 chap.audit.verify_chain
 chap.workspace.describe
 chap.workspace.set_profiles
+chap.workspace.invite
 chap.participant.leave
 ```
 
-Each tool's `inputSchema` is the JSON Schema for the corresponding
-method's params. CHAP-level errors surface as MCP tool errors with
-the JSON-RPC error code preserved in the response body. A call naming no
-CHAP tool is a protocol error, `-32602` "Unknown tool: <name>", as the MCP
+Each tool's `inputSchema` is the JSON Schema for the params of its method.
+When the coordinator refuses a call, the client gets an MCP tool error with
+the JSON-RPC error code in its body. A call that names no CHAP tool is a
+protocol error, `-32602` with the message `Unknown tool: <name>`, as the MCP
 tools specification has it.
 
 ### Quickstart: drive a CHAP Coordinator from Claude Desktop
 
-See [`examples/drive-chap-from-claude-desktop.md`](../examples/drive-chap-from-claude-desktop.md).
+See
+[`examples/drive-chap-from-claude-desktop.md`](../examples/drive-chap-from-claude-desktop.md).
 
 ### Composition
 
-The two integrations stack. An MCP client can drive a CHAP workspace
-via `coordinator-mcp` (this section), and the CHAP workspace can in
-turn cite **other** MCP tool calls in its audit trail via the
-citation pattern described in §2 above. Same MCP underneath, two
-different roles for it.
+Both directions can be used together. While an MCP client drives a workspace
+through `coordinator-mcp`, the agents in that workspace can cite the calls
+they make to other MCP tools, as §2 describes.
 
-### Wrap helper for inward citations
+### Wrap helper for citations
 
-CHAP also ships a small library utility that codifies the
-inward citation pattern from §2:
+Both coordinator packages have a helper that records a finished MCP call with
+its citation, and keeps the citation's shape and hash format the same
+everywhere:
 
-- TypeScript: `wrapMcpToolCall(coord, workspace, options)` from
-  `@brightbeamai/chap-coordinator`. Pure data; no MCP SDK runtime cost.
-- Python: `wrap_mcp_tool_call(coord, workspace, caller=..., tool=..., args=..., result=...)`
+- In TypeScript it is `wrapMcpToolCall(coord, workspace, options)`, from
+  `@brightbeamai/chap-coordinator`.
+- In Python it is
+  `wrap_mcp_tool_call(coord, workspace, caller=..., tool=..., args=..., result=...)`,
   from `chap_coordinator.transports.wrap`.
 
-Both emit a `task.create` + `task.update` + `task.complete` triple
-into the workspace's audit log, with the result artefact carrying a
-`citations[]` entry holding the MCP server name, tool name, and SHA-256
-hashes of the canonicalised inputs and outputs. The helper returns the
-new task id and both hashes so downstream callers can cite the
-wrapped event directly.
+Neither needs the MCP SDK. The helper sends `task.create`, with the arguments
+as the task's input, then `task.update` and `task.complete`. In the output it
+puts the result and a `citations[]` entry of kind `mcp_tool_call`, with the
+server, the tool and the SHA-256 hashes of the canonicalised arguments and
+result, and no `call_id`. It returns the new task's id and both hashes, so
+later work can cite the call. CHAP's canonical form refuses fractional
+numbers, so pass a decimal as a string.
 
-Both helpers take `review_required=True` (`reviewRequired: true` in
-TypeScript): the task is created requiring review, so the call's result
-waits as the artefact under review for a person in the workspace to
-decide, and the helper raises, or throws, where no one could. Without it
-the task completes at once.
-
-Pass `fulfils` (TypeScript) / `fulfils=` (Python) with the id of the
-decision the call carries out, and the helper records it as a `fulfils`
-link on the result artefact, so an execution can be traced back to the
-decision that authorised it. The link is asserted by the caller and not
-verified by the Coordinator (see SPECIFICATION.md §9.4).
+With `review_required=True` (`reviewRequired: true` in TypeScript) the task
+requires review, and the call's result waits for a person in the workspace to
+decide on it. Where the workspace has no such person, the helper raises an
+error before it records anything. Without the option the task completes at
+once. `fulfils` takes the id of the decision the call carries out, as §5
+shows.
 
 ```typescript
 import { Coordinator, wrapMcpToolCall } from "@brightbeamai/chap-coordinator";
@@ -513,7 +504,3 @@ res = wrap_mcp_tool_call(
     confidence="0.95",
 )
 ```
-
-The helper exists so the citation shape stays consistent across
-deployments. Hand-rolled equivalents are fine; the convenience is
-single-sourcing the input/output canonicalisation and hash format.

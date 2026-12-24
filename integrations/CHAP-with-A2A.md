@@ -1,23 +1,19 @@
 # CHAP + A2A
 
-This document specifies how the Collaborative Human-Agent Protocol composes with the
-[Agent-to-Agent (A2A) protocol](https://a2a.dev). CHAP and A2A address
-disjoint concerns:
+A translation team works in a CHAP workspace, and sends the languages it does
+not cover to a partner in another organisation. The partner's agent speaks the
+[Agent-to-Agent (A2A) protocol](https://a2a.dev). Each protocol has its part:
 
 | Concern                                                     | Protocol |
 |-------------------------------------------------------------|----------|
 | Two agents talking across organisational boundaries         | A2A      |
-| The shared room, humans and agents collaborating inside one organisation | CHAP      |
+| People and agents working together inside one organisation  | CHAP     |
 
-The composition pattern is **bridge service**, not federation. Inside
-each organisation's CHAP workspace, a single Participant of type
-`service` represents the cross-boundary peer. That service participant
-speaks CHAP locally and A2A remotely. Each workspace's evidence chain
-remains authoritative within its own organisation; cross-organisation
-evidence is joined via the bridge's citations.
-
-This pattern keeps trust boundaries explicit, audits local, and
-keeps both protocols simple.
+A bridge joins the two. It is a participant of type `service` that stands for
+the partner in the team's workspace, and speaks CHAP on one side and A2A on
+the other. Each workspace's evidence chain remains authoritative within its
+organisation, and the bridge's citations join the evidence across
+organisations. A coordinator can also act as an A2A agent itself (§8).
 
 ---
 
@@ -35,28 +31,26 @@ keeps both protocols simple.
 └────────────────────────────────┘         └────────────────────────────────┘
 ```
 
-A request to "delegate this task to a peer at another organisation":
+A task goes to a peer at another organisation and comes back in four steps:
 
-1. The local human or agent emits a normal `task.create` to
-   `service:bridge@example.org`.
-2. The bridge takes the task in progress, translates it into an A2A
-   request, and sends it over A2A to the peer organisation.
-3. The peer organisation does whatever it does, internally, that
-   workspace handles the request via its own CHAP flow.
-4. The peer returns an A2A response. The local bridge ingests it,
-   produces a CHAP artefact citing the A2A correlation, and emits
-   `task.complete` locally.
+1. A person or an agent in the local workspace sends a normal `task.create`,
+   assigned to `service:bridge@example.org`.
+2. The bridge moves the task to `in_progress`, translates it into an A2A
+   request and sends that to the peer.
+3. The peer does the work in its usual way. Where it runs CHAP too, its
+   workspace handles the request as a task.
+4. The peer returns an A2A response. From it the bridge makes a CHAP artefact
+   that cites the exchange, and sends `task.complete`.
 
-From the perspective of every other Participant in the local
-workspace, the bridge is just a service agent that happens to be
-slower than usual. The cross-organisation hop is encapsulated.
+To every other participant in the local workspace, the bridge is a service
+that takes longer than most to answer.
 
 ---
 
 ## 2. The bridge participant
 
-The bridge is a Participant of type `service`. Its descriptor declares
-A2A as part of its capabilities:
+The bridge's descriptor names the kind of work it takes and the peer it speaks
+to:
 
 ```json
 {
@@ -82,18 +76,21 @@ A2A as part of its capabilities:
 }
 ```
 
-The bridge's permitted operations are described in the workspace's
-policy. The workspace's `permitted_a2a_peers` list constrains which
-remote endpoints the bridge may contact.
+The workspace's policy says what the bridge may do, and the workspace's
+`permitted_a2a_peers` list says which remote endpoints it may contact (§5).
+Neither coordinator keeps a join's `metadata` on the member, so the bridge
+holds the peer's details in its configuration.
 
 ---
 
 ## 3. Worked example
 
-A document-translation team uses an external partner for languages
-its in-house team doesn't cover. A human delegates a translation
-task to the bridge; the bridge moves the work over A2A; the result
-returns as a CHAP artefact.
+In this illustrative example Liam, on the translation team, delegates a report
+to the bridge. The calls below have the shape that SPECIFICATION.md §4
+describes, which neither coordinator takes. Send them as JSON-RPC 2.0, with
+`workspace` and `from` inside `params` ([`core/SPEC.md`](../core/SPEC.md) §2),
+and give `task.complete` the work as `output` where the example has
+`artefact`.
 
 ### 3.1 Local task.create
 
@@ -129,8 +126,8 @@ returns as a CHAP artefact.
 }
 ```
 
-The Coordinator answers with the minted `task_id`
-(`tsk_01HZBF1R0K3X8M2V4N6P8R0TCB`) in state `created`.
+The coordinator answers with the `task_id` it gave the task,
+`tsk_01HZBF1R0K3X8M2V4N6P8R0TCB`, in state `created`.
 
 ### 3.2 Bridge takes the task (locally) and sends (remotely)
 
@@ -155,9 +152,8 @@ The Coordinator answers with the minted `task_id`
 }
 ```
 
-The bridge immediately makes an A2A request to the partner. The A2A
-specifics are out of scope here; the important detail is the
-**correlation_id** the bridge mints for cross-protocol linkage:
+At once the bridge makes an A2A request to the partner, with a correlation id
+that links the two protocols:
 
 ```
 A2A request:
@@ -165,9 +161,8 @@ A2A request:
   body: { task: 'translation', source: 'en', target: 'ko', doc_uri: '…', deadline: '…' }
 ```
 
-The bridge optionally emits a further CHAP `task.update` notification
-carrying the correlation id, so local observers see that the bridge is
-in flight:
+It may send another `task.update` with the correlation id, so that people
+watching the workspace see that the request is on its way:
 
 ```json
 {
@@ -182,7 +177,7 @@ in flight:
 }
 ```
 
-### 3.3 Bridge receives A2A response, completes locally
+### 3.3 Bridge receives the A2A response and completes locally
 
 ```json
 {
@@ -223,33 +218,28 @@ in flight:
 }
 ```
 
-Liam reviews and approves like any other task. The fact that work
-crossed an organisational boundary is visible (the artefact's
-`citations` carry the A2A correlation) but does not change the local
-control flow.
+Liam reviews and approves the translation as he would any other work, and the
+artefact's `citations` show that it crossed an organisational boundary.
 
 ---
 
 ## 4. Trust and identity
 
-The bridge is the trust anchor. Specifically:
+The bridge is the trust anchor. In the local workspace it signs its CHAP
+messages with a key registered there, and the other participants trust it as
+far as they would trust any service in the workspace. Towards the peer it
+authenticates in the way the peer requires, such as mTLS or OIDC client
+credentials, and the logs on the A2A side cover what crossed the boundary.
 
-- **Locally**, the bridge signs CHAP messages with its own key,
-  registered in the local workspace. Local Participants trust the
-  bridge to the same extent they would trust any service agent in
-  the workspace.
-- **Remotely**, the bridge authenticates to the A2A peer via the
-  peer's required mechanism (mTLS, OIDC client credentials, etc.).
-  The A2A protocol's own audit trail covers the cross-boundary leg.
-- The bridge **does not relay** the peer's signature into the local
-  chain. The local chain attests "the bridge says this came from the
-  peer." Cross-organisation non-repudiation requires the bridge's
-  own attestation plus the A2A peer's own audit log.
+The bridge does not relay the peer's signature into the local chain, so what
+the chain attests is that the bridge says the work came from the peer.
+Non-repudiation across organisations needs the bridge's attestation together
+with the peer's log.
 
-This is the most common workable trust model in practice. Stronger
-guarantees (e.g. relaying the peer's signature) require the peer's
-key to be addressable inside the local workspace, which couples the
-organisations more tightly than most deployments want.
+This is the most common trust model in practice. A stronger guarantee, such as
+relaying the peer's signature, needs the peer's key to be addressable inside
+the local workspace, which couples the organisations more tightly than most
+deployments want.
 
 ---
 
@@ -257,13 +247,17 @@ organisations more tightly than most deployments want.
 
 A conformant Coordinator that hosts a bridge SHOULD:
 
-1. Reject any `task.create` to the bridge whose `params.input` refers
-   to a remote endpoint not in the workspace's
-   `permitted_a2a_peers` list. Error `-32500` (`policy_denied`).
-2. Enforce the bridge's per-task `max_a2a_calls` budget if declared.
-3. Record A2A failures as `task.update` notifications whose progress
-   note carries the `a2a_request_failed` stage, followed by either a
-   retry, a completion citing the failure, or an `abstain.declare`.
+1. Reject a `task.create` to the bridge whose `params.input` refers to a
+   remote endpoint outside the workspace's `permitted_a2a_peers` list, with
+   error `-32500` (`policy_denied`).
+2. Enforce the bridge's `max_a2a_calls` budget for each task, if one is
+   declared.
+3. Record an A2A failure as a `task.update` whose progress note carries the
+   `a2a_request_failed` stage, followed by a retry, by a completion that cites
+   the failure, or by a `task.update` that declines the task.
+
+Neither reference coordinator stores that list, enforces the budget or defines
+`-32500`, so today the bridge has to do the first two itself.
 
 ---
 
@@ -271,10 +265,10 @@ A conformant Coordinator that hosts a bridge SHOULD:
 
 | Scenario                                          | Recommended handling                                            |
 |---------------------------------------------------|-----------------------------------------------------------------|
-| A2A peer unreachable                              | Retry per policy; if exhausted, `abstain.declare` with category `peer_unreachable`. |
-| A2A peer responds with error                      | Emit `task.update` with the error summary; complete with citation including the error hash, or abstain depending on workspace policy. |
-| A2A response received but doesn't match expected schema | Treat as a failure; do not produce an artefact with bad data. |
-| Local workspace closes during in-flight A2A call  | Bridge completes the A2A round-trip but emits the result into a `closed` workspace as a notification; admin replays if needed. |
+| A2A peer unreachable                              | Retry as the policy allows, then decline the task with a `task.update` whose progress note says `peer_unreachable`. |
+| A2A peer responds with an error                   | Send a `task.update` with a summary of the error. Then complete the task and cite the error's hash, or decline it, as the policy says. |
+| A2A response does not match the expected schema   | Treat it as a failure, and do not produce an artefact with bad data. |
+| Local workspace closes while an A2A call is in flight | Complete the A2A exchange and keep the result for an admin to replay if needed, because a closed workspace accepts no calls. (Closing one is not built yet.) |
 
 ---
 
@@ -282,70 +276,70 @@ A conformant Coordinator that hosts a bridge SHOULD:
 
 | Question                                                            | Answer                                |
 |---------------------------------------------------------------------|---------------------------------------|
-| Do A2A messages cross the CHAP wire?                                 | No.                                   |
+| Do A2A messages cross the CHAP wire?                                | No.                                   |
 | What represents the remote peer locally?                            | A `service:bridge…` participant.      |
-| Where does cross-organisation evidence go?                          | Into CHAP citations + the A2A protocol's own audit log. |
-| Can a local-only auditor see what happened across the boundary?     | They see *that* it happened, with hashes; bodies require A2A audit access. |
+| Where does cross-organisation evidence go?                          | Into CHAP citations and the logs on the A2A side. |
+| Can a local-only auditor see what happened across the boundary?     | They see that it happened, with hashes. The bodies are in the A2A logs, and on the local log too if the wrap helper wrote the task (§8). |
 | Do both workspaces share an evidence chain?                         | No. Each workspace's chain is local.  |
-| What does the local chain commit about the remote work?             | The correlation_id, the input/output hashes, and the bridge's signature. |
+| What does the local chain commit about the remote work?             | The correlation id, the input and output hashes, and the bridge's signature where calls are signed. |
 
-For the wire-level details, see [`SPECIFICATION.md`](../SPECIFICATION.md)
-§16.2.
+[`SPECIFICATION.md`](../SPECIFICATION.md) §16.2 gives the details on the wire.
 
 ---
 
 ## 8. Code
 
-The patterns above describe the **semantic** integration: how an A2A
-exchange shows up in a CHAP audit trail. CHAP ships a
-**transport** integration that goes the other way too: a CHAP
-Coordinator can present itself **as** an A2A agent, so any
-A2A-aware orchestrator (Azure AI Foundry, Amazon Bedrock AgentCore,
-Google ADK, custom multi-agent systems) can register it by URL,
-discover its skills, and delegate work to it.
+CHAP also ships a connection that runs the other way. A coordinator can
+present itself as an A2A agent. Any orchestrator that speaks A2A, such as
+Azure AI Foundry, Amazon Bedrock AgentCore, Google ADK or a multi-agent system
+you built, can then register it by URL, discover its skills and delegate work
+to it.
 
 ### What ships
 
-- `packages/coordinator-a2a/`. TypeScript adapter (`@brightbeamai/chap-coordinator-a2a`),
-  on the official `@a2a-js/sdk` 1.x (A2A spec **1.0**), and `chapA2aGuard`,
-  the checks a server on the user's machine makes before its routes.
-- `chap_coordinator.transports.a2a_server`. Python adapter, installable
-  via `pip install chap-coordinator[a2a]`, on the official `a2a-sdk` 1.x
-  (A2A spec **1.0**). `chap_coordinator.transports.a2a_app` builds the
-  server as an ASGI app behind the same checks, and
-  `python -m chap_coordinator.transports.a2a_cli` serves it.
-- `reference/a2a-server-ts/` and `reference/a2a-server-py/`. Runnable
-  HTTP servers using each language's idiomatic web framework
-  (Express, Starlette).
-- Inward wrap helpers in both languages (`wrap_a2a_message_exchange`,
-  `wrapA2aMessageExchange`) implement the bridge-participant pattern
-  in §3 as a library utility.
+- `packages/coordinator-a2a/` is the TypeScript adapter,
+  `@brightbeamai/chap-coordinator-a2a`, on the official `@a2a-js/sdk` 1.x. It
+  includes `chapA2aGuard`, the checks a server on the user's machine makes
+  before its routes.
+- `chap_coordinator.transports.a2a_server` is the Python adapter, on the
+  official `a2a-sdk` 1.x, which `pip install chap-coordinator[a2a]` installs.
+  `chap_coordinator.transports.a2a_app` builds the server as an ASGI app
+  behind the same checks, and `python -m chap_coordinator.transports.a2a_cli`
+  serves it.
+- `reference/a2a-server-ts/` and `reference/a2a-server-py/` are HTTP servers
+  you can run, on Express and Starlette.
+- `wrapA2aMessageExchange` in TypeScript and `wrap_a2a_message_exchange` in
+  Python record a finished exchange as a task that the bridge creates and
+  completes. The citation is of kind `a2a_exchange`, with `remote_agent`,
+  `sent_hash` and `received_hash` and no correlation id, and both messages go
+  on the log.
 
-### A2A 1.0, and 0.3 clients
+### A2A 1.0 and 0.3 clients
 
-Both adapters implement **A2A 1.0**: JSON-RPC methods in PascalCase
-(`SendMessage`, `GetTask`), parts as `{data, mediaType}`, and task states
-named `TASK_STATE_*`. Both cards list the JSON-RPC endpoint twice, at
-protocol version 1.0 and at 0.3, and both servers turn on their SDK's v0.3
-compatibility (`legacyCompat` in TypeScript, `enable_v0_3_compat` in
-Python), so a client still on A2A 0.3 reads the card in its 0.3 shape and
-calls `message/send` at the same URL. A server that leaves the
+Both adapters implement A2A 1.0, with JSON-RPC methods in PascalCase
+(`SendMessage`, `GetTask`), parts as `{data, mediaType}` and task states named
+`TASK_STATE_*`. A client still on A2A 0.3 can use them too. Both cards list
+the JSON-RPC endpoint twice, at protocol version 1.0 and at 0.3, and both
+servers turn on their SDK's v0.3 compatibility (`legacyCompat` in TypeScript,
+`enable_v0_3_compat` in Python). The older client then reads the card in its
+0.3 shape and calls `message/send` at the same URL. A server that leaves the
 compatibility off builds its card with `legacyCompat: false`
 (`legacy_compat=False`), so the card lists the 1.0 interface alone. Every
 input and output mode is `application/json`.
 
-A data part travels as a protobuf `Value` in both 1.x SDKs, and a `Value`
-holds every number as a double. Both servers send whole numbers as JSON
-integers, `"seq": 0` and `"chap_error": -32602`, as CHAP writes them. A
-client built on the Python `a2a-sdk` parses them into doubles again and
-reads `0.0` and `-32602.0`: compare them as numbers, or take `int()` of a
-field that holds a count or a code.
+Numbers need care in a Python client. Both 1.x SDKs carry a data part as a
+protobuf `Value`, which holds every number as a double. The servers send whole
+numbers as JSON integers, such as `"seq": 0` and `"chap_error": -32602`, as
+CHAP writes them, but a client built on the Python `a2a-sdk` parses them into
+doubles again and reads `0.0` and `-32602.0`. Compare them as numbers, or take
+`int()` of a field that holds a count or a code.
 
 ### What gets exposed
 
 Each CHAP method the server offers appears as an `AgentSkill` on the Agent
-Card with id `chap.<method>`. The skill names match the MCP adapter's tool
-names, so callers fluent in one are fluent in the other:
+Card, with the id `chap.<method>`. The ids match the MCP adapter's tool names,
+and [`CHAP-with-MCP.md`](./CHAP-with-MCP.md#what-gets-exposed) §10 lists them
+all:
 
 ```
 chap.workspace.create        chap.review.request
@@ -355,70 +349,71 @@ chap.task.create             chap.decide.override
 ...
 ```
 
-(Every method is listed in `CHAP-with-MCP.md` §10.)
+By default the card lists the agent's skills and the executor runs them. They
+are the `AGENT_MCP_TOOLS` set that the MCP commands offer an assistant, which
+covers the agent's work and leaves out the workspace, membership and control
+methods and the choice of who reviews. To offer every method, set
+`skillFilter: () => true` (`skill_filter=lambda _name: True`) on the card and
+the executor, or start a reference server or the Python command with
+`--skills all`.
 
-By default the card lists, and the executor runs, the agent's skills: the
-`AGENT_MCP_TOOLS` set the MCP commands offer an assistant, which covers the
-agent's own work and leaves out workspace, membership and control methods
-and the choice of who reviews. `skillFilter: () => true` (`skill_filter=
-lambda _name: True`) on both offers every method, and so does `--skills
-all` on the reference servers and the Python command.
+An A2A message carries the CHAP params in a data part. Its skill id, which
+says which method to call, goes in `message.metadata.skill`, where
+orchestrators usually put it, or in `skill` in the first data part. The server
+looks in the metadata first.
 
-A2A messages carry the CHAP params in a data part. The skill id
-identifies which CHAP method to dispatch, looked up in this order:
-`message.metadata.skill` first, then `skill` in the first data part.
-Either is acceptable; orchestrators typically populate the metadata path.
-
-An answer is an agent message whose data part is the call's result. A
-call CHAP refuses is a failure in A2A's terms: a task in
-`TASK_STATE_REJECTED`, or `TASK_STATE_FAILED` when the coordinator could
-not complete it, whose status message carries the CHAP error as
-`{chap_error, message, data?}`. An orchestrator that reads only A2A
-states sees the failure; one that reads CHAP codes has them. A refusal is
-final the moment it is made, so the servers keep refusals in a
-`ChapTaskStore`: the 1,000 most recent, each without the request it
-refused, which GetTask still answers for and memory cannot grow past.
+An answer is an agent message whose data part is the call's result. When CHAP
+refuses a call, the answer is a task in `TASK_STATE_REJECTED`, or in
+`TASK_STATE_FAILED` when the coordinator could not complete the call. The
+task's status message carries the CHAP error as
+`{chap_error, message, data?}`, so an orchestrator that reads only A2A states
+sees the failure, and one that reads CHAP codes has them. Both servers keep
+the 1,000 most recent refusals in a `ChapTaskStore`, each without the request
+it refused, so GetTask can still answer for them and memory stays bounded.
 
 ### Who the server acts as
 
-An A2A message carries no signature, so an executor that lets each call
-name its own `from` lets any caller act as anyone, a person included.
-Both executors take `participant`, as the MCP servers do: `from` is filled
-in on every call, and a call naming anyone else is refused with `-32011`.
-The reference servers and the Python command act as
-`agent:orchestrator@local` unless `CHAP_PARTICIPANT`, or `--as` for the
-TypeScript server and the Python command, names another, and refuse a
-`human:` participant: a person decides in a desk, never through an
-orchestrator. The libraries refuse a `human:` participant too. They offer
-the agent's skills unless `--skills all` is given, so by default the
-orchestrator cannot open workspaces, change who is in them or request
-reviews; `skillFilter` (`skill_filter=`) sets the skills, on the card and
-in the executor alike.
+An A2A message carries no signature. When each call names its `from`, as it
+does by default in the libraries, any caller can act as anyone, a person
+included. Both executors take `participant`, as the MCP servers do. They then
+fill in `from` on every call and refuse a call that names anyone else with
+`-32011`. The reference servers and the Python command act as
+`agent:orchestrator@local`, unless `CHAP_PARTICIPANT` names another or, for
+the TypeScript server and the Python command, `--as` does. They offer the
+agent's skills, so by default the orchestrator cannot open workspaces, change
+who is in them or request reviews.
+
+A person decides at a desk, so the servers and the libraries refuse a `human:`
+participant. A2A itself is trying an [experimental
+extension](https://github.com/a2aproject/experimental-ext-elicitation) for
+requests to people. CHAP's reviews and questions are requests of that kind
+with a recorded decision, and [milestone 0.7](../ROADMAP.md#where-chap-fits)
+maps them to it.
 
 ### What a local server checks
 
-A browser sends a request to a loopback address from any page, so an A2A
-server on the user's machine makes the create-chap-app servers' checks
-before its routes: a `Host` that is not one of its names is refused with
-421, which defeats DNS rebinding; an `Origin` naming another site with 403;
-a POST that is not `application/json` with 415, which stops a page's
-cross-site `fetch` with a `text/plain` body; a body over 1,114,112 bytes
-with 413 before the rest is read; and a body that nests deeper than 32
-levels with 400, before a parser deeper in runs out of stack. Each refusal
-is a short JSON body.
-A fault inside the coordinator or the server reaches the client as a
-failure without its detail, which stays in the server's log, so no stack
-trace, path or exception text crosses the wire; a malformed A2A request is
-answered with the SDK's own account of what is wrong with it.
+Any page in a browser can send a request to a loopback address, so an A2A
+server on the user's machine checks each request before its routes, as the
+create-chap-app servers do. It refuses a `Host` that is not one of its names
+with 421, which defeats DNS rebinding, and an `Origin` that names another site
+with 403. A POST that is not `application/json` gets 415, which stops a page's
+cross-site `fetch` with a `text/plain` body. A body over 1,114,112 bytes gets
+413 before the rest is read, and a body that nests deeper than 32 levels gets
+400 before a parser deeper in runs out of stack. Each refusal is a short JSON
+body.
 
-None of this authenticates a caller: any local process can call the server,
-as its one participant. A2A's security schemes, declared on the card and
-enforced at the transport, are how a deployment names its callers.
+After a fault inside the coordinator or the server, the client learns that the
+call failed and the detail stays in the server's log, so no stack trace, path
+or exception text crosses the wire. A malformed A2A request is answered with
+the SDK's account of what is wrong with it.
+
+None of this authenticates a caller, so any local process can call the server
+as its one participant. A deployment names its callers through A2A's security
+schemes, which the card declares and the transport enforces.
 
 ### Quickstart
 
-Start either reference server, or the Python command, then point an A2A
-client at its agent-card URL:
+Start either reference server or the Python command:
 
 ```bash
 # TypeScript, from reference/a2a-server-ts in a clone, after npm install and npm run build at its root
@@ -428,20 +423,18 @@ python3 reference/a2a-server-py/server.py --port 9090
 python -m chap_coordinator.transports.a2a_cli --port 9090 --db ~/chap-a2a.db
 ```
 
-Each offers the agent's skills; add `--skills all` for every method.
+Each offers the agent's skills, and `--skills all` offers every method. Then
+point an A2A client at the agent card:
 
 ```bash
 curl http://localhost:9090/.well-known/agent-card.json
 ```
 
-A worked walkthrough is at
-[`examples/drive-chap-from-an-a2a-orchestrator.md`](../examples/drive-chap-from-an-a2a-orchestrator.md).
+[`examples/drive-chap-from-an-a2a-orchestrator.md`](../examples/drive-chap-from-an-a2a-orchestrator.md)
+is a worked walkthrough.
 
 ### Composition
 
-The transport adapter and the bridge-participant pattern are
-complementary, not exclusive. An orchestrator can drive a CHAP
-workspace via the adapter (this section), and that workspace can in
-turn cite A2A exchanges it makes with *other* peers via the
-citation pattern in §2 above. Same A2A wire format underneath, two
-different roles for it.
+The adapter and the bridge can be used together. While an orchestrator drives
+a workspace through the adapter, that workspace can cite the exchanges its
+bridge has with other peers, as §3 shows.

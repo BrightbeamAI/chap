@@ -5,13 +5,11 @@ body:
   - type: markdown
     attributes:
       value: |
-        This is the highest-value report we get. A spec that disagrees with the
-        implementations means anyone building from it produces something the
-        references reject.
+        When the specification disagrees with the implementations, anyone who builds
+        from it sends calls the references refuse. Tell us where that happens.
 
-        Security-sensitive findings do not belong here. See
-        [SECURITY.md](https://github.com/BrightbeamAI/chap/blob/main/SECURITY.md)
-        and use private vulnerability reporting.
+        Report a security problem in private, as
+        [SECURITY.md](https://github.com/BrightbeamAI/chap/blob/main/SECURITY.md) describes.
   - type: input
     id: location
     attributes:

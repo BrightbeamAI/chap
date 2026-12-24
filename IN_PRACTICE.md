@@ -1,23 +1,25 @@
 # CHAP in practice
 
-Twelve situations where teams reach for the protocol. They run from one person on a side project up to GMP-regulated manufacturing. They are not meant to be exhaustive. They are meant to be recognisable. If one of them describes your week, the rest of the repo will make more sense.
+These twelve situations show where teams reach for CHAP, from one person on a side project to manufacturing regulated under good manufacturing practice (GMP). The people, companies and figures in them are illustrative. If one of them looks like your week, start there.
 
-A note on scope before the cases. CHAP defines what gets recorded and how it links together. It does not pick your model, write your prompts, design your routing rules, interpret your regulator, or decide whether a particular human review was substantively good enough. Each case below describes what CHAP contributes; the substantive work above it remains yours.
+CHAP defines what is recorded and how the records link together. You still pick the model, write the prompts, design the routing rules, interpret what your regulator asks, and judge whether a person's review was good enough.
 
-The code samples call a coordinator in process, through the `@brightbeamai/chap-coordinator` Node package or the Python `chap-coordinator` package. Over HTTP the envelopes are the same, and the reference servers send `application/json`, so any HTTP client works. `audit.read` filters on `method`, `from`, `task_id` and `outcome`; filter anything else client-side. Entries hold `seq`, `arrived`, and either `envelope` for an accepted call or, from 0.3.0, `request` and `outcome` for a refusal, plus `prev_hash` when the chain is on.
+The code samples call a coordinator in process, through the `@brightbeamai/chap-coordinator` package for Node.js or the `chap-coordinator` package for Python. The envelopes are the same over HTTP, and the reference servers send `application/json`, so any HTTP client works. The ids in the samples are short so that they are easy to read. A coordinator makes task ids such as `tsk_01HZ9YWQ7K3X8M2V4N6P8R0T2A`.
+
+`audit.read` filters on `method`, `from`, `task_id` and `outcome`, and your code filters on anything else. Every entry holds `seq` and `arrived`. An accepted call is under `envelope` and, from 0.3.0, a refused one is under `request` with its `outcome`. When the chain is on, the entry also holds `prev_hash`.
 
 ## Contents
 
 Small teams:
-1. [The solo dev who can't remember what they overrode](#1-the-solo-dev-who-cant-remember-what-they-overrode)
+1. [The solo dev who cannot remember what they overrode](#1-the-solo-dev-who-cannot-remember-what-they-overrode)
 2. [Marketing copy with one drafter and one editor](#2-marketing-copy-with-one-drafter-and-one-editor)
 3. [The indie founder, the inbox, and the angry customer](#3-the-indie-founder-the-inbox-and-the-angry-customer)
 
 Mid-size teams:
 4. [Support ops at 03:00](#4-support-ops-at-0300)
-5. [Sixty engineers and a code-review bot they don't trust the same way](#5-sixty-engineers-and-a-code-review-bot-they-dont-trust-the-same-way)
+5. [Sixty engineers and a code-review bot they do not trust the same way](#5-sixty-engineers-and-a-code-review-bot-they-do-not-trust-the-same-way)
 6. [A junior, a partner, and a contract that ships tonight](#6-a-junior-a-partner-and-a-contract-that-ships-tonight)
-7. [Trust and Safety, three auditors, one queue](#7-trust-and-safety-three-auditors-one-queue)
+7. [A Trust and Safety queue that answers to three auditors](#7-a-trust-and-safety-queue-that-answers-to-three-auditors)
 8. [The creative shop and the client who "never approved that"](#8-the-creative-shop-and-the-client-who-never-approved-that)
 9. [The internal Q&A bot that keeps getting the same thing wrong](#9-the-internal-qa-bot-that-keeps-getting-the-same-thing-wrong)
 
@@ -28,16 +30,16 @@ Regulated and enterprise:
 
 ---
 
-## 1. The solo dev who can't remember what they overrode
+## 1. The solo dev who cannot remember what they overrode
 
-You ship to GitHub. Cursor reviews every PR. You accept most of its suggestions, reject some, rewrite a few. Three months in you have a vague sense that the bot is "pretty good" but couldn't tell a friend which specific things it gets wrong.
+You ship to GitHub, and Cursor reviews every pull request. You accept most of its suggestions, reject some and rewrite a few. Three months in you have a vague sense that the bot is "pretty good", but you could not tell a friend which things it gets wrong.
 
-Run a coordinator on your laptop with SQLite under the hood. The cheapest possible setup is a few lines of Node:
+Run a coordinator on your laptop, with SQLite underneath. The smallest setup is a few lines of Node.js.
 
 ```ts
 import { Coordinator } from "@brightbeamai/chap-coordinator";
-
 import { SqliteStore } from "@brightbeamai/chap-coordinator/storage/sqlite";
+
 const coord = new Coordinator({ store: new SqliteStore("./chap.db") });
 coord.dispatch({
   jsonrpc: "2.0", id: "init",
@@ -49,9 +51,14 @@ coord.dispatch({
   method: "participant.join",
   params: { workspace: "wsp_my_reviews", from: "human:me@local", type: "human", role: "owner" }
 });
+coord.dispatch({
+  jsonrpc: "2.0", id: "j2",
+  method: "participant.join",
+  params: { workspace: "wsp_my_reviews", from: "agent:cursor@local", type: "agent", role: "reviewer" }
+});
 ```
 
-Wire it into your PR script. When Cursor produces a review, record it as a task's output and open a review on it, as the [90-second tour](./docs/tour.md) does:
+Then call the coordinator from the script that handles your pull requests. When Cursor produces a review, record it as the output of a task that Cursor's agent did, and open a CHAP review on that output, as the [90-second tour](./docs/tour.md) does. The agent sends these calls because whoever does the work cannot also approve it.
 
 ```ts
 const created = coord.dispatch({
@@ -61,7 +68,7 @@ const created = coord.dispatch({
     workspace: "wsp_my_reviews",
     from: "human:me@local",
     kind: "code_review",
-    assignee: "human:me@local",
+    assignee: "agent:cursor@local",
     input: { pr_id: "PR-482" }
   }
 });
@@ -72,7 +79,7 @@ coord.dispatch({
   method: "task.complete",
   params: {
     workspace: "wsp_my_reviews",
-    from: "human:me@local",
+    from: "agent:cursor@local",
     task_id: taskId,
     output: cursorReview  // whatever Cursor returned
   }
@@ -83,7 +90,7 @@ coord.dispatch({
   method: "review.request",
   params: {
     workspace: "wsp_my_reviews",
-    from: "human:me@local",
+    from: "agent:cursor@local",
     task_id: taskId,
     artefact: cursorReview,
     to: "human:me@local"
@@ -91,7 +98,7 @@ coord.dispatch({
 });
 ```
 
-When you reject the review, that becomes a `decide.reject` with a comment and tags. When you edit before merging, that becomes a `decide.override` with the diff and a one-line rationale:
+When you reject what Cursor wrote, your script sends a `decide.reject` with a comment and tags. When you edit it before merging, your script sends a `decide.override` with the diff and a one-line rationale.
 
 ```json
 {
@@ -106,37 +113,38 @@ When you reject the review, that becomes a `decide.reject` with a comment and ta
       { "op": "replace", "path": "/comments/0/severity",
         "value": "info" }
     ],
-    "rationale": "Bot flags unused parameter on every event handler. False positive in this codebase: handlers conform to a framework signature.",
+    "rationale": "The bot flags an unused parameter on every event handler. Our handlers follow a framework signature, so this is a false positive.",
     "tags": ["false-positive", "framework-pattern-misread"]
   }
 }
 ```
 
-Two months in you run the override analyser:
+Two months in, you run the override analyser.
 
 ```bash
 $ npx tsx reference/core-plus-review/analyze-overrides.ts --db ./chap.db wsp_my_reviews
 
-Override Learning Report (wsp_my_reviews)
-=========================================
-Total overrides: 47
+  Override report for wsp_my_reviews
 
-By tag:
-  false-positive             ████████████████  31  (66.0%)
-  framework-pattern-misread  ███████████       22  (46.8%)
-  cosmetic-pref              ████              8   (17.0%)
-  ...
+Total overrides:  47
+
+┌─ Tag frequency ───────────────────────────────────────────┐
+│  false-positive            ██████████████████  31 (66.0%)
+│  framework-pattern-misread █████████████·····  22 (46.8%)
+│  cosmetic-pref             █████·············   8 (17.0%)
+└──────────────────────────────────────────────────────────┘
+...
 ```
 
-The next prompt revision you ship for Cursor is no longer a guess. It cites the framework pattern by name.
+Your next prompt for Cursor can name the framework pattern that the bot keeps misreading.
 
 ## 2. Marketing copy with one drafter and one editor
 
-Two-person marketing function at an early-stage company. One writes the long form. One edits and approves. They have added an agent that takes the client brief and produces a first draft. The drafter refines, the editor signs off, the copy ships.
+At an early-stage company one person drafts the long copy, and another edits and approves it. They have added an agent that turns the client's brief into a first draft, which the drafter refines and the editor signs off before it ships.
 
-The agent is fine. Some weeks it is better than fine. But the editor keeps making the same kinds of edits, softening corporate openers, swapping passive constructions, killing one cliché in particular, and the team retunes the agent prompt every Friday based on what they remember from the week.
+The agent's drafts are fine, and some weeks better than fine. The editor still makes the same kinds of edit, softening corporate openers, turning passive sentences round and cutting one cliché in particular. Every Friday the team retunes the agent's prompt from what they remember of the week.
 
-With Core and `review/1.0`, every brief is a task. The agent's first draft is an artefact. Each editor revision becomes an override with tags the editor picks from a short list. The shape:
+With Core and `review/1.0`, every brief is a task and the agent's first draft is an artefact. Each revision the editor makes is an override, with tags picked from a short list.
 
 ```json
 {
@@ -157,19 +165,19 @@ With Core and `review/1.0`, every brief is a task. The agent's first draft is an
 }
 ```
 
-The tag list is a short controlled vocabulary the team agrees on. The point is not to capture every nuance, just enough that a query against the audit log shows you what you've been doing.
+The team agrees on the tags. A few are enough for a query on the audit log to show what the editor keeps changing.
 
-After two months of normal work, the tag histogram shows `opener-rewritten` at 62 percent. The next prompt revision bans three specific opener patterns by name. The cliché count drops next month and the team can see it drop instead of just guessing.
+After two months of normal work, the tag histogram shows `opener-rewritten` at 62 percent. The next prompt bans three opener patterns by name, and a month later the team can see in the log that the cliché count has dropped.
 
-The `modes/1.0` profile is useful here too. The agent stays in `trial` (every output reviewed) until the tag distribution looks stable, then moves to `production` where the editor only spot-checks. The promotion is a conscious moment, not a drift.
+`modes/1.0` is useful here too. The agent works in `trial`, where every output is reviewed, until the spread of tags looks stable. When it does, the team decides to move the agent to `production`, where the editor checks a sample.
 
 ## 3. The indie founder, the inbox, and the angry customer
 
-You run a small SaaS. Support volume crossed the threshold where you couldn't read every ticket, so you put a triage agent in front of the inbox: it drafts a response, you approve, edit, or escalate. The plumbing is a webhook, the OpenAI API, and Linear.
+You run a small SaaS company. Support grew until you could not read every ticket, so you put a triage agent in front of the inbox. It drafts a response, and you approve, edit or escalate it. The plumbing is a webhook, the OpenAI API and Linear.
 
-Six weeks in, a customer files a chargeback citing a refund policy they say your bot got wrong. You can find the customer's original email and your final reply. The bot's draft is in OpenAI logs somewhere, but only for thirty days, and you've also rotated keys since. Your reasoning for accepting the draft is in nobody's head except your own, and you are not entirely sure about it.
+Six weeks in, a customer files a chargeback over a refund policy that they say your bot got wrong. You can find the customer's email and your final reply. OpenAI kept the bot's draft in its logs for thirty days, and you have rotated your keys since. You never wrote down why you accepted the draft, and you are not entirely sure you remember.
 
-This is where the log pays for itself before you grow. Every ticket runs through a CHAP coordinator. The bot's draft, your approval or edit, and the final response all become entries on the log, and with the hash chain switched on each entry carries a `prev_hash` linking it to the one before. When the chargeback hits you call:
+With CHAP, every ticket runs through a coordinator. The bot's draft, your approval or edit, and the final response are entries in the log, and with the hash chain on, each carries a `prev_hash` that links it to the one before. When the chargeback arrives, you read the entries for that ticket.
 
 ```ts
 const audit = await coord.dispatch({
@@ -191,17 +199,17 @@ for (const entry of audit.result.entries) {
 }
 ```
 
-The output is the whole story in chronological order: the agent's draft, your approval, the final outbound. Looking back, you can also see that you have approved seven other tickets where the bot quoted the same wrong policy. You fix the agent's retrieval to actually consult the policy doc. The eighth ticket is correct.
+The output shows the agent's draft, your approval and the final reply, in the order they happened. The log also shows that you approved six other tickets where the bot quoted the same wrong policy. You change the agent's retrieval so that it consults the policy document, and the next ticket is correct.
 
-Six months later, you hire a contractor. `workspace.describe` lists the members and profiles, and holds the routing policy's URI (`routing_policy_uri`); the rest of your policy lives with your deployment. The override patterns are visible in the audit log. Onboarding means reading the log; nobody has to read your mind.
+Six months later you hire a contractor. `workspace.describe` lists the members and profiles and gives the routing policy's URI (`routing_policy_uri`), and the rest of your policy lives with your deployment. The contractor learns how you work from the audit log, which shows what you keep overriding.
 
 ## 4. Support ops at 03:00
 
-Mid-size SaaS, around forty support agents across three time zones. Tier-1 humans clear the queue with AI-drafted responses. Tier-2 specialists handle escalations. A senior reviewer gate-keeps any refund over $500. The team uses Zendesk for tickets, Slack for everything else, and an in-house drafting agent.
+A mid-size SaaS company has around forty support staff across three time zones. Tier-1 staff clear the queue with responses that an AI agent has drafted, tier-2 specialists handle escalations, and a senior reviewer approves any refund over $500. The team uses Zendesk for tickets, Slack for everything else, and a drafting agent built in house.
 
-It is 03:00 in EMEA. A shift lead is taking over from the APAC team. They open Slack and find a 200-message thread with overnight context, several updates that scrolled past midnight, and a note pinned at the top that says "see Linear for blockers." They open Linear. The blocker tickets reference Zendesk tickets they need to look up. By the time they have the picture, twenty minutes have passed and they still don't know which of the overnight refunds were approved against the new policy that went live yesterday afternoon.
+At 03:00 in EMEA a shift lead takes over from the APAC team. Slack holds a 200-message thread about the night, with updates that have scrolled out of sight and a pinned message that says "see Linear for blockers". The blockers in Linear refer to Zendesk tickets, which the lead has to look up. After twenty minutes the lead has the picture, but still does not know which overnight refunds were approved against the policy that went live yesterday afternoon.
 
-With CHAP, the APAC shift lead's last act is one envelope:
+In CHAP, the APAC lead's last act of the shift is one envelope.
 
 ```json
 {
@@ -216,12 +224,12 @@ With CHAP, the APAC shift lead's last act is one envelope:
       { "task_id": "tsk_ticket_8847" },
       { "task_id": "tsk_ticket_8903" }
     ],
-    "summary": "8821: awaiting customer reply, no action needed. 8847: escalated to legal review around 23:00, they're on it. 8903: agent v2.4 drafted but quoted yesterday's shipping policy, do not approve as-is. We logged the wrong-policy-quoted tag three times in the last shift, looks like the agent hasn't picked up the policy refresh. Pinged eng."
+    "summary": "8821 waits for the customer and needs nothing from you. 8847 went to legal at about 23:00 and they have it. Do not approve 8903 as it stands, because agent v2.4 quoted yesterday's shipping policy. We used the wrong-policy-quoted tag three times this shift, so I think the agent has not picked up the new policy. Engineering knows."
   }
 }
 ```
 
-The EMEA lead picks up the queue. They read the handoff and start work:
+The EMEA lead reads the handoff and starts work.
 
 ```ts
 const shiftStart = "2026-05-17T02:00:00.000Z";  // ISO 8601, compared as text
@@ -261,17 +269,15 @@ for (const p of proposals.result.entries) {
 }
 ```
 
-The three tasks change ownership when the EMEA lead accepts. The note is permanent. It doesn't scroll and it doesn't expire: it sits in the audit log, in the `handoff.propose` entry that lists those task ids. The lead picks up the queue and knows exactly which ticket to leave alone, which to chase eng on, and which is fine.
+When the EMEA lead accepts, the coordinator reassigns all three tasks. The note stays in the audit log, in the `handoff.propose` entry that lists the task ids, where it cannot scroll away or expire. The lead knows which ticket to leave alone, which one to chase engineering about, and which one is fine.
 
-The wider picture: `routing/1.0` decides which tickets need senior eyes based on refund size and risk tier. `deliberation/1.0` puts refunds over $2000 to a two-reviewer vote. `whisper/1.0` lets the agent ask a tier-1 "refund or replacement?" mid-draft rather than guessing. None of this is exotic. Most teams already have the routing, the deliberation, and the clarifying questions, just spread across four UIs and one Slack channel. Having them in one chain is the difference between investigating a complaint in thirty seconds and investigating one in ten minutes.
+Three more profiles suit this team. `routing/1.0` uses the size of the refund and the risk tier to decide which tickets need senior eyes. `deliberation/1.0` puts a refund over $2000 to a vote of two reviewers. `whisper/1.0` lets the agent stop mid-draft and ask a tier-1 colleague "refund or replacement?". Most teams already do all this, across four tools and one Slack channel. In one log, a complaint that took ten minutes to investigate takes thirty seconds.
 
-## 5. Sixty engineers and a code-review bot they don't trust the same way
+## 5. Sixty engineers and a code-review bot they do not trust the same way
 
-Series B startup. Sixty engineers, four squads, an AI code-review bot reviewing every PR (Greptile, Cursor's review feature, or something in-house). Squad A loves it. Squad B has it muted. The security squad asks a reasonable question one Wednesday: *did the bot ever flag a real security issue that we dismissed?*
+A Series B startup has sixty engineers in four squads, and an AI bot (Greptile, Cursor's review feature or something in-house) reviews every pull request. Squad A loves it, and Squad B has muted it. One Wednesday the security squad asks whether the bot ever flagged a real security issue that somebody dismissed. Nobody can say, because a dismissal leaves no trace.
 
-There is no answer. Dismissals don't leave a trace.
-
-CHAP turns dismissals into first-class events. A reject carries a comment and tags:
+With CHAP a dismissal is a `decide.reject`, which carries a comment and tags.
 
 ```json
 {
@@ -286,7 +292,7 @@ CHAP turns dismissals into first-class events. A reject carries a comment and ta
 }
 ```
 
-The security squad runs a quarterly audit query. In TypeScript:
+Once a quarter the security squad queries the log, here in TypeScript.
 
 ```ts
 const dismissals = coord.dispatch({
@@ -312,15 +318,15 @@ console.log(byTag);
 // { 'false-positive': 28, 'accepted-risk-tracked-in-jira': 3, ... }
 ```
 
-Two profiles do most of the work here. Under `audit-scitt/1.0`, calling `audit.submit_to_scitt` hands a statement for each entry to a transparency service the deployment connects: the security team can check dismissal history without write access to engineering's tooling, which sidesteps the political problem entirely. `modes/1.0` keeps security-sensitive work in `trial`, where every task is reviewed, while everything else runs in `production`.
+Two profiles do most of the work. Under `audit-scitt/1.0`, a call to `audit.submit_to_scitt` hands a statement for each entry to a transparency service that the deployment connects. The security squad can then check the history of dismissals without asking engineering for write access to its tools. Under `modes/1.0`, security-sensitive work stays in `trial`, where every task is reviewed, and everything else runs in `production`.
 
-Quarterly review: 4,212 security-flagged comments, 31 dismissals, 28 tagged `false-positive`, 3 tagged `accepted-risk-tracked-in-jira`. The security team has evidence for their own audit. The bot's prompts get tuned for the false-positive patterns. Squad B starts using the bot again because it is getting noticeably better.
+One quarter's review counts 4,212 comments flagged for security and 31 dismissals, 28 of them tagged `false-positive` and 3 tagged `accepted-risk-tracked-in-jira`. The security squad has evidence for its audit. The bot's prompts are tuned against the false positives, and Squad B starts using the bot again because it is getting noticeably better.
 
 ## 6. A junior, a partner, and a contract that ships tonight
 
-In-house legal team at a mid-size company, or a small firm, either works. Junior associate runs first-pass review on an MSA with an AI assistant. The assistant flags clauses against the firm's template, suggests adjustments, and the junior approves a redlined version. For non-standard terms, the file goes to a partner.
+A junior associate, at a small law firm or in a company's legal team, does the first review of a master services agreement (MSA) with an AI assistant. The assistant flags clauses against the firm's template and suggests adjustments, and the junior approves a redlined version. Non-standard terms go to a partner.
 
-It is 18:00 on a Tuesday. The MSA needs to ship by 21:00. The junior approves what looks like a standard liability cap. The partner, reviewing at 19:30, catches it. Acme Corp is a Tier-A client, and Tier-A clients have a non-negotiable cap structure the junior didn't recognise. The partner rewrites the clause:
+At 18:00 on a Tuesday, with the MSA due out by 21:00, the junior approves what looks like a standard liability cap. The partner catches it in review at 19:30. Acme Corp is a Tier-A client, and Tier-A clients have a cap structure that is not negotiable, which the junior did not recognise. The partner rewrites the clause.
 
 ```json
 {
@@ -344,7 +350,7 @@ It is 18:00 on a Tuesday. The MSA needs to ship by 21:00. The junior approves wh
 }
 ```
 
-`intent_preserved: false` matters. The partner didn't refine the junior's expression of the same decision: the partner substituted a different decision. Over a quarter, the `junior-escalation-miss` tag count is the firm's actual training signal:
+The override carries `intent_preserved: false` because the partner replaced the junior's decision with a different one. Over a quarter, the count of `junior-escalation-miss` tags shows the firm which juniors need training.
 
 ```ts
 const overrides = coord.dispatch({
@@ -378,17 +384,17 @@ for (const e of misses) {
 }
 ```
 
-The verifiable-credentials profile (`identity-vc/1.0`) is the other piece. The partner's authority to approve a Tier-A modification is a credential, bar admission, firm partnership status, issued by bodies outside the workspace. A verifier the firm supplies checks the credential when the partner calls `participant.join`, and the join entry records the presentation. Decisions carry no credential, so a future reader of the log ties the override to the partner's join entry.
+The partner's right to approve a Tier-A change rests on bar admission and partnership in the firm, which are credentials that bodies outside the workspace issue. Under the verifiable-credentials profile (`identity-vc/1.0`), a verifier the firm supplies checks them when the partner calls `participant.join`, and the join entry records a digest of what was presented. Decisions carry no credential, so a later reader of the log ties the override to the partner's join entry.
 
-## 7. Trust and Safety, three auditors, one queue
+## 7. A Trust and Safety queue that answers to three auditors
 
-Community platform, ten million users, the usual queue: reported content arrives, an AI classifier triages it (hate, harassment, CSAM, violence), human reviewers adjudicate. Decisions are leave-up, take-down, escalate-to-law-enforcement, deplatform-user.
+On a community platform with ten million users, an AI classifier triages each reported post as hate, harassment, child sexual abuse material (CSAM) or violence. A person then decides whether to leave the post up, take it down, escalate it to law enforcement or remove the user from the platform.
 
-The platform answers to three audit demands at once. The EU Digital Services Act and the UK Online Safety Act both require statements of reasons for takedowns and meaningful human review on the harder calls. Law enforcement sends subpoenas asking for specific user histories. Creators appeal takedowns through an internal process that needs the original decision record.
+Three groups ask for the record of those decisions. Regulators, under the EU Digital Services Act (DSA) and the UK Online Safety Act, require statements of reasons for takedowns and meaningful review by a person on the harder calls. Law enforcement sends subpoenas for the histories of particular users. Creators appeal takedowns through an internal process that needs the original decision.
 
-Today, these three demands are served by three logging pipelines that don't quite agree with each other. The DSA pipeline logs the policy citation and the reviewer; the LE pipeline logs the user, the content hash, and the legal hold; the appeals pipeline logs the reviewer's free-text reasoning. Reconciling them when something contentious happens is somebody's full-time job.
+Today three logging pipelines serve them and do not quite agree. The DSA pipeline logs the policy cited and the reviewer, the law enforcement pipeline logs the user, the content hash and the legal hold, and the appeals pipeline logs the reviewer's free-text reasoning. When something contentious happens, reconciling them is somebody's full-time job.
 
-A CHAP workspace replaces those three pipelines with one chain. A takedown decision:
+A CHAP workspace replaces the three pipelines with one log. A takedown decision looks like this.
 
 ```json
 {
@@ -397,15 +403,17 @@ A CHAP workspace replaces those three pipelines with one chain. A takedown decis
     "workspace": "wsp_ts",
     "task_id": "tsk_report_19204821",
     "from": "human:reviewer.j@platform.com",
+    "comment": "Targeted harassment of a named person. It matches s.3.2, and three other accounts reported the same user this week.",
+    "tags": ["harassment", "targeted", "pattern-of-behaviour"],
     "decision": "take-down",
-    "policy_refs": ["community.guidelines.v18#harassment", "DSA.art.16"],
-    "rationale": "Targeted harassment of named individual; pattern matches s.3.2; three other accounts reported same user this week.",
-    "tags": ["harassment", "targeted", "pattern-of-behaviour"]
+    "policy_refs": ["community.guidelines.v18#harassment", "DSA.art.16"]
   }
 }
 ```
 
-Generating the DSA statement of reasons becomes a templating exercise:
+`decide.approve` has no field for the decision or the policies. A coordinator keeps the fields it does not know in the log entry, so the platform adds these two for the readers of its log.
+
+The DSA statement of reasons is then a template filled in from the log.
 
 ```ts
 function generateDSAStatement(taskId: string): string {
@@ -431,25 +439,27 @@ Decision date: ${approval.arrived}
 Classification: ${classification.category}
 Confidence: ${classification.confidence}
 Human review: ${decision.from}
-Reasoning: ${decision.rationale}
+Reasoning: ${decision.comment}
 Appeal: respond within 14 days at ...
 `;
 }
 ```
 
-The subpoena response is the relevant slice of the log. The appeal references the original `decide.approve` as its base. When the regulator audits a quarter later, `audit.read` produces the full log. `audit-scitt/1.0` is load-bearing because regulators want evidence a third party can check: it switches the hash chain on, and `audit.submit_to_scitt` hands a statement for each entry to a transparency service the platform connects, whose receipts a third party can check without trusting the platform. `deliberation/1.0` handles high-stakes calls (deplatforming high-profile users) as a two-reviewer plus supervisor panel. `modes/1.0` rolls out new classifier versions safely (shadow then trial then production).
+The response to a subpoena is the slice of the log that concerns the user, and an appeal refers to the original `decide.approve`. When the regulator audits a quarter later, `audit.read` returns the full log.
+
+Regulators want evidence that a third party can check, so `audit-scitt/1.0` matters most here. It switches the hash chain on, and `audit.submit_to_scitt` hands a statement for each entry to a transparency service that the platform connects, whose receipts a third party can check without trusting the platform. High-stakes calls, such as removing a high-profile user, go to a panel of two reviewers and a supervisor under `deliberation/1.0`. New versions of the classifier come in under `modes/1.0`, in shadow, then trial, then production.
 
 ## 8. The creative shop and the client who "never approved that"
 
-Fifteen-person creative agency. They use AI for first drafts of copy, image generation, video storyboards. Client approval is the gating event. Multiple internal eyes review before anything goes to the client.
+A creative agency of fifteen people uses AI for first drafts of copy, for images and for video storyboards. Several people review each piece before it goes to the client, and nothing goes ahead until the client approves.
 
-Six months later the campaign is running and the client's new CMO is furious. The tagline isn't what they signed off on, they say. They never approved this version.
+Six months later the campaign is running and the client's new chief marketing officer (CMO) is furious. This is not the tagline they signed off, the CMO says, and they never approved this version.
 
-The agency has a Slack thread from May with the original brief. Figma comments from June with the internal revision rounds. An email from July with the version that went to the client. A reply two days later that says "looks great let's go." Nobody can find what exactly the new CMO is referring to, and the email "looks great let's go" was from the CMO's predecessor, who left the company in September.
+The agency has the original brief in a Slack thread from May, the internal revisions in Figma comments from June, and the version that went to the client in an email from July. A reply two days later says "looks great let's go". It came from the CMO's predecessor, who left the company in September, and nobody can find the version the new CMO means.
 
-The relevant CHAP move is `security-signed/1.0` plus `identity-oidc/1.0`. The client approval is signed with an OIDC-bound key. The approval carries `approved_artefact_digest`, the digest of the final artefact, and the coordinator refuses it if the digest does not match the artefact under review. Anyone who holds the client's public key from a source outside the agency can check the signature. The log shows exactly which version was approved, by which named individual, at which time, against which brief.
+Under `security-signed/1.0` and `identity-oidc/1.0`, the client signs the approval with a key bound to their OIDC identity. The approval carries `approved_artefact_digest`, the digest of the final artefact, and the coordinator refuses the approval if that digest does not match the artefact under review. Anyone who holds the client's public key from a source outside the agency can check the signature. The log shows which version was approved, by which named person, when, and against which brief.
 
-The signing flow on the client side, simplified:
+On the client's side, the signing flow looks like this, simplified.
 
 ```ts
 // Client receives a "please approve" link to the review.
@@ -465,7 +475,10 @@ const envelope = {
     workspace: "wsp_agency_acme_q4",
     task_id: "tsk_campaign_q4_launch",
     from: "human:cmo@client.example",
-    approved_artefact_digest: "sha256:7f8e9d0c..."  // JCS SHA-256 of the artefact under review; the coordinator refuses a mismatch
+    ts: new Date().toISOString(),
+    // SHA-256 over the JCS form of the artefact the client saw. The
+    // coordinator refuses the approval if another one is under review.
+    approved_artefact_digest: "sha256:7f8e9d0c..."
   }
 };
 
@@ -478,15 +491,15 @@ await fetch(coordinatorUrl, {
 });
 ```
 
-When the new CMO disputes, you read the log. The signed approval carries the artefact's digest. Change one character of the artefact and its digest no longer matches the one the client signed. The internal-review overrides with tags (`tone`, `imagery`, `factual-correction`, `client-preference`) build a portrait over time of which AI tools give which kinds of work.
+When the new CMO disputes the tagline, the agency reads the log. The signed approval carries the artefact's digest, and if one character of the artefact changes, its digest stops matching the one the client signed. Overrides from the internal reviews carry tags (`tone`, `imagery`, `factual-correction`, `client-preference`), and over time these show which AI tools suit which kinds of work.
 
 ## 9. The internal Q&A bot that keeps getting the same thing wrong
 
-500-person company. Internal RAG-backed Q&A bot answers employee questions about benefits, IT, expense policies, internal tools. Some questions get escalated to subject-matter experts (HR for benefits, IT helpdesk for technical, finance for expenses).
+At a company of 500 people, a Q&A bot answers employees' questions about benefits, IT, expense policies and internal tools, using retrieval over the company's documents (RAG). It answers around 70 percent of them, and escalates the other 30 percent to experts in HR, on the IT helpdesk or in finance.
 
-The bot answers around 70 percent of questions; the other 30 percent get escalated. The SME team has no easy way to feed corrections back into the bot. They answer the employee in email and move on. The bot keeps making the same mistakes. There is no record of which SME validated which answer; new employees re-ask the same questions next quarter.
+The experts have no easy way to feed corrections back into the bot, so they answer the employee by email and move on. The bot keeps making the same mistakes. Nobody records which expert validated which answer, and new employees ask the same questions next quarter.
 
-The pattern that helps is `whisper/1.0`. When the bot is uncertain, it asks the SME a typed question with a default if no one answers:
+With `whisper/1.0`, the bot can ask the experts a typed question when it is uncertain, with a default for when no one answers.
 
 ```json
 {
@@ -504,7 +517,7 @@ The pattern that helps is `whisper/1.0`. When the bot is uncertain, it asks the 
 }
 ```
 
-The HR partner taps `yes-same` in thirty seconds, which sends a `whisper.answer` with `answer_option: "yes-same"`. The agent's loop reads the answer from that entry:
+An HR partner taps `yes-same` in thirty seconds, which sends a `whisper.answer` with `answer_option: "yes-same"`. The bot reads the answer from that entry.
 
 ```ts
 // Inside the agent's run loop
@@ -539,17 +552,19 @@ if (answer) {
 }
 ```
 
-If nobody answers within `deadline_ms`, the lapse check the deployment runs (`checkWhisperLapses` in TypeScript, `check_whisper_lapses` in Python) records a `notify.message` entry carrying the default. The answer is on the log as a `whisper.answer` entry, and the agent copies it into its knowledge base. Next time the question comes up, the bot quotes the policy directly. `review/1.0` handles the rest. When the bot does answer a tricky question, SMEs spot-check and override with rationale. The overrides accumulate into a corrections corpus the team uses on the next training cycle.
+If nobody answers within `deadline_ms`, the lapse check that the deployment runs (`checkWhisperLapses` in TypeScript, `check_whisper_lapses` in Python) records a `notify.message` entry that carries the default. An answer is in the log as a `whisper.answer` entry, and the bot copies it into its knowledge base, so the next time the question comes up it quotes the policy directly.
+
+`review/1.0` handles the rest. When the bot does answer a tricky question, the experts spot-check it and override with a rationale. The team uses the collected overrides in the next training cycle.
 
 ## 10. A pressure drop on the fill-finish line
 
-03:14 on a Wednesday. A predictive-maintenance agent monitoring an isolator on a fill-finish line at a GMP-regulated biopharma site flags a deviation: differential pressure on iso-3 dropped to 8.2 millibar against a 10.0 minimum, for six minutes, during batch BX-48219.
+At 03:14 on a Sunday, a predictive-maintenance agent flags a deviation at a biopharmaceutical site regulated under GMP. It monitors an isolator, iso-3, on a fill-finish line, where a medicine is filled into vials and sealed. Differential pressure there dropped to 8.2 millibar, against a minimum of 10.0, for six minutes during batch BX-48219.
 
-What happens next involves Annex 11 (electronic systems), Annex 1 (sterile manufacture), ICH Q9 (causation), ICH Q10 (management review evidence), and when the inspector arrives, possibly six months later, the question of whether the batch should have been released, by whom, on what evidence, under which procedure.
+What happens next involves Annex 11 (computerised systems), Annex 1 (sterile manufacture), ICH Q9 (quality risk management) and ICH Q10 (evidence for management review). The inspector, arriving possibly six months later, will ask whether the batch should have been released, by whom, on what evidence and under which procedure.
 
-Today this story lives in four systems. The historian (AVEVA PI) has the pressure trace. The eQMS (Veeva Vault) has the deviation record. The site's lean daily management board (iObeya) has the shift leader's note. The batch record is somewhere between SAP and a printed paper file. An inspector asking "walk me through batch BX-48219" gets a presentation rather than a record.
+Today the answer lives in four systems. The historian (AVEVA PI) has the pressure trace, the quality management system (Veeva Vault) has the deviation record, the site's daily management board (iObeya) has the shift leader's note, and the batch record is somewhere between SAP and a printed paper file. An inspector who says "walk me through batch BX-48219" gets a presentation assembled from all four.
 
-A CHAP-instrumented site puts the whole story in one log. The agent's flag:
+A site that uses CHAP has the whole story in one log, which opens with the agent's flag.
 
 ```json
 {
@@ -579,7 +594,7 @@ A CHAP-instrumented site puts the whole story in one log. The agent's flag:
 }
 ```
 
-Eight hours later, after investigation, the QP signs the release:
+Eight hours later, after an investigation, the qualified person (QP) signs the release.
 
 ```json
 {
@@ -588,15 +603,15 @@ Eight hours later, after investigation, the QP signs the release:
     "workspace": "wsp_site_fill_finish_b3",
     "task_id": "tsk_qp_release_BX_48219",
     "from": "human:qp.tanaka@biopharma.com",
+    "comment": "Deviation investigated. The cause was a brief HVAC pressure imbalance, and the product was not affected. CAPA-2026-0419 covers the HVAC tuning. Batch released under Annex 1 s.4.30.",
     "logical_id": "lgl_batch_BX_48219_disposition",
     "signature_meaning": "qp_release",
-    "rationale": "Deviation investigated; root cause = transient HVAC pressure imbalance; product not affected; CAPA-2026-0419 raised for HVAC tuning. Batch released under Annex 1 s.4.30.",
     "policy_refs": ["GMP.Annex-1.s.4.30"]
   }
 }
 ```
 
-When the inspector visits in October, the site can show the receipt a transparency service issued for that entry under `audit-scitt/1.0`, and the inspector checks it against that service, independently of the site. The compliance officer's prep is a single query:
+When the inspector visits in October, the site can show the receipt a transparency service issued for that entry under `audit-scitt/1.0`, and the inspector checks it with that service, independently of the site. The compliance officer prepares with a single query.
 
 ```python
 from chap_coordinator import Coordinator
@@ -620,20 +635,31 @@ for entry in entries:
         continue
     print(entry["arrived"], call["method"], params["from"], entry.get("outcome", ""))
     if call["method"] == "decide.approve" and params.get("signature_meaning") == "qp_release":
-        print(f"  QP rationale: {params['rationale']}")
+        print(f"  QP's note: {params['comment']}")
 ```
 
-A lot of profiles compose here: `review/1.0` for the deviation review and CAPA initiation, `modes/1.0` for the PdM agent's rollout from shadow to production, with `control/1.0` recording each raise of the mode ceiling (a workspace's own mode is fixed at creation until `workspace.set_mode` is built), `identity-vc/1.0` because QP status is a regulatory credential, `security-signed/1.0` for Annex 11 signature parity, `audit-scitt/1.0` for statements a transparency service registers and the inspector can check, `deliberation/1.0` for multi-party CAPA decisions, `handoff/1.0` for shift handover with batch context. Each is doing one thing the site already needs to do.
+Eight profiles work together here, each for something the site already has to do.
+
+| Profile | What the site uses it for |
+|---|---|
+| `review/1.0` | Reviewing the deviation and starting a corrective and preventive action (CAPA) |
+| `modes/1.0` | Moving the maintenance agent from shadow to production |
+| `control/1.0` | Recording each raise of the mode ceiling. A workspace's mode is fixed at creation until `workspace.set_mode` is built |
+| `identity-vc/1.0` | Checking the QP's status, which is a regulatory credential |
+| `security-signed/1.0` | Signatures on a par with handwritten ones, as Annex 11 expects |
+| `audit-scitt/1.0` | Statements that a transparency service registers and the inspector can check |
+| `deliberation/1.0` | CAPA decisions that several parties make |
+| `handoff/1.0` | Handing over a shift with the context of the batch |
 
 ## 11. Motor claims and the bereavement that changes everything
 
-UK motor insurer, FCA-regulated, subject to the Consumer Duty. An AI agent handles first-notification-of-loss intake, drafts coverage assessments, recommends settlements. Humans approve everything customer-facing.
+A UK motor insurer is regulated by the Financial Conduct Authority (FCA) and subject to the Consumer Duty. An AI agent takes the first notification of each loss, drafts coverage assessments and recommends settlements. People approve everything that a customer sees.
 
-A claimant calls about a side-impact incident the previous Saturday. During the call the claimant mentions, in passing, that they were driving to their mother's funeral when the collision happened. The agent's intake module flags the disclosure as a vulnerability indicator.
+A claimant calls about a side-impact collision the previous Saturday, and mentions in passing that they were driving to their mother's funeral when it happened. The agent's intake module flags the disclosure as a sign of vulnerability.
 
-What the regulator wants, in plain terms: evidence that meaningful human review happened before any decision affected the customer, and that the vulnerability was factored into the outcome. The Financial Ombudsman Service, if the customer ever complains, wants the same. The IAF/SEAR or SMCR regime wants to know which named individual was accountable.
+The regulator wants evidence that a person gave the case a meaningful review before any decision affected the customer, and that the vulnerability was factored into the outcome. If the customer ever complains, the Financial Ombudsman Service wants the same. The UK's Senior Managers and Certification Regime (SMCR), or Ireland's equivalent (IAF/SEAR), asks which named individual was accountable.
 
-The task envelope routes accordingly:
+The agent's task envelope carries what the routing needs.
 
 ```json
 {
@@ -657,7 +683,7 @@ The task envelope routes accordingly:
 }
 ```
 
-The vulnerability flag forces senior-handler routing within four hours regardless of claim size. A senior handler picks up the file. Reviewing the AI's draft assessment, she notices the agent has classified two scratches on the rear bumper as new damage from the incident; she remembers from a previous claim that this make of car often arrives with cosmetic blemishes from transport. She also reads the customer's circumstances and decides the £200 goodwill payment described in the firm's vulnerability policy is appropriate:
+The vulnerability flag sends the file to a senior handler within four hours, whatever the size of the claim. In the AI's draft assessment she notices two scratches on the rear bumper classed as new damage, and she remembers from a previous claim that this make of car often arrives with cosmetic blemishes from transport. She also reads about the customer's circumstances, and decides that the £200 goodwill payment described in the firm's vulnerability policy is appropriate.
 
 ```json
 {
@@ -673,14 +699,14 @@ The vulnerability flag forces senior-handler routing within four hours regardles
       { "op": "add", "path": "/settlement/goodwill",
         "value": { "amount": 200, "reason": "bereavement_acknowledgement" } }
     ],
-    "rationale": "Customer disclosed recent bereavement during intake call; vulnerability policy applied. Rear bumper scratches the AI flagged appear to be pre-existing, common on this model, so removed from damage estimate. Net adjustment of £600.",
+    "rationale": "The customer told us of a recent bereavement during the intake call, so I applied the vulnerability policy. The scratches the AI found on the rear bumper look older than the collision and are common on this model, so I took them out of the estimate. The net change is £600.",
     "tags": ["vulnerability-policy-applied", "ai-damage-misclassified", "fair-outcome-adjustment"],
     "policy_refs": ["FCA.PS22-9.fair-outcome", "internal.vulnerability-policy.v4#bereavement"]
   }
 }
 ```
 
-A year later, an Ombudsman complaint arrives about a different customer, but the regulator routinely samples nearby files for context. The team prepares evidence by reading the log:
+A year later a complaint about a different customer reaches the Ombudsman, and the regulator, as it routinely does, samples nearby files for context. The team prepares its evidence by reading the log.
 
 ```python
 from datetime import datetime
@@ -713,15 +739,13 @@ print(f"Policy applied: {override['policy_refs']}")
 print(f"Rationale: {override['rationale']}")
 ```
 
-No PowerPoint required.
-
 ## 12. Five years on, the regulator asks
 
-Wealth management firm. Advisors use an AI assistant to draft suitability assessments, retirement projections, rebalancing recommendations. The firm is subject to SOX-404 (US) or IAF/SEAR (Ireland) or SMCR (UK), regimes that make individuals personally accountable for advice given to customers.
+Advisors at a wealth management firm use an AI assistant to draft suitability assessments, retirement projections and rebalancing recommendations. The firm is subject to SOX-404 (US), IAF/SEAR (Ireland) or SMCR (UK), regimes that make individuals personally accountable for the advice given to customers.
 
-The CF1 / PCF / SMF24 (per regime) is personally on the hook. Their reconstruction substrate today is: the CRM, the planning tool, the agent's transcript, the email to the client, the PDF report. When the regulator inspects under personal-accountability regime, the advisor's defence depends on being able to show exactly what they reviewed, what the AI suggested, what they changed, and why, across years.
+The person who holds the CF1, PCF or SMF24 role, depending on the regime, carries that accountability. To reconstruct a piece of advice today, they go back through the CRM, the planning tool, the agent's transcript, the email to the client and the PDF report. In an inspection, the advisor's defence depends on showing exactly what they reviewed, what the AI suggested, and what they changed and why, across years.
 
-Every piece of advice is a task. The AI's proposal is an artefact. The advisor's approval, or her override, is signed with her OIDC-bound key and references the version of the firm's advice rubric in effect at the time:
+With CHAP, every piece of advice is a task and the AI's proposal is an artefact. The advisor signs her approval, or her override, with a key bound to her OIDC identity. The call names the version of the firm's advice rubric in effect at the time.
 
 ```json
 {
@@ -730,10 +754,10 @@ Every piece of advice is a task. The AI's proposal is an artefact. The advisor's
     "workspace": "wsp_advice",
     "task_id": "tsk_rebalance_advice_client_4821",
     "from": "human:advisor.lee@firm.com",
-    "logical_id": "lgl_client_4821_advice_q2_2024",
-    "based_on_artefact_id": "art_ai_rebalance_proposal_...",
+    "approved_artefact_digest": "sha256:9f2c41d07e5b86a3c1f04d92b7e8a65032cd19f7480be6a5d3172c9e4fb8a016",
+    "comment": "The client is still building up savings. The target allocation matches the risk profile we assessed in November 2025, and nothing material has changed since. I accept the proposal as drafted.",
+    "logical_id": "lgl_client_4821_advice_q2_2026",
     "signature_meaning": "advice_authorised",
-    "rationale": "Client is in accumulation phase, target allocation matches risk profile (assessed 2025-11), no material change since. AI proposal accepted with one adjustment: emerging-markets weight reduced from 12% to 9% per client's specific instruction in Q1 review.",
     "policy_refs": ["firm.advice-policy.v8", "MiFID-II.suitability"],
     "executable_expertise_version": "advice-rubric-v3.2",
     "advisor_credential": "vc:CF1#advisor.lee@firm.com"
@@ -741,7 +765,7 @@ Every piece of advice is a task. The AI's proposal is an artefact. The advisor's
 }
 ```
 
-Five years later, the advisor's personal-accountability inspection. The compliance team's job becomes a chain replay rather than a forensic reconstruction:
+Five years later the advisor is inspected, and the compliance team replays the log.
 
 ```python
 # coord is the firm's coordinator, opened on its store as in §10
@@ -771,21 +795,19 @@ for v, group in sorted(rubric_versions.items()):
     last = max(e["arrived"] for e in group)
     print(f"{v}: {len(group)} approvals, active {first} -> {last}")
 
-# The SOX-404 Year-5 control-reliance question: did the control operate
-# effectively across the period, or only when last sampled? The log
-# answers that directly: continuity is visible in the rubric-version
-# transitions, and the transparency service's receipts show that the
-# registered entries have not changed.
+# SOX-404 asks whether the control worked throughout the period. The rubric
+# versions show that it was in use the whole time, and the transparency
+# service's receipts show that the registered entries have not changed.
 ```
 
-Under the verifiable-credentials profile, a verifier the firm supplies checks the advisor's regulatory status, a credential the regulator issues, when the advisor joins the workspace. Under the audit-SCITT profile, the firm calls `audit.submit_to_scitt` to hand a statement for each entry to an external transparency service, so the inspector can check what was registered without trusting the firm's own systems. The recorded `control.set_mode_ceiling` calls show when the AI assistant's tasks were allowed into production.
+Under `identity-vc/1.0`, a verifier that the firm supplies checks the advisor's regulatory status, a credential the regulator issues, when she joins the workspace. Under `audit-scitt/1.0`, the firm calls `audit.submit_to_scitt` to hand a statement for each entry to an external transparency service, so the inspector can check what was registered without trusting the firm's systems. The recorded `control.set_mode_ceiling` calls show when the AI assistant's tasks were allowed into production.
 
 ---
 
-## What's actually happening here
+## What the twelve situations share
 
-Read these twelve in sequence and a small set of mechanisms keeps surfacing in different costumes. A typed override that carries the diff and the reason. A clarifying question with a default if nobody answers. A handoff that preserves context across a shift. A signed approval that someone outside the system can verify.
+The same few mechanisms keep coming back. People correct an agent's work in an override that carries the diff and the reason. An agent asks a question with a default for when nobody answers. One shift hands its work to the next with the context attached, and someone outside the system can verify a signed approval.
 
-The pattern is not novel. Every team in these scenarios already does these things. They do them in chat threads, in ticket comments, in email subject lines, in spreadsheets. What they don't have is one place to put them and one shape to put them in. CHAP is that place and that shape.
+Every team here already does these things, in chat threads, ticket comments, email subject lines and spreadsheets. CHAP gives them one place to put that work and one format for it.
 
-The larger cases are not technically harder than the smaller ones. The fill-finish line and the wealth-management firm run on the same primitives as the solo developer. They just run more of them, with stronger signatures, against longer retention windows, for more demanding readers. Start with whichever situation looks closest to yours. The rest of the repo will tell you what to add.
+The fill-finish line and the wealth management firm run on the same calls as the solo developer, and use more of them, with stronger signatures, longer retention and more demanding readers. [`profiles/PROFILES.md`](./profiles/PROFILES.md) shows what you can add.

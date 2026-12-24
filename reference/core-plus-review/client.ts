@@ -148,7 +148,7 @@ async function main(): Promise<void> {
   }
 
   console.log("\n" + "=".repeat(50));
-  console.log("Run `tsx analyze-overrides.ts` to see the learning-data dividend.");
+  console.log("Run `tsx analyze-overrides.ts` for a report on the overrides.");
 }
 
 main().catch((e) => {

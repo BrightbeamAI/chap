@@ -1,28 +1,30 @@
 # Canonical control.snapshot conformance vectors
 
-`control-snapshot-vectors.json` is the shared golden fixture for issue #148.
-Both coordinator test suites replay the same envelopes with deterministic IDs,
-a deterministic clock, and audit-chain recording enabled. They compare the
-entire final response and chain head, including the exact content hash, against
-committed values. No normalisation hides missing fields or alternate nesting.
+`control-snapshot-vectors.json` fixes the exact answer to `control.snapshot`
+in each of its cases (issue #148). Both coordinator test suites replay the
+same envelopes with deterministic ids, a deterministic clock and the audit
+chain on, and compare the entire response, content hash included, and the
+chain head with the file. Nothing is normalised first, so a missing field or
+a different nesting fails.
 
-The nine cases cover default and individual slice selection, all five slices,
-Unicode labels, empty-field omission, cancelled-task exclusion, and the small
-member/task projections. Expected projections were checked independently and
-the fixture hashes checked with SHA-256 over compact, sorted-key UTF-8 JSON
-(all object keys in these vectors are ASCII and all numbers are safe integers).
+The cases cover the default selection, each slice alone, all five slices
+together, Unicode labels, omitted empty fields, excluded cancelled tasks and
+the few fields kept of a member or a task. The projections were checked
+independently, and the hashes as SHA-256 over compact UTF-8 JSON with sorted
+keys, which is canonical here because every object key is ASCII and every
+number is a safe integer.
 
-Run the fixtures and snapshot lifecycle regressions:
+Run the vectors and the snapshot lifecycle tests:
 
 ```bash
 npx tsx --test packages/coordinator/tests/snapshot_conformance.test.ts
 python -m pytest -q packages/coordinator-py/tests/test_snapshot_conformance.py
 ```
 
-The normal TypeScript/Python workspace test commands also run these files.
-Additional lifecycle tests cover all terminal task states, response/live-state
-isolation, rollback followed by another mutation, canonical store restart, and
-legacy store-record normalisation. The differential fuzzer includes
-snapshot and rollback actions. An explicitly empty `include` is refused with
-`-32602`, as is an empty `what_to_restore` on `control.rollback`; the
-`control_empty_list` tests cover both.
+The usual test commands of both packages run these files too. The lifecycle
+tests cover every terminal task state, a response kept apart from live
+state, a rollback followed by another change, a restart on the store, and
+records from older stores. The differential fuzzer also sends snapshots and
+rollbacks. An empty `include` is refused with `-32602`, as is an empty
+`what_to_restore` on `control.rollback`, and the `control_empty_list` tests
+cover both.

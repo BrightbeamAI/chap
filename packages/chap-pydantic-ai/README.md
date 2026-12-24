@@ -1,15 +1,19 @@
 # chap-pydantic-ai
 
-Bridge between [Pydantic AI](https://ai.pydantic.dev) and the CHAP
-Coordinator. When a run pauses for tool approval, the bridge puts each
-proposed call in front of a person as a CHAP review, waits for their
-decision, made at a CHAP desk, and hands Pydantic AI the results that carry
-it out: the call as proposed, the call with the person's arguments, or
-nothing. Every step is a hash-linked entry on the workspace's audit log.
+A [Pydantic AI](https://ai.pydantic.dev) agent wants to call a tool that
+sends money, and the run pauses for approval. `chap-pydantic-ai` puts each
+proposed call in front of a person as a CHAP review. It waits for their
+decision and hands Pydantic AI the results that carry it out. The call then
+runs as proposed or with the person's arguments, or it does not run.
 
-The proposed call, its tool name, arguments and `tool_call_id`, is the
-artefact under review. An edit of the arguments is an RFC 6902 patch on the
-log, so the chain records what changed and why.
+In [CHAP](https://github.com/BrightbeamAI/chap), the Collaborative
+Human-Agent Protocol, a coordinator runs the workspace that people and
+agents share and records each change in its audit log. People decide at a
+desk, the page where their work waits.
+
+The person reviews the proposed call, its tool name, arguments and
+`tool_call_id`. An edit goes on the log as an RFC 6902 patch, so the log
+shows what changed and why.
 
 ## Install
 
@@ -17,9 +21,9 @@ log, so the chain records what changed and why.
 pip install chap-pydantic-ai
 ```
 
-Depends on `chap-coordinator>=0.3.5`. Install the extra to run a live
-agent; `request_results` needs Pydantic AI 1.41 or later to build the
-results it returns:
+The package depends on `chap-coordinator>=0.3.5`. To run a live agent,
+install the extra. It brings the Pydantic AI, 1.41 or later, that
+`request_results` needs to build the results it returns:
 
 ```bash
 pip install "chap-pydantic-ai[pydantic-ai]"
@@ -29,8 +33,8 @@ pip install "chap-pydantic-ai[pydantic-ai]"
 
 A tool marked `requires_approval=True` ends the run with a
 `DeferredToolRequests` output. `request_results` opens a review of each
-pending call and waits for the person's decisions; the run resumes with
-the `DeferredToolResults` it returns. This runs offline: `TestModel`
+pending call and waits for the person's decisions, and the run resumes with
+the `DeferredToolResults` it returns. This runs offline. `TestModel`
 proposes the call, and a thread stands in for Alice at her desk.
 
 ```python
@@ -43,7 +47,7 @@ from pydantic_ai.models.test import TestModel
 from chap_coordinator import Coordinator
 from chap_pydantic_ai import ChapApprovalBridge
 
-agent = Agent(TestModel(), output_type=[str, DeferredToolRequests])  # or "openai:gpt-4o"
+agent = Agent(TestModel(), output_type=[str, DeferredToolRequests])  # or "openai:gpt-5.5"
 
 
 @agent.tool_plain(requires_approval=True)
@@ -93,36 +97,35 @@ decide.override of the arguments     ToolApproved(override_args=...)
 anything else, or no decision        ToolDenied(message=...)
 ```
 
-Each call is reviewed on its own task, one that requires review, so only a
-person's decision completes it. The run carries out exactly what was
-decided, or nothing:
+Each call gets a separate review. The review is on a task that requires one,
+so only a person's decision completes it. All the reviews open before the
+first wait, so the person sees them together, and each is addressed to every
+person in the workspace. The run carries out exactly what was decided, or
+nothing:
 
-- an approval runs the call as proposed, and an override runs it with the
-  person's arguments, which Pydantic AI checks against the tool as it
-  checks the model's: arguments the tool cannot take run nothing, and the
-  model is told why;
-- a rejection denies the call, with the person's note as the message the
-  model reads;
-- an edit to anything but the arguments, such as the tool name, or one
-  that takes the arguments away, is denied: the run cannot carry it out;
-- a call sent back for another, a revision, is denied with the person's
-  note, and its task is declined: the model's next call is reviewed on a
-  task of its own.
+- An approval runs the call as proposed, and an override runs it with the
+  person's arguments. Pydantic AI checks those against the tool as it checks
+  the model's, so arguments the tool cannot take run nothing, and the model
+  is told why.
+- A rejection denies the call, with the person's note as the message the
+  model reads.
+- An edit to anything but the arguments, such as the tool name, or one that
+  takes the arguments away, is denied, because the run cannot carry it out.
+- A request for a revision denies the call with the person's note. Its task
+  is declined, because the model's next call is reviewed on a new one.
 
-Each result's metadata names the CHAP task, the reviewer and the
-`outcome` (approve, override, revise, reject, abstain, another ending, or
-`no decision`), and the tool reads it as `ctx.tool_call_metadata`. The
-reviews all open before the first wait, so the person sees them together.
-The review is addressed to every person in the workspace.
+Each result's metadata names the CHAP task, the reviewer and the `outcome`
+(approve, override, revise, reject, abstain, another ending, or
+`no decision`), and the tool reads it as `ctx.tool_call_metadata`.
 
 ## Waiting, timeouts and async code
 
-The bridge reads each task every two seconds (`poll_seconds`) for as long
-as the reviewer takes, or until `timeout` seconds have passed. A call
-nobody decided in time is denied, with a message saying so, and its review
-is withdrawn, so no decision lands later on a call that never ran; calls
-decided in time run as decided. Interrupted, the bridge withdraws every
-review still open before the interrupt propagates.
+The bridge reads the task every two seconds (`poll_seconds`) for as long as
+the reviewer takes, or until `timeout` seconds have passed. A call nobody
+decided in time is denied, with a message that says so, and its review is
+withdrawn, so no decision lands later on a call that never ran. Calls
+decided in time run as decided. If the wait is interrupted, the bridge
+withdraws every review still open before the interrupt propagates.
 
 In async code, await `request_results_async`:
 
@@ -130,15 +133,15 @@ In async code, await `request_results_async`:
 results = await bridge.request_results_async(result.output, timeout=600)
 ```
 
-It never holds up the event loop, and cancelling the awaiting task, as
+It never holds up the event loop. Cancelling the awaiting task, as
 `asyncio.wait_for` does on its timeout, withdraws the reviews still open.
 
-## At a desk, over HTTP
+## Reach a desk over HTTP
 
-A desk such as `chap-coordinator serve`, or a project from
-`create-chap-app --template support-desk`, keeps the coordinator in its own
-process. The bridge reaches it with `chap_coordinator.client`; with
-`python desk.py` running in a support-desk project:
+A desk, such as `chap-coordinator serve` or a project from
+`create-chap-app --template support-desk`, runs the coordinator in another
+process, and the bridge reaches it with `chap_coordinator.client`. This runs
+beside the `python desk.py` of a support-desk project:
 
 ```python
 import json
@@ -158,20 +161,20 @@ bridge = ChapApprovalBridge(
 results = bridge.request_results(requests)   # the reviews open in the desk
 ```
 
-The bridge joins the agent first, takes the desk's workspace as it is, and
-reads each task with the desk's `GET /api/tasks/<id>`. Under the
-template's `"require_signatures": "humans"` the agent calls unsigned and
-each person signs at the desk. Where every call is signed, give the
-`Participant` the agent's key, `Signer.load_or_create(agent_uri, "keys")`.
-Where people sign, the bridge joins nobody in a person's name and records
-no decision for them: the reviews open once a person has joined from the
-desk, and each decision is theirs, signed with their own key.
+The bridge joins the agent, takes the desk's workspace as it is, and reads
+each task with the desk's `GET /api/tasks/<id>`. The template sets
+`"require_signatures": "humans"`, so the agent calls unsigned and each
+person signs at the desk. Where every call is signed, give the `Participant`
+the agent's key as well, `Signer.load_or_create(agent_uri, "keys")`. Where
+people sign, the bridge joins no person and records no decision in anyone's
+name. A review opens once a person has joined from the desk, and each
+decision is theirs, signed with their key.
 
 ## Recording a decision made elsewhere
 
-Where people decide in your own interface, `record_results(requests,
-results)` records the resolutions your code made, one CHAP decision per
-call, in the reviewer's name:
+Where people decide in your interface, `record_results(requests, results)`
+records the resolutions your code made, one CHAP decision per call, in the
+reviewer's name:
 
 ```
 Pydantic AI resolution               CHAP envelope
@@ -181,17 +184,18 @@ ToolApproved(override_args=...)      decide.override (a diff of the args)
 False / ToolDenied(message=...)      decide.reject
 ```
 
-It writes the agent's `task.create` and `task.complete`, then the
-`decide.*` call in the reviewer's name. The coordinator holds that call and
-nothing more: no signature from the person, and no sign that they saw
-anything but what your code says. So each recorded decision carries
-`via: "bridge-record"`, which the log keeps and chap-analytics reads, and
-`approved_artefact_digest`, the digest of the call as proposed. Record the
-same results the run resumes with, so what is recorded is what runs. Where
-people sign, nothing is recorded: `record_results` raises
-`PersonRequired`, and they decide at the desk through `request_results`.
+Record the same results the run resumes with, so what is recorded is what
+runs. The bridge writes the agent's `task.create` and `task.complete`, then
+the `decide.*` call in the name of the approver, a person's `human:` URI.
+That is the bridge's `reviewer` unless the results name another. The log
+then holds your code's word for the decision, with no signature from the
+person and no sign of what they saw. Each recorded decision therefore
+carries `via: "bridge-record"`, which chap-analytics reads, and
+`approved_artefact_digest`, the digest of the call as proposed. Where people
+sign, `record_results` raises `PersonRequired` and records nothing, and they
+decide at the desk through `request_results`.
 
-The approver, rationale, tags and the refine-or-replace signal ride in
+The results name the approver, rationale, tags and `intent_preserved` in
 `results.metadata[tool_call_id]`:
 
 ```python
@@ -203,15 +207,16 @@ results.metadata = {call.tool_call_id: {
 }}
 ```
 
-`record_decision(call, resolution, **signal)` records one. An edit of the
-arguments is a refining override (`intent_preserved=true`) by default: the
-person kept the decision and changed its inputs. An edit that is a
-different decision in disguise says so with `intent_preserved=False`. The
-approver is a person, a `human:` URI; the bridge's `reviewer` by default.
+An override is recorded as a refining edit (`intent_preserved=true`), which
+keeps the agent's decision. Pass `intent_preserved=False` for a substituting
+edit, which decides differently.
+`record_decision(call, resolution, **signal)` records one call.
 
 ## What you get in the audit chain
 
-The quick start yields the following, every entry carrying `prev_hash`:
+With `Coordinator(enable_chain=True)`, as in the quick start, each entry
+carries the hash of the one before it in `prev_hash`. The quick start leaves
+these entries, which `bridge.audit()` returns:
 
 ```
 seq=0  workspace.create
@@ -222,46 +227,45 @@ seq=4  task.complete     agent:assistant#v1   the call; opens the review
 seq=5  decide.override   human:alice@example.org  diff=[{op:replace, path:/args/amount, value:50}]
 ```
 
-The chain verifies externally, or anchors to a SCITT transparency service
-with the `audit-scitt/1.0` profile.
+You can verify the chain outside the coordinator, or anchor it to a SCITT
+transparency service with the `audit-scitt/1.0` profile.
 
 ## Upgrading from 0.3.4
 
-- Lead with the desk: `request_results` opens the reviews and waits for
-  the person's decisions, as the quick start shows. `record_results` is the
-  recording mode above, refused where people sign.
-- A recorded decision opens its review on a task that requires one, with
-  `task.create` then `task.complete`, and no `review.request`; it carries
-  `via: "bridge-record"` and the call's digest. The approver must be a
-  person, a `human:` URI.
-- The bridge joins the agent when it is made. Where nobody signs, the
-  reviewer joins when the first review opens; where people sign, the
-  bridge joins no person.
+- Ask at the desk first, through `request_results`. `record_results` records
+  a decision made elsewhere, and is refused where people sign.
+- A recorded decision opens its review with `task.create` then
+  `task.complete`, on a task that requires one, and sends no
+  `review.request`. Its approver must be a person, a `human:` URI.
+- The bridge joins the agent when it is made and, where nobody signs, the
+  reviewer when the first review opens.
 - The bridge checks its parties when it is made, and raises `ValueError`
-  when the agent is not an `agent:` or `service:` URI, when the reviewer
-  is not a person (a `human:` URI), when a `Participant` given as the
-  coordinator calls as someone other than the agent, and when the
-  workspace exists without `core/1.0` and `review/1.0`.
+  when the agent is not an `agent:` or `service:` URI, the reviewer is not a
+  person (a `human:` URI), a `Participant` given as the coordinator calls as
+  anyone but the agent, or the workspace exists without `core/1.0` and
+  `review/1.0`.
 - A refusal raises `chap_coordinator.client.ChapError`, exported here as
-  `ChapError`; `ChapBridgeError` names the same class. Its message reads
-  `<method>: <message> (<code>)`.
+  `ChapError` and, under its earlier name, as `ChapBridgeError`. Its message
+  reads `<method>: <message> (<code>)`.
 
 ## Example
 
-`examples/01-approve-edit-deny.py` drives one approval-gated tool through
-a desk's decisions, an approval, two edits and a denial, using Pydantic
-AI's `TestModel` (offline, no API key), then records a decision made in the
-script's own interface, and prints the chain. `tests/test_agent.py` runs
-`request_results` with a real agent, against an in-process desk and a desk
-server where people sign.
+[`examples/01-approve-edit-deny.py`](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-pydantic-ai/examples/01-approve-edit-deny.py)
+drives one approval-gated tool with Pydantic AI's `TestModel`, offline and
+with no API key. A desk decides its calls, with an approval, two edits and a
+denial, and the script then records a decision made in its interface and
+prints the chain. `tests/test_agent.py` runs `request_results` with a real
+agent, against an in-process desk and a desk server where people sign.
 
 ## Compatibility
 
 - `chap-coordinator` 0.3.5 and later
-- `pydantic-ai` 1.41 and later (optional; tested with pydantic-ai-slim
+- `pydantic-ai` 1.41 and later (optional, tested with pydantic-ai-slim
   1.41.0 and pydantic-ai 2.54.0)
 - Python 3.10, 3.11, 3.12, 3.13
 
-## License
+## Licence
 
-Apache 2.0. See [LICENSE](./LICENSE).
+The package is under the Apache 2.0 licence, and its
+[LICENSE](https://github.com/BrightbeamAI/chap/blob/main/packages/chap-pydantic-ai/LICENSE)
+file holds the text.

@@ -1,22 +1,23 @@
 # Scenario 3: the indie founder, the inbox, and the angry customer
 
 > Narrative: [`IN_PRACTICE.md` §3](../../IN_PRACTICE.md#3-the-indie-founder-the-inbox-and-the-angry-customer)
-> · Profiles: `core/1.0`, `review/1.0`, `audit-scitt/1.0` · No framework · **good first issue**
+> · Profiles: `core/1.0`, `review/1.0`, `audit-scitt/1.0` · No framework · good first issue
 
 ## The story
 
-A solo SaaS founder puts a triage agent in front of the support inbox: it
-drafts a reply, and the founder approves, edits, or escalates each one. Six
-weeks in, a customer files a chargeback claiming the bot quoted the wrong
-refund policy. The provider logs have expired and the keys have rotated, so
-the founder's own memory is the only record, except every ticket ran
-through a CHAP coordinator.
+The founder of a small SaaS company puts a triage agent in front of the
+support inbox. It drafts a reply to each ticket, and the founder approves,
+edits or escalates it. Six weeks in, a customer files a chargeback and
+claims that the bot quoted the wrong refund policy. The model provider's
+logs have expired and the keys have been rotated. Without CHAP, the
+founder's memory would be the only record.
 
-One `audit.read` reconstructs the disputed ticket's whole history in order.
-A scan of the same chain then shows the bigger problem: the founder approved
-the *same wrong policy* on seven earlier tickets as well as this one. Fix the
-agent's retrieval, and the next ticket is correct. Six months later a
-contractor onboards by reading the chain.
+Every ticket ran through a CHAP coordinator, so one `audit.read` brings
+back everything that happened to the disputed ticket, in order. A scan of
+the same chain then shows a bigger problem. The founder had let the same
+wrong policy through on six earlier tickets. Once the agent's retrieval is
+fixed, the next ticket is correct. Six months later a contractor learns the
+job by reading the chain.
 
 ## Run it
 
@@ -24,27 +25,28 @@ contractor onboards by reading the chain.
 python3 scenario.py
 ```
 
-That is the whole setup. The script has **no dependencies beyond the
-standard library**: from a clone of the repo it imports the in-repo
-`coordinator-py` automatically, and anywhere else `pip install
-chap-coordinator` runs the same script. No network, no services, no
-config.
+The script needs only the standard library, and calls no network or
+service. It uses an installed `chap-coordinator` if it finds one, and
+otherwise the `coordinator-py` in this repository, so a fresh clone needs
+no install. Outside a clone, run `pip install chap-coordinator` first.
 
-## What you'll see
+## What you will see
 
-1. **Is this record trustworthy?** It re-walks the hash chain the way an
-   auditor would (recomputing `sha256(JCS(record) || prev_hash)` for
-   every entry, where the record is the envelope, or the outcome and request
-   of a refused call the coordinator recorded), confirms it is intact, then shows that quietly
-   reattributing one past approval on a copy breaks verification at that
-   entry. When the chargeback lands, the record proves what happened, with
-   no story about expired logs.
-2. **The chargeback query.** It pulls the disputed ticket back out of the
-   chain and prints its full history in order: opened, drafted, sent for
-   review, approved, and shows the one ticket the founder escalated, whose
-   history goes on in a new task for a specialist.
-3. **The pattern scan.** It counts how many drafts cited the wrong refund
-   policy across the whole chain. The punchline: seven tickets did, so the
+The script prints three things:
+
+1. The first part checks whether the record can be trusted. It walks the
+   hash chain as an auditor would, computing
+   `sha256(JCS(record) || prev_hash)` for every entry, and confirms that
+   the chain is intact. The record is the envelope, or the outcome and
+   request of a refused call the coordinator recorded. Then it puts another
+   name on one past approval in a copy, and the check fails at the next
+   entry.
+2. The second answers the chargeback. It prints the disputed ticket's
+   history in order, from the ticket being opened to the draft, the review
+   and the approval. It also shows the one ticket the founder escalated,
+   which goes on as a new task for a specialist.
+3. The third looks for the pattern. It counts the drafts that cite the
+   wrong refund policy and finds seven, the disputed one among them. The
    fix belongs in the agent's retrieval, which every reply draws on.
 
 ### Output shape
@@ -63,33 +65,31 @@ config.
    Tickets: 8815, 8816, 8817, 8818, 8819, 8820, 8821
 ```
 
-The sample set is small so the run is instant; the point is the pattern,
-not the volume.
+The sample is small, so the script finishes at once.
 
 ## A note on `policy_cited`
 
-The wrong policy the bot quoted lives as `policy_cited` on the draft
-artefact, deliberately **not** the protocol's `policy_refs`. `policy_refs`
-is the *governing* policy of a task or decision; `policy_cited` is *content*
-the agent wrote into its draft, and the whole scenario turns on that content
-being wrong. Modelling it as artefact content is what lets the pattern scan
-count it.
+The wrong policy that the bot quoted is in the draft artefact as
+`policy_cited`. The protocol has a field called `policy_refs`, which names
+the policies behind a decision, so the draft does not use it.
+`policy_cited` is content the agent wrote, and the pattern scan can count
+it because it is part of the artefact.
 
 ## CHAP methods used
 
 | Method | Role in the story |
 |---|---|
-| `workspace.create` | Open the workspace with `core/1.0` + `review/1.0` + `audit-scitt/1.0` (the last adds the hash-linked chain). |
+| `workspace.create` | Open the workspace with `core/1.0`, `review/1.0` and `audit-scitt/1.0`, which turns on the hash chain. |
 | `participant.join` | Join the founder (`human:you@saas.com`), the triage agent (`agent:triage@saas.com`), and the specialist (`human:specialist@saas.com`). |
 | `task.create` | Open a `support_reply` task for a ticket, assigned to the triage agent. |
 | `task.update` | The agent reports `in_progress`. |
-| `task.complete` | The agent records its draft reply (with the cited policy) as the task's output artefact. |
+| `task.complete` | The agent records its draft reply, with the policy it cites, as the task's output artefact. |
 | `review.request` | The agent asks the founder to review, addressed `to` the founder. |
-| `decide.approve` / `decide.override` | The founder approves or edits the draft; overrides carry `diff`, `rationale`. |
-| `escalate.raise` | The founder hands a hard ticket up: the original task becomes `escalated` and a new task opens for the specialist. |
+| `decide.approve` / `decide.override` | The founder approves or edits the draft. An override carries `diff` and `rationale`. |
+| `escalate.raise` | The founder hands on a hard ticket. The original task becomes `escalated`, and a new task opens for the specialist. |
 | `audit.read` | Reconstruct one ticket's history, and scan every draft for the wrong policy. |
 
-Note the authorisation shape every scenario respects: the founder is joined
-before they decide, and the review is addressed to the founder who then
-decides it. A decision from a non-member, or from a member who was not an
-addressed reviewer, is refused (`-32011`).
+Every scenario has to respect the authorisation rules. The founder joins
+before they decide, and the review is addressed to them. A decision from a
+non-member, or from a member who was not an addressed reviewer, is refused
+(`-32011`).

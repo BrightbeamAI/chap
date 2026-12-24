@@ -1,17 +1,19 @@
 # CHAP MCP reference server (TypeScript)
 
-A stdio MCP server that wraps a CHAP Coordinator, as an example of embedding
-[`@brightbeamai/chap-coordinator-mcp`](../../packages/coordinator-mcp/).
-Every call is made as one participant, an agent, so an MCP client can drive a
-workspace without being able to act in anyone else's name.
+This stdio MCP server wraps a CHAP coordinator, and is an example of embedding
+[`@brightbeamai/chap-coordinator-mcp`](../../packages/coordinator-mcp/). Every
+call is made as one participant, an agent, so an MCP client can drive a
+workspace and cannot act in anyone else's name.
 
-For use with a desk, where a person decides on the assistant's work, run the
-published server instead: `npx @brightbeamai/chap-coordinator-mcp --url
-http://127.0.0.1:8792/chap --as agent:assistant` forwards the assistant's
-calls to a desk server, such as a create-chap-app mcp-gate project's.
-See [`examples/drive-chap-from-claude-desktop.md`](../../examples/drive-chap-from-claude-desktop.md).
+Where a person decides on the assistant's work at a desk, run the published
+server.
+`npx @brightbeamai/chap-coordinator-mcp --url http://127.0.0.1:8792/chap --as agent:assistant`
+forwards the assistant's calls to a desk server, such as the one a
+create-chap-app mcp-gate project runs. See
+[`examples/drive-chap-from-claude-desktop.md`](../../examples/drive-chap-from-claude-desktop.md).
 
-Spec target: MCP 2026-07-28, serving 2025-11-25 clients as well. CHAP 0.3.
+This server targets MCP 2026-07-28 and serves 2025-11-25 clients as well, with
+CHAP 0.3.
 
 ## Install
 
@@ -38,18 +40,17 @@ CHAP MCP reference server starting on stdio, acting as agent:assistant.
 Profiles enabled: core/1.0, review/1.0, whisper/1.0, deliberation/1.0, handoff/1.0, control/1.0, routing/1.0, modes/1.0, audit-scitt/1.0.
 ```
 
-The server then waits for MCP protocol messages on stdin and writes
-responses to stdout. Kill it with Ctrl+C.
+The server then waits for MCP messages on stdin and writes responses to
+stdout. Stop it with Ctrl+C.
 
-`CHAP_PARTICIPANT` names the participant every call is made as; unset, it is
-`agent:assistant`. A `human:` URI is refused at start: a person decides
-in a desk, never through the assistant.
+`CHAP_PARTICIPANT` names the participant every call is made as, which is
+`agent:assistant` when it is unset. A `human:` URI is refused at start,
+because a person decides at a desk, never through the assistant.
 
 ## Wire into Claude Desktop
 
-Edit `~/Library/Application Support/Claude/claude_desktop_config.json`
-(macOS) or the equivalent on your OS. Add the `chap` entry under
-`mcpServers`:
+Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
+or the equivalent on your OS. Add the `chap` entry under `mcpServers`:
 
 ```json
 {
@@ -62,24 +63,25 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json`
 }
 ```
 
-Restart Claude Desktop. "chap" should appear as a connected MCP
-server with a tool for every CHAP method.
+If Claude Desktop cannot find `tsx`, give the full path of the one in the
+clone's `node_modules/.bin`. Restart Claude Desktop, and "chap" should appear
+as a connected MCP server with a tool for every CHAP method.
 
 ## What it exposes
 
-Every CHAP method, as an MCP tool named `chap.<method>`, made as the one
-participant: `from` is filled in, and a call naming anyone else is refused.
-The assistant can create a workspace, join it as itself and record its own
-work; nothing here can decide as a person. New workspaces get the profiles
-listed above. State is in memory and lost on exit.
+Every method the coordinator implements is an MCP tool named `chap.<method>`.
+Each call is made as the one participant, so `from` is filled in and a call
+naming anyone else is refused. The assistant can create a workspace, join it
+as itself and record its work, and nothing here can decide as a person. New
+workspaces get the profiles listed above. State is in memory and lost on exit.
 
 ## Architecture
 
-See the [`@brightbeamai/chap-coordinator-mcp`](../../packages/coordinator-mcp/)
-package, which this reference uses unchanged. For production
-deployments, persist state with the Coordinator's `store` option
-and apply auth at the transport layer: MCP's OAuth 2.1 model
-attaches to Streamable HTTP, and stdio has none.
+This server uses the
+[`@brightbeamai/chap-coordinator-mcp`](../../packages/coordinator-mcp/)
+package unchanged. For production, persist state with the coordinator's
+`store` option and apply authentication at the transport layer. MCP's OAuth
+2.1 model attaches to Streamable HTTP, and stdio has none.
 
 ## License
 
