@@ -14,7 +14,7 @@ import { contentHash, deepEqual, fingerprint, jsonPatch, makeClient, thumbprint 
 import { browserKey, keepSigner, makePasskey, storedSigner } from "./keystore.js";
 import { atLocalhost, isAddress, signingFor } from "./signing.js";
 import { returnedSignIn, signInUrl } from "./login.js";
-import { ago, artefactAnomalies, el, renderArtefact, renderDiff, renderJson, shapeOf, stateBadge, titleOf } from "./render.js";
+import { ago, artefactAnomalies, el, inputBanner, renderArtefact, renderDiff, renderJson, say, shapeOf, spelled, stateBadge, titleOf } from "./render.js";
 import { parsePatch } from "./diff.js";
 import { decisionsOf, outcomeOf, renderInsights, renderMarkdown } from "./insights.js";
 import { followUpPrompt, proposeAgainCommand } from "./followup.js";
@@ -71,8 +71,8 @@ function toast(message, kind = "") {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.remove(), 4000);
 }
-function notice(message, kind = "") { const n = $("notice"); n.textContent = message; n.className = `notice ${kind}`; }
-function chip(id, text, cls) { const c = $(id); c.className = `chip ${cls}`; c.lastElementChild.textContent = text; }
+function notice(message, kind = "") { const n = $("notice"); say(n, message); n.className = `notice ${kind}`; }
+function chip(id, text, cls) { const c = $(id); c.className = `chip ${cls}`; say(c.lastElementChild, text); }
 
 const selected = () => state.tasks.find((t) => t.task_id === state.selectedId) ?? null;
 
@@ -174,9 +174,13 @@ async function boot() {
   const titleSelect = () => { select.title = `Deciding as ${select.value}`; };
   titleSelect();
   select.onchange = () => { titleSelect(); return setReviewer(select.value); };
+  // A link to a review, one a notice carries for instance, opens that one.
+  // It is read before the queue is, which otherwise opens the review that
+  // has waited longest and puts that one in the address.
+  const linked = hashParams().get("task");
+  state.selectedId = linked;
   await setReviewer(select.value);
-  const task = hashParams().get("task");
-  if (task) select_(task);
+  if (linked && state.selectedId === linked) select_(linked);
   showView(hashParams().get("view") || "review");
   $("signing").onclick = () => { $("key").hidden = false; };
   $("key-close").onclick = () => { $("key").hidden = true; };
@@ -556,7 +560,7 @@ function bringForward() {
   const current = selected();
   const busy = current && mine(current);
   if (first) {
-    if (!state.selectedId && waiting.length) select_(waiting.at(-1).task_id);
+    if (!selected() && waiting.length) select_(waiting.at(-1).task_id);
     return;
   }
   if (!arrived.length) return;
@@ -588,7 +592,7 @@ async function loadChain({ earlier = false } = {}) {
 async function verifyChain() {
   try {
     const { result: v, error } = await getJson("api/chain/verify");
-    if (error) { state.chain.verified = false; chip("chain", "chain broken", "bad"); $("chain").title = error.message; return; }
+    if (error) { state.chain.verified = false; chip("chain", "chain broken", "bad"); $("chain").title = spelled(error.message); return; }
     state.chain.verified = v.status === "verified" && v.ok === true;
     chip("chain", state.chain.verified ? `chain verified · ${v.entries_checked}` : `chain ${v.status}`, state.chain.verified ? "good" : "bad");
   } catch { state.chain.verified = false; chip("chain", "chain not verified", "bad"); }
@@ -700,9 +704,9 @@ function renderReview() {
   if (!t) return;
   const loading = !current();
   const artefact = t.artefact ?? t.output ?? null;
-  $("r-title").textContent = titleOf(t);
+  say($("r-title"), titleOf(t));
   $("r-state").replaceWith(Object.assign(stateBadge(t.state), { id: "r-state" }));
-  $("r-kind").textContent = t.kind;
+  say($("r-kind"), t.kind);
   // A branch's own header says what it is now; the task's input is its first proposal.
   $("r-input-card").hidden = t.kind === "commit_range";
   const approvalsSoFar = t.state === "review_requested" && t.review?.rule && t.review.rule !== "any_one_approves"
@@ -717,6 +721,7 @@ function renderReview() {
   const simple = Object.entries(input).filter(([, v]) => plain(v));
   const rest = Object.fromEntries(Object.entries(input).filter(([, v]) => !plain(v)));
   inputBody.replaceChildren(el("div", { class: "stack" },
+    inputBanner([titleOf(t), JSON.stringify(input), ...simple.map(([, v]) => String(v))]),
     simple.length ? el("dl", { class: "kv" }, simple.map(([k, v]) => [el("dt", { text: k }), el("dd", { text: Array.isArray(v) ? v.join(", ") : String(v) })])) : null,
     Object.keys(rest).length ? renderJson(rest) : null,
     !simple.length && !Object.keys(rest).length ? el("span", { class: "muted small", text: "No input." }) : null,
@@ -794,7 +799,7 @@ function renderContext(t, artefact, loading) {
   const note = !loading && typeof artefact?.context === "string" ? artefact.context : null;
   $("r-context-card").hidden = !note;
   if (note) {
-    $("r-context-title").textContent = `Context from ${artefact.drafted_by ?? t.assignee ?? "the agent"}`;
+    say($("r-context-title"), `Context from ${artefact.drafted_by ?? t.assignee ?? "the agent"}`);
     const box = $("r-context");
     box.innerHTML = renderMarkdown(note);
   }

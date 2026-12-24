@@ -7,18 +7,24 @@
 
 import { applyFile, fileStats, parsePatch, rewritePatch, splitLines } from "./diff.js";
 
+/**
+ * An element. Its text, its children's and its title show an invisible
+ * character as a marker (below), whoever wrote it, so no part of the desk
+ * has to remember to.
+ */
 export const el = (tag, attrs = {}, ...children) => {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v === undefined || v === null || v === false) continue;
     if (k === "class") node.className = v;
-    else if (k === "text") node.textContent = v;
+    else if (k === "text") node.append(...shown(v));
+    else if (k === "title" || k === "aria-label") node.setAttribute(k, spelled(v));
     else if (k === "html") node.innerHTML = v;
     else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
     else if (k === "dataset") Object.assign(node.dataset, v);
     else node.setAttribute(k, v === true ? "" : v);
   }
-  for (const c of children.flat(Infinity)) if (c !== null && c !== undefined && c !== false) node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  for (const c of children.flat(Infinity)) if (c !== null && c !== undefined && c !== false) node.append(...(c instanceof Node ? [c] : shown(c)));
   return node;
 };
 
@@ -98,6 +104,18 @@ export function marked(text, { outline = false } = {}) {
   return parts;
 }
 
+// Whether text holds one at all: read once, so plain text costs nothing more.
+const ANY_INVISIBLE = new RegExp(INVISIBLE.source.slice(1, -1), "u");
+
+/** Text to put in an element: as it is, or with a marker for each invisible character. */
+const shown = (text) => (ANY_INVISIBLE.test(String(text)) ? marked(text) : [String(text)]);
+
+/** Text for an attribute, a title for one, which holds no element: each invisible character spelled out. */
+export const spelled = (text) => String(text).replace(new RegExp(ANY_INVISIBLE.source, "gu"), (ch) => `\u27e8${codePoint(ch)}\u27e9`);
+
+/** Put text in an element that is already on the page, with a marker for each invisible character. */
+export const say = (node, text) => node.replaceChildren(...shown(text));
+
 const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
 /** Text as escaped HTML with each invisible character replaced by its marker, for the Markdown the desk renders. */
@@ -123,10 +141,22 @@ function characterBanners(patch) {
   ].filter(Boolean);
 }
 
-/** A warning for prose the agent wrote that holds invisible characters, or null. */
-function proseBanner(texts) {
+/**
+ * A warning for prose the agent wrote that holds invisible characters, or
+ * null. A box to type in cannot show a marker, so while the artefact is
+ * edited the warning says where they can be seen.
+ */
+function proseBanner(texts, { editing = false } = {}) {
   if (!texts.some(hasInvisible)) return null;
-  return el("div", { class: "alert warn" }, el("b", { text: "Invisible characters. " }), "This artefact holds characters a reader cannot see, shown as markers. Read it as the recipient will.");
+  return el("div", { class: "alert warn" }, el("b", { text: "Invisible characters. " }), editing
+    ? "This artefact holds characters a reader cannot see, and the boxes below do not show them. Cancel the edit to see where they are."
+    : "This artefact holds characters a reader cannot see, shown as markers. Read it as the recipient will.");
+}
+
+/** The same warning for what the task asks, its title and its input, or null. */
+export function inputBanner(texts) {
+  if (!texts.some(hasInvisible)) return null;
+  return el("div", { class: "alert warn" }, el("b", { text: "Invisible characters. " }), "The title or the input of this task holds characters a reader cannot see, shown as markers.");
 }
 
 // -- the diff -----------------------------------------------------------------
@@ -408,17 +438,19 @@ function renderCommits(artefact, { index = 0, read = new Set(), onSelect = null,
   return el("div", { class: "branch" }, head, list, nav, detail);
 }
 
+/** A value as the desk writes it in a field: text as it is, and anything else as JSON. */
+const written = (v) => (typeof v === "string" ? v : JSON.stringify(v));
+
+/** Everything a reader sees of a message: the names of its fields and what they hold. */
+const textsOf = (a) => Object.entries(a).flatMap(([k, v]) => [k, written(v)]);
+
 function renderMessage(a) {
   const dl = el("dl", { class: "letter" });
-  const texts = [];
-  for (const key of Object.keys(a)) {
-    if (key === "body") continue;
-    const v = typeof a[key] === "string" ? a[key] : JSON.stringify(a[key]);
-    texts.push(v);
-    dl.append(el("div", { class: "field" }, el("dt", {}, marked(key)), el("dd", {}, marked(v))));
+  for (const [key, v] of Object.entries(a)) {
+    if (key !== "body") dl.append(el("div", { class: "field" }, el("dt", {}, marked(key)), el("dd", {}, marked(written(v)))));
   }
   dl.append(el("div", { class: "body" }, marked(a.body)));
-  return el("div", { class: "stack" }, proseBanner([...texts, a.body, ...Object.keys(a)]), dl);
+  return el("div", { class: "stack" }, proseBanner(textsOf(a)), dl);
 }
 
 /**
@@ -428,6 +460,11 @@ function renderMessage(a) {
  */
 export function renderArtefact(artefact, { editing = null, range = null, commenting = null } = {}) {
   const shape = shapeOf(artefact);
+  // A box to edit in, under the warning its text calls for, if any.
+  const underBanner = (box, text) => {
+    const banner = proseBanner([text], { editing: true });
+    return banner ? el("div", { class: "stack" }, banner, box) : box;
+  };
   if (shape === "commits") return renderCommits(artefact, { ...(range ?? {}), commenting });
   if (shape === "code") {
     const head = el("div", { class: "stack artefact-head" });
@@ -474,7 +511,7 @@ export function renderArtefact(artefact, { editing = null, range = null, comment
     if (!editing) return renderMessage(artefact);
     const state = editing.state;
     state.fields ??= { ...artefact };
-    const form = el("div", { class: "form" });
+    const form = el("div", { class: "form" }, proseBanner(textsOf(artefact), { editing: true }));
     for (const [key, v] of Object.entries(artefact)) {
       const field = el("div", { class: "field" }, el("label", { text: key }));
       if (typeof v === "string") {
@@ -499,14 +536,14 @@ export function renderArtefact(artefact, { editing = null, range = null, comment
     area.value = editing.state.text ?? artefact;
     area.addEventListener("input", () => { editing.state.text = area.value; });
     editing.value = () => editing.state.text ?? artefact;
-    return area;
+    return underBanner(area, artefact);
   }
   if (!editing) return el("div", { class: "stack" }, proseBanner([JSON.stringify(artefact)]), renderJson(artefact));
   const area = el("textarea", { class: "code", "aria-label": "The artefact as JSON" });
   area.value = editing.state.json ?? JSON.stringify(artefact, null, 2);
   area.addEventListener("input", () => { editing.state.json = area.value; });
   editing.value = () => JSON.parse(editing.state.json ?? JSON.stringify(artefact));
-  return area;
+  return underBanner(area, JSON.stringify(artefact));
 }
 
 /** Relative time, short: "4 s", "3 min", "2 h", "5 d". */

@@ -240,6 +240,7 @@ pre.json { margin: 0; padding: 12px; background: var(--panel-2); border: 1px sol
 .letter .field dt { color: var(--muted); }
 .letter .body { white-space: pre-wrap; padding: 14px 0 4px; line-height: 1.6; }
 .form .field { display: grid; gap: 4px; margin-bottom: 10px; }
+.form > .alert { margin-bottom: 12px; }
 .form .field label { font-size: var(--text-xs); color: var(--muted); }
 
 /* -- activity ----------------------------------------------------------- */
