@@ -144,7 +144,7 @@ export async function processTicket(
   workspaceId: string,
   ticket: Ticket,
   reviewer: string,
-  options: { drafter?: (t: Ticket) => Promise<DraftResult> } = {},
+  options: { drafter?: (t: Ticket) => Promise<DraftResult>; signal?: AbortSignal } = {},
 ): Promise<string> {
   const drafter = options.drafter ?? draftResponse;
 
@@ -179,6 +179,7 @@ export async function processTicket(
 
   // 3. Draft with the provider.
   const draft = await drafter(ticket);
+  if (options.signal?.aborted) return taskId;  // the workspace has been reset
 
   // 4. Submit completion with routing_hints (the measurement signals).
   // Confidence is a decimal, so it is carried as a string to satisfy the
@@ -280,12 +281,17 @@ export async function processAllTickets(
   workspaceId: string,
   tickets: Ticket[],
   reviewer: string,
-  options: { drafter?: (t: Ticket) => Promise<DraftResult>; onProgress?: (i: number, total: number) => void } = {},
+  options: {
+    drafter?: (t: Ticket) => Promise<DraftResult>;
+    signal?: AbortSignal;
+    onProgress?: (i: number, total: number) => void;
+  } = {},
 ): Promise<string[]> {
   const ids: string[] = [];
   for (let i = 0; i < tickets.length; i++) {
     options.onProgress?.(i, tickets.length);
     const id = await processTicket(coord, workspaceId, tickets[i], reviewer, options);
+    if (options.signal?.aborted) return ids;
     ids.push(id);
   }
   options.onProgress?.(tickets.length, tickets.length);

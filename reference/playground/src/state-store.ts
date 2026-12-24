@@ -52,12 +52,9 @@ export function makeFileStateStore(coord: Coordinator, dataDir: string): StateSt
     },
 
     async reset() {
+      // In turn with the saves, so none asked for earlier writes the file again.
+      saveChain = saveChain.then(() => fs.rm(filePath, { force: true }));
       await saveChain;
-      try {
-        await fs.unlink(filePath);
-      } catch {
-        // file may not exist
-      }
     },
   };
 }

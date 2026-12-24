@@ -12,6 +12,7 @@
 const WORKSPACE_ID = "wsp_techcorp_support";
 const MAYA_URI     = "human:maya@local";
 const SAM_URI      = "human:sam@local";
+const calls        = playgroundCalls(WORKSPACE_ID); // calls.js
 const BOT_URI      = "agent:triage-bot@local";
 
 // ============================================================
@@ -294,8 +295,8 @@ function renderMayaEditor(task) {
   critBadge.textContent = `criticality: ${crit}`;
   critBadge.className   = `badge badge-crit-${crit}`;
 
-  const conf = task.artefact_routing_hints?.confidence;
-  $("maya-conf-badge").textContent = `conf ${typeof conf === "number" ? conf.toFixed(2) : "-"}`;
+  const conf = task.artefact_routing_hints?.confidence;  // a decimal, sent as a string
+  $("maya-conf-badge").textContent = `confidence ${conf == null ? "-" : Number(conf).toFixed(2)}`;
 
   const modelId = task.artefact_routing_hints?.model_id ?? "-";
   $("maya-model-badge").textContent = `model ${modelId}`;
@@ -393,7 +394,7 @@ function renderSamEditor(task) {
   critBadge.textContent = `criticality: ${crit}`;
   critBadge.className   = `badge badge-crit-${crit}`;
 
-  // Build the lineage from the task's history + overrides + route_decisions
+  // Who has worked on the ticket, and who has yet to
   const lineage = buildLineage(task);
   const track = $("sam-lineage-track");
   track.innerHTML = "";
@@ -405,9 +406,9 @@ function renderSamEditor(task) {
     ));
   });
 
-  // Show whether this escalation was auto-routed
-  const autoEsc = task.route_decisions?.some((d) =>
-    d.decision_type === "escalate.auto" && d.outcome?.escalate);
+  // Whether the routing policy brought Sam in, or Maya asked for him
+  const autoEsc = state.workspace.route_decisions.some((d) =>
+    d.task === task.id && d.decision_type === "escalate.auto" && d.outcome?.escalate);
   $("sam-routing-badge").textContent = autoEsc ? "auto-escalated" : "manually escalated";
 
   if (state.selectedDraft?._task !== task.id) {
@@ -480,23 +481,7 @@ async function sendOverride(role) {
   const tags = Array.from(state.selectedTags);
   const from = role === "maya" ? MAYA_URI : SAM_URI;
 
-  await rpc("decide.override", {
-    workspace_id: WORKSPACE_ID,
-    task_id:      task.id,
-    from,
-    diff:         ops,
-    rationale,
-    tags,
-    // CHAP 0.2.1, surface the new artefact-identity fields. The
-    // playground uses the task id as the durable logical handle (one
-    // logical artefact per task) and defaults intent_preserved to true
-    // because the UI is set up for tone/severity tone-tweak overrides,
-    // not decision substitution. A production reviewer UI would offer
-    // a toggle for "refining" vs "replacing the decision". See SPEC
-    // §9.2.1 and §9.4.
-    logical_id:       `lgl_${task.id.replace(/^tsk_/, "")}`,
-    intent_preserved: true,
-  });
+  await rpc(...calls.override(from, task.id, { diff: ops, rationale, tags }));
 
   // First successful override completes the tour
   dismissTour(role);
@@ -512,38 +497,26 @@ async function sendOverride(role) {
 async function sendApprove(role) {
   if (!state.selectedTaskId) return;
   const from = role === "maya" ? MAYA_URI : SAM_URI;
-  await rpc("decide.approve", {
-    workspace_id: WORKSPACE_ID,
-    task_id:      state.selectedTaskId,
-    from,
-  });
+  await rpc(...calls.approve(from, state.selectedTaskId));
   state.selectedTaskId = null;
   state.selectedDraft  = null;
 }
 
 async function escalateToSam() {
-  if (!state.selectedTaskId) return;
-  await rpc("escalate.raise", {
-    workspace_id: WORKSPACE_ID,
-    task_id:      state.selectedTaskId,
-    from:         MAYA_URI,
-    to:           SAM_URI,
-    reason:       "Maya requested senior review.",
-  });
+  const task = state.workspace?.tasks.find((t) => t.id === state.selectedTaskId);
+  if (!task) return;
+  await rpc(...calls.askSam(task.id, task.pending_artefact ?? task.output));
   state.selectedTaskId = null;
   state.selectedDraft  = null;
 }
 
-async function rejectBackToMaya() {
-  if (!state.selectedTaskId) return;
-  const reason = $("sam-rationale").value.trim()
-    || "Sam asked Maya to revise.";
-  await rpc("decide.reject", {
-    workspace_id: WORKSPACE_ID,
-    task_id:      state.selectedTaskId,
-    from:         SAM_URI,
-    reason,
-  });
+async function sendBackToMaya() {
+  const task = state.workspace?.tasks.find((t) => t.id === state.selectedTaskId);
+  if (!task) return;
+  const comment = $("sam-rationale").value.trim() || "Sam asked Maya to revise.";
+  const draft = task.pending_artefact ?? task.output;
+  await rpc(...calls.sendBack(task.id, comment));
+  await rpc(...calls.askMaya(task.id, draft));
   state.selectedTaskId = null;
   state.selectedDraft  = null;
 }
@@ -566,7 +539,7 @@ function renderDividend(role) {
   const emptyEl = $(role === "maya" ? "maya-dividend-empty" : "sam-dividend-empty");
   const chartEl = $(role === "maya" ? "maya-dividend" : "sam-dividend");
   const progEl  = $(role === "maya" ? "maya-dividend-progress" : "sam-dividend-progress");
-  if (progEl) progEl.textContent = `${totalOverrides} / 2`;
+  if (progEl) progEl.textContent = `${totalOverrides} of 2`;
   if (totalOverrides < 2) {
     emptyEl.hidden = false;
     chartEl.hidden = true;
@@ -619,12 +592,10 @@ function summariseEnvelope(env) {
     const tags = Array.isArray(p.tags) ? p.tags.join(", ") : "";
     return tags ? `tags: ${tags}` : "";
   }
-  if (m === "participant.join") return `${p.uri ?? ""} as ${p.type ?? "?"}`;
-  if (m === "workspace.create") return `${p.workspace_id ?? ""}`;
-  if (m === "escalate.raise")   return `→ ${p.to ?? ""}`;
-  if (m === "review.request" && Array.isArray(p.reviewers)) {
-    return `reviewers: ${p.reviewers.join(", ")}`;
-  }
+  if (m === "participant.join") return `${p.from ?? ""} as ${p.role ?? p.type ?? "?"}`;
+  if (m === "workspace.create") return `${p.workspace ?? ""}`;
+  if (m === "escalate.raise")   return `→ ${p.new_task?.assignee ?? ""}`;
+  if (m === "review.request")   return `reviewers: ${[p.to ?? []].flat().join(", ")}`;
   return "";
 }
 
@@ -707,11 +678,9 @@ function updateStatusBar() {
   const ws = state.workspace;
   if (!ws) return;
 
-  // Mode pill: workspace doesn't track mode directly in the demo so we
-  // surface "production" by default; in a real deployment this would
-  // read workspace.mode (per the modes/1.0 profile).
+  // The mode new tasks in this workspace run in
   const modeEl = $("status-mode");
-  const mode = ws.mode ?? "production";
+  const mode = ws.mode;
   modeEl.textContent = mode;
   modeEl.className = `status-value mode-pill mode-${mode}`;
 
@@ -755,7 +724,7 @@ async function pollHealth() {
         : `${model.provider || "model"} ${model.model || ""}`.trim();
       txt.textContent = label;
       const footer = $("model-label");
-      if (footer) footer.textContent = label;
+      if (footer) footer.textContent = model.provider === "scripted" ? "a script" : label;
     } else {
       dot.classList.add("status-dot-red");
       txt.textContent = "not reachable";
@@ -826,7 +795,7 @@ async function init() {
 
   // Reset
   $("reset-btn").addEventListener("click", async () => {
-    if (!confirm("This wipes the workspace and re-drafts every ticket from scratch. Continue?")) return;
+    if (!confirm("This clears the workspace and drafts every ticket again. Continue?")) return;
     await fetch("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     state.selectedTaskId = null;
     state.selectedDraft  = null;
@@ -885,7 +854,7 @@ async function init() {
   });
   $("sam-send").addEventListener("click", () => sendOverride("sam"));
   $("sam-approve").addEventListener("click", () => sendApprove("sam"));
-  $("sam-reject").addEventListener("click", rejectBackToMaya);
+  $("sam-reject").addEventListener("click", sendBackToMaya);
 
   // Walkthrough wiring
   $("start-walkthrough").addEventListener("click", async (e) => {
@@ -908,6 +877,7 @@ async function init() {
   await loadTickets();
   await refreshWorkspace();
   startSse();
+  pollHealth();  // the role picker says which model drafts
 
   // Apply initial role
   setRole(getRoleFromHash());
@@ -937,15 +907,13 @@ const WALKTHROUGH_STEPS = [
 
   // ----------- Step 1: orient the user -----------
   {
-    title: "Welcome, this is a live CHAP workspace.",
+    title: "This workspace is live",
     text: `
-      <p>The bar at the top is the protocol's heartbeat. <em>Mode</em>
-      tells you the workspace is in production. <em>Chain</em> counts
-      every envelope that has been hash-linked into the evidence log.
-      <em>Model</em> tells you which model is drafting, or that the scripted agent is.</p>
-      <p>Three participants are already in this workspace: a triage bot,
-      Maya (front-line), and Sam (senior reviewer). Watch what happens
-      when a ticket arrives.</p>`,
+      <p>The bar at the top shows the workspace's mode, the number of entries
+      on its audit log, and the model that drafts the replies.</p>
+      <p>A triage bot drafts, Maya works on the front line, and Sam is the
+      senior reviewer. The tour follows one ticket from its arrival to
+      Maya's decision.</p>`,
     highlight: "#statusbar",
     nextLabel: "Next: a ticket arrives →",
     auto: false,
@@ -953,13 +921,13 @@ const WALKTHROUGH_STEPS = [
 
   // ----------- Step 2: ticket arrives (low-criticality) -----------
   {
-    title: "A ticket becomes a Task.",
+    title: "A ticket becomes a task",
     text: `
-      <p>I just sent a <code>task.create</code> envelope on the wire.
-      The customer's question, <em>"where is my order?"</em>, is now
-      a structured Task with <code>routing_hints.criticality: low</code>.</p>
-      <p>Watch the protocol view at the bottom, the envelope landed at
-      the head of the chain. The whole audit trail starts here.</p>`,
+      <p>The page has sent a <code>task.create</code> call. A customer asks
+      where their order is, and the question is now a task for the bot, with
+      <code>routing_hints.criticality</code> set to <code>low</code>.</p>
+      <p>The call is in the protocol view at the bottom, on the log every
+      later call joins.</p>`,
     highlight: "#wire-panel",
     nextLabel: "Next: the bot drafts →",
     auto: true,
@@ -969,51 +937,48 @@ const WALKTHROUGH_STEPS = [
 
   // ----------- Step 3: bot drafts -----------
   {
-    title: "The bot drafts a response.",
+    title: "The bot drafts a reply",
     text: `
-      <p>The bot has completed the task. Its draft is now in Maya's
-      queue (left), and it carried <em>measurement signals</em> back
-      to the protocol: confidence, model_id, latency.</p>
-      <p>These aren't free text, they're typed fields in
-      <code>Artefact.routing_hints</code>. The protocol will use them
-      next.</p>`,
-    highlight: "#maya-queue",
-    nextLabel: "Next: routing decides →",
+      <p>The bot has completed the task. Its call carries the draft, the
+      bot's confidence in it, the model's name and the time it took.</p>
+      <p>CHAP names these fields, so a routing policy can read them from any
+      agent.</p>`,
+    highlight: "#wire-panel",
+    nextLabel: "Next: who reviews →",
     auto: true,
     autoDelayMs: 4500,
     onEnter: () => walkthroughCompleteAsBot("low"),
   },
 
-  // ----------- Step 4: routing decisions auto-fire -----------
+  // ----------- Step 4: routing decisions -----------
   {
-    title: "Routing decisions fire automatically.",
+    title: "The routing policy names the reviewers",
     text: `
-      <p>Look at the protocol view below, two amber-bordered entries
-      just appeared on the chain: <code>review.depth</code> and
-      <code>escalate.auto</code>. The routing policy read the hints
-      and decided: low criticality + high confidence → spot-check; no
-      auto-escalation needed.</p>
-      <p>Click any entry in the chain to expand the full JSON. The
-      <em>route_decision</em> artefacts record which hints the policy
-      consulted and what it concluded.</p>`,
+      <p>Two entries with an amber border are in the protocol view.
+      <code>review.depth</code> records how closely to review the draft, and
+      <code>escalate.auto</code> records whether a senior reviewer is needed.
+      This ticket matters little and the bot is confident, so the policy asks
+      for a spot check and leaves Sam out.</p>
+      <p>Click either entry to see its JSON. The draft is now in Maya's
+      queue.</p>`,
     highlight: "#wire-panel",
-    nextLabel: "Next: now YOU override →",
+    nextLabel: "Next: your decision →",
     auto: true,
     autoDelayMs: 5500,
+    onEnter: () => walkthroughRouteAsBot("low"),
   },
 
   // ----------- Step 5: USER must override (real interaction) -----------
   {
-    title: "Your turn: override the bot.",
+    title: "Override the bot",
     text: `
-      <p>Click the ticket in your queue. Edit the draft. Pick at least
-      one tag, write a brief rationale, then click <strong>Override &
+      <p>Click the ticket in your queue and edit the draft. Pick at least one
+      tag, write a short reason, then click <strong>Override &
       send</strong>.</p>
-      <p>Your edit becomes a typed JSON-Patch diff, signed into an
-      <code>override</code> artefact that cites the bot's draft as its
-      <code>based_on</code>. That's the override-as-data dividend.</p>`,
+      <p>The log records your edit as a JSON Patch against the bot's draft,
+      with your reason and your tags.</p>`,
     highlight: "#maya-queue",
-    hint: "Waiting for you to override one ticket…",
+    hint: "Waiting for you to override the ticket",
     nextLabel: "Next →",
     auto: false,
     awaitsUser: true,
@@ -1021,22 +986,21 @@ const WALKTHROUGH_STEPS = [
 
   // ----------- Step 6: critical ticket → auto-escalation -----------
   {
-    title: "Now a high-stakes ticket.",
+    title: "A critical ticket goes to Sam",
     text: `
-      <p>I just fired a <em>second</em> ticket, an urgent fraud query
-      with <code>criticality: critical</code>. Watch the wire panel:
-      the routing policy auto-escalated to Sam without any human
-      intervention.</p>
-      <p>Open a second browser tab as Sam to see the escalation queue
-      live. You'll see the full lineage: <em>bot → Maya → Sam</em>.</p>
-      <p><strong>That's CHAP.</strong> Wire format you can inspect,
-      decisions you can audit, a chain you can prove.</p>`,
+      <p>A second ticket has arrived, an urgent one about fraud, with
+      <code>criticality</code> set to <code>critical</code>. The routing
+      policy added Sam to the reviewers as soon as the draft was ready.</p>
+      <p>Open a second tab as Sam to see it in the escalation queue, with
+      everyone who has worked on it.</p>`,
     highlight: "#wire-panel",
-    nextLabel: "Done, free play",
+    nextLabel: "Finish",
     auto: false,
-    onEnter: () => walkthroughFireDemoTicket("INC-48224", "critical").then(() => {
-      walkthroughCompleteAsBot("critical");
-    }),
+    onEnter: async () => {
+      await walkthroughFireDemoTicket("INC-48224", "critical");
+      await walkthroughCompleteAsBot("critical");
+      await walkthroughRouteAsBot("critical");
+    },
   },
 ];
 
@@ -1054,13 +1018,12 @@ async function walkthroughStart() {
 
   // Offer to clear prior state so the walkthrough is reproducible.
   const ws = state.workspace;
-  const hasState = ws && ws.evidence_head > 4;  // 4 = the boot envelopes (create + 3 joins)
+  const hasState = ws && ws.evidence_head > 5;  // 5 = the boot envelopes (create + 4 joins)
   if (hasState) {
     const ok = confirm(
-      "The guided walkthrough works best from a clean workspace. " +
-      "Reset the chain and tasks to start fresh? " +
-      "(Cancel to leave existing state alone, the walkthrough will still run, " +
-      "but the wire will already be populated.)"
+      "The tour is easier to follow in an empty workspace. " +
+      "Clear the log and the tasks first? " +
+      "Cancel keeps them, and the tour adds to them."
     );
     if (ok) {
       await fetch("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
@@ -1133,7 +1096,7 @@ function walkthroughGoTo(stepNum) {
     $("walkthrough-next").textContent = "Waiting…";
   } else {
     $("walkthrough").classList.remove("awaiting-user");
-    $("walkthrough-hint").textContent = step.auto ? "auto-advancing" : "";
+    $("walkthrough-hint").textContent = step.auto ? "moves on by itself" : "";
     $("walkthrough-next").disabled = false;
     $("walkthrough-next").textContent = step.nextLabel || (stepNum >= 6 ? "Done" : "Next →");
   }
@@ -1212,33 +1175,10 @@ async function walkthroughFireDemoTicket(ticketId, criticality) {
     console.warn(`walkthrough: ticket ${ticketId} not found in state.tickets (length=${state.tickets.length})`);
     // Surface the failure to the user instead of silently advancing.
     $("walkthrough-text").innerHTML +=
-      `<p style="color:var(--ember-d); margin-top:8px;">⚠ Could not load ticket ${ticketId}, try clicking "↻ Guided tour" again after the page finishes loading.</p>`;
+      `<p style="color:var(--ember-d); margin-top:8px;">⚠ Ticket ${ticketId} is not loaded yet. Click "↻ Guided tour" again.</p>`;
     return;
   }
-  const env = {
-    jsonrpc: "2.0",
-    id:      "walkthrough-create-" + Date.now(),
-    method:  "task.create",
-    params: {
-      workspace_id: WORKSPACE_ID,
-      kind:         "draft_response",
-      assignee:     "agent:triage-bot@local",
-      delegator:    "service:coord@local",
-      input: {
-        ticket_id: ticket.id,
-        subject:   ticket.subject,
-        body:      ticket.body,
-        customer:  ticket.customer,
-      },
-      routing_hints: { ...ticket.routing_hints, criticality },
-    },
-  };
-  const resp = await fetch("/rpc", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(env),
-  }).then((r) => r.json());
-  const taskId = resp.result?.task_id;
+  const { task_id: taskId } = await rpc(...calls.tourTicket(ticket, criticality));
   if (taskId) {
     if (criticality === "critical") walkthrough.critTaskId = taskId;
     else                            walkthrough.demoTaskId = taskId;
@@ -1247,51 +1187,24 @@ async function walkthroughFireDemoTicket(ticketId, criticality) {
 }
 
 /**
- * Have "the bot" complete the most recent walkthrough task. This is
- * a stand-in for the agent, since the walkthrough cannot depend on a
- * model being installed, so we simulate the bot's task.complete with a
- * canned response. The protocol surface is identical to what the real
- * agent would emit.
+ * Stand in for the bot on the tour's ticket, so the tour needs no model: it
+ * takes the task and completes it with a canned draft, sending what the bot
+ * sends.
  */
 async function walkthroughCompleteAsBot(criticality) {
   const taskId = criticality === "critical" ? walkthrough.critTaskId : walkthrough.demoTaskId;
   if (!taskId) return;
-  // Confidence by criticality so the routing fires the way the narration claims:
-  //   low      → confidence 0.92 → spot_check, no escalation
-  //   critical → confidence 0.55 → full review + escalate.auto fires
-  const confidence = criticality === "critical" ? 0.55 : 0.92;
-  const bodyText = criticality === "critical"
-    ? "Thanks for getting in touch. We will look into this charge."
-    : "Hi! Your order is still in transit. Most arrive within 5–7 business days. We're sorry for any anxiety the wait causes.";
+  await rpc(...calls.tourStart(taskId));
+  await rpc(...calls.tourDraft(taskId, criticality));
+}
 
-  // First mark in_progress (matches what the real bot does)
-  await fetch("/rpc", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0", id: "wt-progress-" + Date.now(), method: "task.update",
-      params: { workspace_id: WORKSPACE_ID, task_id: taskId, from: "agent:triage-bot@local", state: "in_progress" },
-    }),
-  });
-  // Then complete with measurement signals
-  await fetch("/rpc", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0", id: "wt-complete-" + Date.now(), method: "task.complete",
-      params: {
-        workspace_id: WORKSPACE_ID,
-        task_id:      taskId,
-        from:         "agent:triage-bot@local",
-        output: { body: bodyText, tone: "warm_professional", severity: criticality === "critical" ? "high" : "low" },
-        confidence,
-        routing_hints: { confidence, model_id: "walkthrough-sim", cost_consumed_usd: 0, latency_ms: 1200 },
-        review_requested: true,
-        reviewers:        [MAYA_URI],
-        rule:             "any_one_approves",
-      },
-    }),
-  });
+/** Then ask the routing policy who reviews the draft, and open the review. */
+async function walkthroughRouteAsBot(criticality) {
+  const taskId = criticality === "critical" ? walkthrough.critTaskId : walkthrough.demoTaskId;
+  if (!taskId) return;
+  await rpc(...calls.tourDepth(taskId, criticality));
+  const escalation = await rpc(...calls.tourEscalation(taskId));
+  await rpc(...calls.tourReview(taskId, criticality, escalation));
 }
 
 /**

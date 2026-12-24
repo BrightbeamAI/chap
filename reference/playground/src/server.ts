@@ -18,6 +18,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
+import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -25,6 +26,7 @@ import {
   Coordinator,
   E,
   type Envelope,
+  MemoryStore,
   rpcError,
 } from "@brightbeamai/chap-coordinator";
 import { makePlaygroundPolicies } from "./policies.js";
@@ -46,20 +48,28 @@ const WORKSPACE_ID  = "wsp_techcorp_support";
 const MAYA_URI      = "human:maya@local";
 const SAM_URI       = "human:sam@local";
 const PUBLIC_DIR    = path.join(__dirname, "public");
-const DATA_DIR      = path.join(__dirname, "..", "data");
+const DATA_DIR      = process.env.CHAP_DATA_DIR ?? path.join(__dirname, "..", "data");
 
 // ============================================================
 //   Coordinator + state
 // ============================================================
 
+const memory = new MemoryStore();
+
 const coord = new Coordinator({
   ...makePlaygroundPolicies(SAM_URI),
+  // Each entry carries the hash of the one before it, as the page says.
+  enableChain: true,
+  store: memory,
   onAutoEscalate: (task, to) => {
     console.log(`[routing] auto-escalated task ${task.id} to ${to}`);
   },
 });
 
 const store = makeFileStateStore(coord, DATA_DIR);
+
+// Stops the bot when a reset starts its work again.
+let drafting = new AbortController();
 
 // ============================================================
 //   SSE fan-out: per-participant subscriber lists
@@ -160,6 +170,7 @@ async function runBotProcessing(): Promise<void> {
   try {
     await processAllTickets(coord, WORKSPACE_ID, TICKETS, MAYA_URI, {
       drafter: draftResponse,
+      signal: drafting.signal,
       onProgress: (i, total) => console.log(`[bot] ${i}/${total} tickets drafted`),
     });
   } catch (e) {
@@ -288,14 +299,19 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && pathname === "/api/workspace") {
     const ws = coord.getWorkspace(WORKSPACE_ID);
     if (!ws) return jsonReply(res, 404, { error: "workspace not found" });
+    // The hints a draft came with are on the log, in the call that handed it in.
+    const hints = new Map(ws.audit
+      .filter((e) => e.envelope?.method === "task.complete")
+      .map((e) => [e.envelope!.params!.task_id, e.envelope!.params!.routing_hints]));
     return jsonReply(res, 200, {
       id: ws.id,
       created: ws.created,
       state: ws.state,
+      mode: ws.mode,
       profiles: ws.profiles,
       members: Array.from(ws.members.values()),
       evidence_head: ws.audit.length,
-      tasks: Array.from(ws.tasks.values()),
+      tasks: Array.from(ws.tasks.values(), (t) => ({ ...t, artefact_routing_hints: hints.get(t.id) })),
       overrides: Array.from(ws.overrides.values()),
       route_decisions: Array.from(ws.route_decisions.values()),
     });
@@ -321,9 +337,12 @@ const server = createServer(async (req, res) => {
 
   // Reset
   if (req.method === "POST" && pathname === "/api/reset") {
-    await store.reset();
-    // Tear down and rebuild the workspace in-memory.
+    drafting.abort();
+    drafting = new AbortController();
+    // The workspace is in the coordinator, in its store and in the file.
+    memory.delete(WORKSPACE_ID);
     coord.restore([]);
+    await store.reset();
     await bootstrap();
     return jsonReply(res, 200, { ok: true });
   }
@@ -354,9 +373,10 @@ if (!["127.0.0.1", "::1", "localhost"].includes(HOST)) {
 
 bootstrap().then(() => {
   server.listen(PORT, HOST, () => {
-    console.log(`CHAP playground at http://localhost:${PORT}/`);
-    console.log(`  JSON-RPC wire: POST http://localhost:${PORT}/rpc`);
-    console.log(`  SSE stream:    GET  http://localhost:${PORT}/events?participant=<uri>`);
+    const { port } = server.address() as AddressInfo;
+    console.log(`CHAP playground at http://localhost:${port}/`);
+    console.log(`  JSON-RPC wire: POST http://localhost:${port}/rpc`);
+    console.log(`  SSE stream:    GET  http://localhost:${port}/events?participant=<uri>`);
     console.log(`  Open one tab as Maya, another as Sam.`);
   });
 });

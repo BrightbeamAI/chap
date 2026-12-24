@@ -19,7 +19,7 @@
     <a class="role-pill" data-role="maya" href="#" id="nav-maya">Maya</a>
     <a class="role-pill" data-role="sam"  href="#" id="nav-sam">Sam</a>
     <span class="role-divider"></span>
-    <button class="btn-ghost" id="reset-btn" title="Wipe state and re-draft all tickets">Reset</button>
+    <button class="btn-ghost" id="reset-btn" title="Clear the workspace and draft every ticket again">Reset</button>
   </nav>
 </header>
 
@@ -27,28 +27,28 @@
      STATUS BAR, always visible once in a role; protocol heartbeat
      ========================================================= -->
 <div class="statusbar" id="statusbar" hidden>
-  <div class="status-item" title="Workspace mode, affects whether bot output reaches customers">
+  <div class="status-item" title="The mode that new tasks run in">
     <span class="status-label">Mode</span>
-    <span class="status-value mode-pill mode-production" id="status-mode">production</span>
+    <span class="status-value mode-pill mode-trial" id="status-mode">trial</span>
   </div>
-  <div class="status-item" title="Number of envelopes appended to the hash-linked evidence chain">
-    <span class="status-label">Chain</span>
+  <div class="status-item" title="Entries on the audit log, each holding the hash of the one before it">
+    <span class="status-label">Log entries</span>
     <span class="status-value" id="status-chain">0</span>
     <span class="status-pulse" id="status-chain-pulse" aria-hidden="true"></span>
   </div>
-  <div class="status-item" title="Tasks currently in your queue">
+  <div class="status-item" title="Drafts waiting for you to review them">
     <span class="status-label">In queue</span>
     <span class="status-value" id="status-queue">0</span>
   </div>
-  <div class="status-item" title="Which model is drafting">
+  <div class="status-item" title="The model that drafts the replies">
     <span class="status-label">Model</span>
     <span class="status-dot status-dot-amber" id="status-ollama-dot"></span>
     <span class="status-value status-value-small" id="status-ollama">checking…</span>
   </div>
   <div class="status-spacer"></div>
   <div class="status-item status-item-action">
-    <button class="btn-ghost btn-tiny" id="open-wire" title="Show every envelope on the wire as it appears">Open protocol view</button>
-    <button class="btn-ghost btn-tiny" id="restart-walkthrough" title="Re-run the guided walkthrough" hidden>↻ Guided tour</button>
+    <button class="btn-ghost btn-tiny" id="open-wire" title="Show each call as it joins the log">Open protocol view</button>
+    <button class="btn-ghost btn-tiny" id="restart-walkthrough" title="Start the guided tour again" hidden>↻ Guided tour</button>
   </div>
 </div>
 
@@ -59,25 +59,24 @@
        ========================================================= -->
   <section class="picker" id="picker">
     <div class="picker-hero">
-      <h1>Two humans. One agent. CHAP in the middle.</h1>
+      <h1>Two people and an agent answer customers</h1>
       <p>
-        TechCorp's support queue is staffed by Maya (front-line) and Sam (senior).
-        An agent drafts every response: a model named in the environment, or the scripted agent.
-        Maya reviews and overrides; high-criticality items auto-escalate to Sam.
-        Every message on the wire is a real CHAP envelope you can inspect.
+        Maya works on TechCorp's support queue, and Sam is her senior. An agent
+        drafts every reply, with a model you name in the environment or from a
+        script. Maya reviews each draft, and the most serious tickets go to Sam
+        as well. Each step is a CHAP call that you can open and read.
       </p>
       <p class="picker-sub">
-        Open <strong>one tab as Maya</strong> and a <strong>second tab as Sam</strong>
-        to see live two-human collaboration over the protocol.
+        Open one tab as Maya and another as Sam, and each shows what the other
+        does as it happens.
       </p>
     </div>
 
     <!-- Guided-tour offer: a third path for first-time visitors -->
     <div class="picker-tour-offer">
       <div class="picker-tour-text">
-        <strong>First time here?</strong>
-        Take a 90-second guided walkthrough, the protocol drives itself
-        through one full ticket and explains each step as it happens.
+        The guided tour takes 90 seconds. It follows one ticket from its arrival
+        to Maya's decision and explains each step.
       </div>
       <button class="picker-tour-btn" id="start-walkthrough">Take the guided tour →</button>
     </div>
@@ -87,15 +86,15 @@
         <div class="role-card-header">
           <span class="role-avatar">M</span>
           <div>
-            <h2>I'm Maya</h2>
+            <h2>Maya</h2>
             <p>Front-line support</p>
           </div>
         </div>
         <ul class="role-card-list">
-          <li>Reviews every bot draft</li>
-          <li>Edits and overrides drafts inline</li>
-          <li>Escalates high-criticality items to Sam</li>
-          <li>Sees live override-tag dividend</li>
+          <li>Reviews every draft</li>
+          <li>Corrects a draft and says why</li>
+          <li>Asks Sam to look at a serious ticket</li>
+          <li>Sees a chart of the tags she uses</li>
         </ul>
         <div class="role-card-cta">Enter as Maya →</div>
       </a>
@@ -104,15 +103,15 @@
         <div class="role-card-header">
           <span class="role-avatar">S</span>
           <div>
-            <h2>I'm Sam</h2>
+            <h2>Sam</h2>
             <p>Senior reviewer</p>
           </div>
         </div>
         <ul class="role-card-list">
-          <li>Reviews only what's escalated up</li>
-          <li>Sees the full lineage: bot → Maya → Sam</li>
-          <li>Approve, override-Maya, or send back</li>
-          <li>Different dividend: what gets escalated and why</li>
+          <li>Reviews the tickets that need a senior</li>
+          <li>Sees who has worked on each one</li>
+          <li>Approves a draft, corrects it or sends it back</li>
+          <li>Sees a chart of the tags he uses</li>
         </ul>
         <div class="role-card-cta">Enter as Sam →</div>
       </a>
@@ -120,20 +119,20 @@
 
     <div class="picker-footer">
       <div class="footer-block">
-        <div class="footer-label">What's real</div>
+        <div class="footer-label">What is real</div>
         <ul>
-          <li>Real CHAP coordinator on localhost, protocol code is <span class="kbd">@brightbeamai/chap-coordinator</span></li>
-          <li>Real agent, drafting with <span class="kbd" id="model-label">the model the environment names</span></li>
-          <li>Real RFC 6902 JSON Patch on overrides</li>
-          <li>Real evidence chain, persisted to disk</li>
+          <li>The coordinator is <span class="kbd">@brightbeamai/chap-coordinator</span>, running on this machine.</li>
+          <li>The replies are drafted by <span class="kbd" id="model-label">the model the environment names</span>.</li>
+          <li>Each correction is recorded as a JSON Patch (RFC 6902).</li>
+          <li>The audit log has a hash chain and is kept on disk.</li>
         </ul>
       </div>
       <div class="footer-block">
-        <div class="footer-label">What's simplified for the demo</div>
+        <div class="footer-label">What is simplified</div>
         <ul>
-          <li>No auth (production: <span class="kbd">identity-oidc/1.0</span>)</li>
-          <li>Routing policy in-process (production: <span class="kbd">routing/1.0</span> profile)</li>
-          <li>Persisted to local JSON (production: database)</li>
+          <li>Nobody signs in. Production uses <span class="kbd">identity-oidc/1.0</span>.</li>
+          <li>The routing policy is written into the playground. Production passes one to <span class="kbd">routing/1.0</span>.</li>
+          <li>The log is kept in a JSON file. Production uses a database.</li>
         </ul>
       </div>
     </div>
@@ -155,8 +154,8 @@
 
       <section class="work-pane" id="maya-work">
         <div id="maya-empty" class="empty-state">
-          <h2>Pick a ticket from your queue.</h2>
-          <p>Bot drafts will appear here as the agent finishes them.</p>
+          <h2>Pick a ticket from your queue</h2>
+          <p>A draft joins the queue as soon as the bot finishes it.</p>
         </div>
         <div id="maya-editor" hidden>
           <!-- Guided tour bar, auto-dismisses after first override -->
@@ -167,9 +166,9 @@
               <span class="tour-dot" data-step="3"></span>
             </div>
             <div class="tour-text">
-              <span class="tour-step-text" data-step="1">← Read the ticket. The bot has drafted a reply below, read both before editing.</span>
-              <span class="tour-step-text" data-step="2" hidden>Now edit the draft. The diff is computed live and shown under the textarea.</span>
-              <span class="tour-step-text" data-step="3" hidden>Pick at least one tag, write a brief rationale, then click <strong>Override &amp; send</strong>. The override becomes a signed envelope on the chain.</span>
+              <span class="tour-step-text" data-step="1">Read the ticket, then the reply the bot has drafted below it.</span>
+              <span class="tour-step-text" data-step="2" hidden>Edit the draft. What you change is shown under the text.</span>
+              <span class="tour-step-text" data-step="3" hidden>Pick a tag and write your reason, then click <strong>Override &amp; send</strong>. The log keeps the change, the reason and the tag.</span>
             </div>
             <button class="tour-skip" id="maya-tour-skip" title="Hide this guide">Skip tour ✕</button>
           </div>
@@ -182,7 +181,7 @@
             </div>
             <div class="ticket-badges">
               <span class="badge" id="maya-crit-badge">criticality</span>
-              <span class="badge badge-confidence" id="maya-conf-badge">conf -</span>
+              <span class="badge badge-confidence" id="maya-conf-badge">confidence -</span>
               <span class="badge badge-model" id="maya-model-badge">model -</span>
             </div>
           </header>
@@ -191,8 +190,8 @@
 
           <div class="draft-block">
             <div class="draft-label">
-              <span>Bot's draft</span>
-              <span class="draft-sublabel">edit below; the diff updates live</span>
+              <span>The bot's draft</span>
+              <span class="draft-sublabel">edit it here</span>
             </div>
             <textarea class="draft-editor" id="maya-draft" rows="6"></textarea>
             <div class="diff-preview" id="maya-diff">No changes yet</div>
@@ -200,19 +199,19 @@
 
           <div class="override-meta">
             <label>
-              <span>Tags <small class="meta-help">- what kind of correction is this?</small></span>
+              <span>Tags <small class="meta-help">what kind of correction it is</small></span>
               <div class="tag-picker" id="maya-tags">
-                <button data-tag="tone-softened"      title="Bot was too harsh or too apologetic for the situation">tone-softened</button>
-                <button data-tag="severity-upgraded"  title="Bot under-classified, this is more urgent than it judged">severity-upgraded</button>
-                <button data-tag="severity-downgraded" title="Bot over-classified, this is less urgent than it judged">severity-downgraded</button>
-                <button data-tag="factual-fix"        title="Bot invented or got a fact wrong (policy, dates, numbers)">factual-fix</button>
-                <button data-tag="length-reduced"     title="Bot was too long-winded; cut to essentials">length-reduced</button>
-                <button data-tag="scope-redirected"   title="Bot tried to help with something out-of-scope; redirected">scope-redirected</button>
+                <button data-tag="tone-softened"      title="The draft was too harsh or too apologetic">tone-softened</button>
+                <button data-tag="severity-upgraded"  title="The ticket is more urgent than the bot judged">severity-upgraded</button>
+                <button data-tag="severity-downgraded" title="The ticket is less urgent than the bot judged">severity-downgraded</button>
+                <button data-tag="factual-fix"        title="The draft got a fact wrong, such as a policy, a date or a number">factual-fix</button>
+                <button data-tag="length-reduced"     title="The draft was too long">length-reduced</button>
+                <button data-tag="scope-redirected"   title="The question belongs to another team, and the reply now says which">scope-redirected</button>
               </div>
             </label>
             <label>
-              <span>Rationale <small class="meta-help">- required; this is what teaches the bot</small></span>
-              <textarea class="rationale-input" id="maya-rationale" rows="2" placeholder="Why this change? (required for override)"></textarea>
+              <span>Rationale <small class="meta-help">your reason, which every override needs</small></span>
+              <textarea class="rationale-input" id="maya-rationale" rows="2" placeholder="Why did you change it?"></textarea>
             </label>
           </div>
 
@@ -226,15 +225,14 @@
 
       <aside class="dividend-pane">
         <div class="pane-header">
-          <h3>Your override dividend</h3>
-          <span class="pane-sub">your corrections, aggregated</span>
+          <h3>Your tags</h3>
+          <span class="pane-sub">counted over your overrides</span>
         </div>
         <div class="pane-body">
           <div class="dividend-empty" id="maya-dividend-empty">
-            <p><strong>What is this?</strong></p>
-            <p>Each time you override the bot, your tags accumulate here. After enough overrides, this becomes a tuning signal: <em>which kinds of mistakes does the bot make most?</em></p>
+            <p>A chart of the tags on your overrides. It shows which mistakes the bot makes most.</p>
             <p class="dividend-empty-counter">
-              <span id="maya-dividend-progress">0 / 2</span> overrides, chart appears after 2.
+              <span id="maya-dividend-progress">0 of 2</span> overrides. The chart appears after the second.
             </p>
           </div>
           <div class="dividend-chart" id="maya-dividend" hidden></div>
@@ -259,11 +257,11 @@
 
       <section class="work-pane" id="sam-work">
         <div id="sam-empty" class="empty-state">
-          <h2>Nothing escalated yet.</h2>
+          <h2>Pick an escalated ticket</h2>
           <p>
-            Items appear here automatically when the routing policy decides they
-            need senior eyes, <span class="kbd">criticality=critical</span>, or
-            <span class="kbd">criticality=high</span> with bot confidence under 0.6.
+            The routing policy sends a ticket here when its criticality is
+            <span class="kbd">critical</span>, or <span class="kbd">high</span> with the
+            bot's confidence under 0.6. Maya can send one too.
           </p>
         </div>
         <div id="sam-editor" hidden>
@@ -275,9 +273,9 @@
               <span class="tour-dot" data-step="3"></span>
             </div>
             <div class="tour-text">
-              <span class="tour-step-text" data-step="1">← Sam sees only what the routing policy escalates. Check the lineage to see who's already touched this.</span>
-              <span class="tour-step-text" data-step="2" hidden>Review the current draft (may be Maya's revision, not the bot's original). Edit if you'd correct it further.</span>
-              <span class="tour-step-text" data-step="3" hidden>Approve the current version, override it (your edits + rationale + tags), or send it back to Maya for another pass.</span>
+              <span class="tour-step-text" data-step="1">Read the ticket. The lineage shows who has worked on it.</span>
+              <span class="tour-step-text" data-step="2" hidden>Read the bot's draft, and edit it where you would change it.</span>
+              <span class="tour-step-text" data-step="3" hidden>Approve the draft, override it with your edit and your reason, or send it back to Maya.</span>
             </div>
             <button class="tour-skip" id="sam-tour-skip" title="Hide this guide">Skip tour ✕</button>
           </div>
@@ -303,8 +301,8 @@
 
           <div class="draft-block">
             <div class="draft-label">
-              <span>Current draft</span>
-              <span class="draft-sublabel" id="sam-draft-sub">most recent revision</span>
+              <span>The bot's draft</span>
+              <span class="draft-sublabel" id="sam-draft-sub">edit it here</span>
             </div>
             <textarea class="draft-editor" id="sam-draft" rows="6"></textarea>
             <div class="diff-preview" id="sam-diff">No changes yet</div>
@@ -312,25 +310,24 @@
 
           <div class="override-meta">
             <label>
-              <span>Tags <small class="meta-help">- Sam-level: policy, legal, retention, fraud signals</small></span>
+              <span>Tags <small class="meta-help">what kind of correction it is</small></span>
               <div class="tag-picker" id="sam-tags">
-                <button data-tag="policy-clarification" title="Clarifies a company policy that wasn't applied correctly">policy-clarification</button>
-                <button data-tag="legal-review-needed"  title="This needs legal sign-off before going out">legal-review-needed</button>
-                <button data-tag="commit-authority"     title="Sam has the authority to commit (refunds, credits, exceptions); Maya doesn't">commit-authority</button>
-                <button data-tag="customer-retention"   title="Customer is at risk of churning; intervene to keep them">customer-retention</button>
-                <button data-tag="fraud-confirmed"      title="This is fraud, handle accordingly, not as customer service">fraud-confirmed</button>
-                <button data-tag="maya-undershot"       title="Maya's revision didn't go far enough, Sam strengthens it">maya-undershot</button>
+                <button data-tag="policy-clarification" title="The draft applied a company policy wrongly">policy-clarification</button>
+                <button data-tag="legal-review-needed"  title="Legal has to see the reply before it goes out">legal-review-needed</button>
+                <button data-tag="commit-authority"     title="The reply promises something Maya may not, such as a refund or an exception">commit-authority</button>
+                <button data-tag="customer-retention"   title="The customer may leave, and the reply tries to keep them">customer-retention</button>
+                <button data-tag="fraud-confirmed"      title="The ticket is a case of fraud">fraud-confirmed</button>
               </div>
             </label>
             <label>
-              <span>Rationale <small class="meta-help">- required if overriding Maya's revision</small></span>
-              <textarea class="rationale-input" id="sam-rationale" rows="2" placeholder="Required if overriding Maya's revision"></textarea>
+              <span>Rationale <small class="meta-help">your reason, which every override needs</small></span>
+              <textarea class="rationale-input" id="sam-rationale" rows="2" placeholder="Why did you change it?"></textarea>
             </label>
           </div>
 
           <div class="actions">
             <button class="btn-primary"   id="sam-send">Override &amp; send</button>
-            <button class="btn-secondary" id="sam-approve">Approve current</button>
+            <button class="btn-secondary" id="sam-approve">Approve as-is</button>
             <button class="btn-tertiary"  id="sam-reject">Send back to Maya</button>
           </div>
         </div>
@@ -338,15 +335,14 @@
 
       <aside class="dividend-pane">
         <div class="pane-header">
-          <h3>Escalation dividend</h3>
-          <span class="pane-sub">why things reach Sam</span>
+          <h3>Your tags</h3>
+          <span class="pane-sub">counted over your overrides</span>
         </div>
         <div class="pane-body">
           <div class="dividend-empty" id="sam-dividend-empty">
-            <p><strong>What is this?</strong></p>
-            <p>When you override Maya's revision, your tags accumulate here. The pattern reveals what front-line review consistently misses, that's where to update training, policy, or staffing.</p>
+            <p>A chart of the tags on your overrides. It shows why tickets need a senior.</p>
             <p class="dividend-empty-counter">
-              <span id="sam-dividend-progress">0 / 2</span> overrides, chart appears after 2.
+              <span id="sam-dividend-progress">0 of 2</span> overrides. The chart appears after the second.
             </p>
           </div>
           <div class="dividend-chart" id="sam-dividend" hidden></div>
@@ -363,27 +359,27 @@
      ========================================================= -->
 <aside class="wire-strip" id="wire-strip" hidden>
   <div class="wire-strip-pill" id="wire-strip-pill">
-    <span class="wire-strip-label">Last envelope</span>
+    <span class="wire-strip-label">Last entry</span>
     <span class="wire-strip-seq" id="wire-strip-seq">-</span>
     <span class="wire-strip-method" id="wire-strip-method">-</span>
     <span class="wire-strip-spacer"></span>
-    <span class="wire-strip-cta">Click to open chain view ↑</span>
+    <span class="wire-strip-cta">Open protocol view ↑</span>
   </div>
 </aside>
 
 <aside class="wire-panel" id="wire-panel" hidden>
   <div class="wire-head">
     <div class="wire-head-left">
-      <h4>Evidence chain
-        <span class="wire-sub">every envelope hash-linked to the one before it</span>
+      <h4>Audit log
+        <span class="wire-sub">each entry holds the hash of the one before it</span>
       </h4>
     </div>
     <div class="wire-meta">
-      <span class="wire-chip" title="Current chain head index">head: <strong id="wire-head-num">0</strong></span>
+      <span class="wire-chip">entries: <strong id="wire-head-num">0</strong></span>
       <span class="wire-legend">
-        <span class="wire-legend-item"><span class="wire-legend-dot legend-default"></span>protocol op</span>
+        <span class="wire-legend-item"><span class="wire-legend-dot legend-default"></span>call</span>
         <span class="wire-legend-item"><span class="wire-legend-dot legend-routing"></span>routing decision</span>
-        <span class="wire-legend-item"><span class="wire-legend-dot legend-override"></span>override / decision</span>
+        <span class="wire-legend-item"><span class="wire-legend-dot legend-override"></span>decision or escalation</span>
       </span>
       <button class="btn-ghost btn-tiny" id="wire-pause">Pause</button>
       <button class="btn-ghost btn-tiny" id="wire-close">Close ✕</button>
@@ -402,7 +398,7 @@
       <span class="walkthrough-step-num" id="walkthrough-step-num">1</span>
       <span class="walkthrough-step-of">of 6</span>
     </div>
-    <button class="walkthrough-close" id="walkthrough-close" title="Close the walkthrough">✕&nbsp;Close</button>
+    <button class="walkthrough-close" id="walkthrough-close" title="Close the tour">✕&nbsp;Close</button>
   </div>
 
   <div class="walkthrough-body">
@@ -415,7 +411,7 @@
   </div>
 
   <div class="walkthrough-footer">
-    <button class="walkthrough-end-link" id="walkthrough-end-link" title="Exit the guided tour at any time">End tour</button>
+    <button class="walkthrough-end-link" id="walkthrough-end-link" title="Leave the tour">End tour</button>
     <span class="walkthrough-hint" id="walkthrough-hint"></span>
     <button class="walkthrough-next" id="walkthrough-next">Start →</button>
   </div>
@@ -424,6 +420,7 @@
 <!-- Glow highlight overlay, positioned absolutely over a target element -->
 <div class="glow-target" id="glow-target" hidden></div>
 
+<script src="/calls.js"></script>
 <script src="/playground.js"></script>
 </body>
 </html>

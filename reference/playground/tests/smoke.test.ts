@@ -192,7 +192,7 @@ test("audit chain has expected length and ordering", async () => {
   assert.equal(ws.audit.length, 12, `expected 12 audit entries, got ${ws.audit.length}`);
 
   // Methods in order
-  const methods = ws.audit.map((e) => e.envelope.method);
+  const methods = ws.audit.map((e) => e.envelope!.method);
   assert.deepEqual(methods, [
     "workspace.create",
     "participant.join",
@@ -216,4 +216,95 @@ test("ticket catalogue is internally consistent", () => {
     assert.ok(t.subject.length > 0);
     assert.ok(t.body.length > 0);
   }
+});
+
+// ------------------------------------------------------------------
+// The calls the page sends (src/public/calls.js)
+// ------------------------------------------------------------------
+
+type Call = [method: string, params: Record<string, unknown>];
+interface PageCalls {
+  approve(from: string, taskId: string): Call;
+  override(from: string, taskId: string, edit: { diff: unknown[]; rationale: string; tags: string[] }): Call;
+  askSam(taskId: string, artefact: unknown): Call;
+  sendBack(taskId: string, comment: string): Call;
+  askMaya(taskId: string, artefact: unknown): Call;
+  tourTicket(ticket: unknown, criticality: string): Call;
+  tourStart(taskId: string): Call;
+  tourDraft(taskId: string, criticality: string): Call;
+  tourDepth(taskId: string, criticality: string): Call;
+  tourEscalation(taskId: string): Call;
+  tourReview(taskId: string, criticality: string, escalation: { escalate?: boolean; to?: string }): Call;
+}
+
+async function pageCalls(): Promise<PageCalls> {
+  // @ts-expect-error a plain script: it declares nothing and sets a global.
+  await import("../src/public/calls.js");
+  return (globalThis as unknown as { playgroundCalls: (workspace: string) => PageCalls }).playgroundCalls(WS);
+}
+
+function sender(coord: Coordinator) {
+  let n = 0;
+  return ([method, params]: Call) => {
+    // The page sends its calls as JSON.
+    const sent = JSON.parse(JSON.stringify({ jsonrpc: "2.0", id: `page-${n++}`, method, params }));
+    const { result, error } = coord.dispatch(sent) as { result?: Record<string, any>; error?: unknown };
+    assert.equal(error, undefined, `${method} was refused: ${JSON.stringify(error)}`);
+    return result!;
+  };
+}
+
+test("the guided tour's calls are accepted, and take a ticket to its reviewers", async () => {
+  const calls = await pageCalls();
+  for (const [id, criticality, depth, reviewers] of [
+    ["INC-48219", "low", "spot_check", [MAYA]],
+    ["INC-48224", "critical", "full", [MAYA, SAM]],
+  ] as const) {
+    const coord = setupCoordinator();
+    const send = sender(coord);
+    const { task_id } = send(calls.tourTicket(getTicket(id), criticality));
+    send(calls.tourStart(task_id));
+    send(calls.tourDraft(task_id, criticality));
+    assert.equal(send(calls.tourDepth(task_id, criticality)).depth, depth);
+    const escalation = send(calls.tourEscalation(task_id));
+    send(calls.tourReview(task_id, criticality, escalation));
+    const task = coord.getWorkspace(WS)!.tasks.get(task_id)!;
+    assert.equal(task.state, "review_requested");
+    assert.deepEqual(task.review!.requested_to, reviewers);
+  }
+});
+
+test("each decision button's call is accepted", async () => {
+  const calls = await pageCalls();
+  const reviewed = async () => {
+    const coord = setupCoordinator();
+    const taskId = await processTicket(coord, WS, getTicket("INC-48219")!, MAYA, { drafter: mockDrafter(0.9) });
+    return { send: sender(coord), taskId, task: () => coord.getWorkspace(WS)!.tasks.get(taskId)! };
+  };
+  let { send, taskId, task } = await reviewed();
+  send(calls.approve(MAYA, taskId));
+  assert.equal(task().state, "completed");
+  ({ send, taskId, task } = await reviewed());
+  send(calls.override(MAYA, taskId, { diff: [{ op: "replace", path: "/body", value: "Hello" }], rationale: "Shorter", tags: ["tone-softened"] }));
+  assert.equal(task().state, "completed");
+  ({ send, taskId, task } = await reviewed());
+  assert.deepEqual(task().review!.requested_to, [MAYA]);
+  send(calls.askSam(taskId, task().pending_artefact));
+  assert.deepEqual(task().review!.requested_to, [MAYA, SAM]);
+  const draft = task().pending_artefact;
+  send(calls.sendBack(taskId, "Sam asked Maya to revise."));
+  assert.equal(task().state, "in_progress");
+  assert.equal(task().review!.decisions[0].comment, "Sam asked Maya to revise.");
+  send(calls.askMaya(taskId, draft));
+  assert.equal(task().state, "review_requested");
+  assert.deepEqual(task().review!.requested_to, [MAYA]);
+});
+
+test("the page builds every call in calls.js", async () => {
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync(new URL("../src/public/playground.js", import.meta.url), "utf8");
+  const direct = [...page.matchAll(/\brpc\(([^)]{0,40})/g)].map((m) => m[1]).filter((a) => a !== "method, params");
+  assert.ok(direct.length >= 10 && direct.every((a) => a.startsWith("...calls.")), direct.join(" | "));
+  const html = readFileSync(new URL("../src/public/index.html", import.meta.url), "utf8");
+  assert.ok(html.indexOf('src="/calls.js"') < html.indexOf('src="/playground.js"'));
 });

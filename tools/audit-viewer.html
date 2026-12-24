@@ -49,6 +49,7 @@
 
     /* file picker */
     .drop {
+      display: block;
       border: 2px dashed var(--line); border-radius: 8px;
       padding: 22px 14px; text-align: center;
       cursor: pointer; transition: border-color .15s, background .15s;
@@ -137,15 +138,15 @@
 
 <header>
   <h1>CHAP Audit Viewer</h1>
-  <span class="tagline">Drop an exported workspace snapshot to see the hash-linked chain and override analytics.</span>
+  <span class="tagline">Drop in a workspace file to read its audit log and check its hash chain.</span>
 </header>
 
 <main>
   <aside>
     <label class="drop" id="drop">
-      <input type="file" id="file" accept=".json,.bbcell.json,application/json">
-      <p><strong>Drop a snapshot here</strong></p>
-      <p style="font-size:12px; color:var(--muted)">…or click to choose. Accepts a <code>Coordinator.snapshot()</code> output, a <code>.bbcell.json</code>, or any JSON with a <code>workspaces</code> array of CHAP workspace records.</p>
+      <input type="file" id="file" accept=".json,application/json">
+      <p><strong>Drop a JSON file here</strong></p>
+      <p style="font-size:12px; color:var(--muted)">Or click to choose. The page reads what <code>audit.read</code> answers and what the TypeScript <code>Coordinator.snapshot()</code> gives.</p>
     </label>
 
     <div id="summary" style="display:none">
@@ -156,7 +157,7 @@
         <div class="card"><div class="n" id="c-part">0</div><div class="l">Participants</div></div>
       </div>
 
-      <h3>Chain integrity</h3>
+      <h3>Hash chain</h3>
       <div id="integrity" style="font-size:13px"></div>
 
       <h3>Methods</h3>
@@ -169,11 +170,147 @@
 
   <section class="body">
     <div id="empty" class="empty">
-      Drop a CHAP workspace export on the left to inspect its audit chain and override patterns. Nothing leaves your browser, everything renders client-side.
+      Drop a file on the left to read the log it holds. The file stays in your browser.
     </div>
     <div id="chain" class="chain" style="display:none"></div>
   </section>
 </main>
+
+<script id="chain-check">
+// The check audit.verify_chain makes (SPECIFICATION 10.1 and 10.2), over the
+// entries a file holds. It needs no page and no network, and hashes in plain
+// JavaScript because a page opened from disk may have no crypto.subtle.
+
+const ZERO_HASH = "sha256:" + "0".repeat(64);
+
+/** RFC 8785 JSON as CHAP uses it: sorted keys, no spaces, whole numbers only. */
+function canonicalize(value) {
+  if (value === null || typeof value === "boolean") return String(value);
+  if (typeof value === "string") {
+    if (/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(value)) {
+      throw new Error("a string holds half of a surrogate pair");
+    }
+    return JSON.stringify(value);
+  }
+  if (typeof value === "number") {
+    if (!Number.isSafeInteger(value)) throw new Error("a number is not a whole number in the safe range");
+    return value.toString();
+  }
+  if (Array.isArray(value)) return "[" + value.map(canonicalize).join(",") + "]";
+  if (typeof value === "object") {
+    return "{" + Object.keys(value).sort()
+      .map((k) => canonicalize(k) + ":" + canonicalize(value[k])).join(",") + "}";
+  }
+  throw new Error("a value is not JSON");
+}
+
+/** SHA-256 (FIPS 180-4) of a string's UTF-8 bytes, as "sha256:" and hex. */
+const sha256 = (() => {
+  const primes = [];
+  for (let n = 2; primes.length < 64; n++) if (primes.every((q) => n % q)) primes.push(n);
+  // The first 32 bits of the fractional part of a root, exactly: the integer
+  // root of the prime shifted left, found with BigInt.
+  const root = (n, k) => {
+    const shifted = BigInt(n) << BigInt(32 * k);
+    let low = 0n, high = 1n << 40n;
+    while (low < high) {
+      const middle = (low + high + 1n) >> 1n;
+      if (middle ** BigInt(k) <= shifted) low = middle; else high = middle - 1n;
+    }
+    return Number(low & 0xffffffffn) | 0;
+  };
+  const K = primes.map((n) => root(n, 3));
+  const START = primes.slice(0, 8).map((n) => root(n, 2));
+  const turn = (x, n) => (x >>> n) | (x << (32 - n));
+  return (text) => {
+    const message = new TextEncoder().encode(text);
+    const bytes = new Uint8Array(Math.ceil((message.length + 9) / 64) * 64);
+    bytes.set(message);
+    bytes[message.length] = 0x80;
+    const view = new DataView(bytes.buffer);
+    view.setUint32(bytes.length - 8, Math.floor(message.length / 0x20000000));
+    view.setUint32(bytes.length - 4, (message.length * 8) >>> 0);
+    const h = START.slice();
+    const w = new Int32Array(64);
+    for (let at = 0; at < bytes.length; at += 64) {
+      for (let i = 0; i < 16; i++) w[i] = view.getInt32(at + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const a = w[i - 15], b = w[i - 2];
+        w[i] = w[i - 16] + (turn(a, 7) ^ turn(a, 18) ^ (a >>> 3)) + w[i - 7] + (turn(b, 17) ^ turn(b, 19) ^ (b >>> 10));
+      }
+      let [a, b, c, d, e, f, g, k] = h;
+      for (let i = 0; i < 64; i++) {
+        const t1 = (k + (turn(e, 6) ^ turn(e, 11) ^ turn(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+        const t2 = ((turn(a, 2) ^ turn(a, 13) ^ turn(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        k = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      [a, b, c, d, e, f, g, k].forEach((x, i) => { h[i] = (h[i] + x) | 0; });
+    }
+    return "sha256:" + h.map((x) => (x >>> 0).toString(16).padStart(8, "0")).join("");
+  };
+})();
+
+/**
+ * An entry records one accepted call under `envelope`, or one refused call
+ * under `request` with its outcome. Anything else has been altered.
+ */
+function wellFormed(entry) {
+  const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const isCall = (v) => isObject(v) && v.jsonrpc === "2.0" && typeof v.method === "string";
+  const accepted = entry.envelope != null, refused = entry.request != null;
+  if (accepted === refused) return false;
+  if (accepted) return isCall(entry.envelope) && entry.outcome == null;
+  return isCall(entry.request) && isObject(entry.outcome)
+    && entry.outcome.status === "refused" && Number.isInteger(entry.outcome.code);
+}
+
+/**
+ * Replay the chain. `head` is the chain head the file holds, where it holds
+ * one. Without it, nothing in the file vouches for the last entry.
+ *
+ * Answers { status, checked, unchecked, from, problems, headChecked }, with
+ * status "none", "broken", "not_evaluated" or "verified". An entry that fails
+ * is reported once, and the entries after it are judged on their own links,
+ * so the problems say where the log was changed.
+ */
+function checkChain(entries, head) {
+  let start = entries.findIndex((e) => e.prev_hash != null);
+  const headChecked = head != null;
+  if (start < 0 && !headChecked) {
+    return { status: "none", checked: 0, unchecked: entries.length, from: null, problems: [], headChecked };
+  }
+  if (start < 0) start = entries.length;
+  const problems = [];
+  // The first link is 64 zeros. A file that begins part-way through a log
+  // cannot show what its first entry was linked to, so there the link is
+  // taken as stored.
+  const partial = start < entries.length && Number(entries[start].seq) > start;
+  let previous = partial ? null : ZERO_HASH;
+  let seq = start > 0 ? entries[start - 1].seq : null;
+  for (const e of entries.slice(start)) {
+    if (seq !== null && e.seq !== seq + 1) {
+      problems.push(`seq ${e.seq} follows seq ${seq}, so an entry is missing or out of order`);
+    } else if (previous !== null && e.prev_hash !== previous) {
+      problems.push(`the link at seq ${e.seq} does not match the entry before it`);
+    }
+    seq = e.seq;
+    previous = null;
+    if (wellFormed(e) && typeof e.prev_hash === "string") {
+      const record = e.outcome != null ? { outcome: e.outcome, request: e.request } : e.envelope;
+      try { previous = sha256(canonicalize(record) + e.prev_hash); } catch { /* reported below */ }
+    }
+    if (previous === null) problems.push(`the entry at seq ${e.seq} is malformed`);
+  }
+  if (headChecked && previous !== null && previous !== head) {
+    problems.push("the last entry does not match the chain head");
+  }
+  const checked = entries.length - start;
+  return {
+    status: problems.length ? "broken" : start > 0 ? "not_evaluated" : "verified",
+    checked, unchecked: start, from: checked ? entries[start].seq : null, problems, headChecked,
+  };
+}
+</script>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -203,27 +340,54 @@ function readFile(f) {
       const data = JSON.parse(r.result);
       render(data);
     } catch (err) {
-      alert("Could not parse JSON: " + err.message);
+      alert("This file is not JSON: " + err.message);
     }
   };
   r.readAsText(f);
 }
 
 // Accept several input shapes:
-//   - Array of workspace records (Coordinator.snapshot() output)
+//   - an array of workspace records, as the TypeScript Coordinator.snapshot() gives
 //   - { workspaces: [...] }
-//   - A single workspace record
+//   - one workspace record, with its log under `audit`
+//   - what audit.read answers, with the log under `entries`, or the whole
+//     JSON-RPC response around it
+//   - a bare list of entries
 function extractWorkspaces(data) {
-  if (Array.isArray(data)) return data;
+  if (data === null || typeof data !== "object") return [];
+  if (Array.isArray(data)) {
+    if (data.length && data.every((e) => e && ("envelope" in e || "request" in e))) return [{ audit: data }];
+    return data.filter((w) => w && Array.isArray(w.audit));
+  }
   if (Array.isArray(data.workspaces)) return data.workspaces;
-  if (data.audit && Array.isArray(data.audit)) return [data];
+  if (Array.isArray(data.audit)) return [data];
+  if (Array.isArray(data.entries)) return [{ audit: data.entries }];
+  if (data.result && Array.isArray(data.result.entries)) return [{ audit: data.result.entries }];
   return [];
+}
+
+// A workspace record holds its members and tasks in a list or by key. What
+// audit.read answers holds neither, so they are counted from the log.
+function countOf(collection, fromLog) {
+  if (Array.isArray(collection)) return collection.length;
+  if (collection && typeof collection === "object") return Object.keys(collection).length;
+  return fromLog();
+}
+
+function membersOnLog(audit) {
+  const members = new Set();
+  for (const { envelope } of audit) {
+    const from = envelope && envelope.params && envelope.params.from;
+    if (envelope && envelope.method === "participant.join") members.add(from);
+    if (envelope && envelope.method === "participant.leave") members.delete(from);
+  }
+  return members.size;
 }
 
 function render(data) {
   const workspaces = extractWorkspaces(data);
   if (workspaces.length === 0) {
-    alert("No CHAP workspace records found in this file.");
+    alert("This file holds no CHAP log.");
     return;
   }
   // Take the first workspace; future revision can expose a selector.
@@ -236,8 +400,9 @@ function render(data) {
 
   // Summary cards
   $("c-audit").textContent = audit.length;
-  $("c-tasks").textContent = (ws.tasks || []).length;
-  $("c-part").textContent  = (ws.members || []).length;
+  $("c-tasks").textContent = countOf(ws.tasks, () =>
+    audit.filter((e) => e.envelope && e.envelope.method === "task.create").length);
+  $("c-part").textContent  = countOf(ws.members, () => membersOnLog(audit));
 
   // Method counts
   const methods = {};
@@ -258,28 +423,11 @@ function render(data) {
   renderBars("methods", methods);
   renderBars("tags", tags);
 
-  // Chain integrity
-  let breaks = 0;
-  let prevHash = null;
-  for (let i = 0; i < audit.length; i++) {
-    const e = audit[i];
-    if (i > 0 && e.prev_hash && prevHash && e.prev_hash !== prevHash) {
-      breaks++;
-    }
-    // The "current" hash for the next entry would be the result of
-    // hashing envelope + prev_hash; we don't recompute here, just
-    // verify each prev_hash agrees with the last entry's running head.
-    prevHash = e.prev_hash !== undefined ? prevHash : null;
-  }
-  const chainEnabled = audit.some(e => e.prev_hash);
+  // The chain
   const integrity = $("integrity");
-  if (!chainEnabled) {
-    integrity.innerHTML = `<span style="color:var(--muted)">Chain not enabled in this workspace.</span>`;
-  } else if (breaks === 0) {
-    integrity.innerHTML = `<span style="color:var(--good)">✓ All ${audit.length} entries chain cleanly.</span>`;
-  } else {
-    integrity.innerHTML = `<span style="color:var(--bad)">✗ ${breaks} chain break(s) detected.</span>`;
-  }
+  const { colour, lines } = chainVerdict(checkChain(audit, ws.chain_head), audit);
+  integrity.innerHTML = lines
+    .map((line, i) => `<div style="color:var(--${i ? "muted" : colour})">${escapeHtml(line)}</div>`).join("");
 
   // Chain entries
   const chain = $("chain");
@@ -330,6 +478,29 @@ function render(data) {
 
     chain.appendChild(div);
   }
+}
+
+/** What a check says, in words: the verdict first, then what it leaves open. */
+function chainVerdict(result, audit) {
+  const entries = (n) => `${n} ${n === 1 ? "entry" : "entries"}`;
+  if (audit.length === 0) return { colour: "muted", lines: ["This log is empty."] };
+  if (result.status === "none") return { colour: "muted", lines: ["This log has no hash chain."] };
+  if (result.status === "broken") {
+    const shown = result.problems.slice(0, 5);
+    const more = result.problems.length - shown.length;
+    return { colour: "bad", lines: [
+      "The chain is broken.",
+      ...shown.map((p) => p[0].toUpperCase() + p.slice(1) + "."),
+      ...(more ? [`${more} more ${more === 1 ? "problem was" : "problems were"} found.`] : []),
+    ] };
+  }
+  if (result.checked === 0) return { colour: "muted", lines: ["The chain was turned on after these entries, so none of them was checked."] };
+  const lines = [result.status === "verified"
+    ? `All ${entries(result.checked)} match the chain.`
+    : `${entries(result.checked)} from seq ${result.from} on match the chain. The ${entries(result.unchecked)} before carry no link and ${result.unchecked === 1 ? "was" : "were"} not checked.`];
+  if (audit[0].seq > 0) lines.push(`This file begins at seq ${audit[0].seq}. The entries before it were not checked.`);
+  if (!result.headChecked) lines.push("This file holds no chain head, so a change to the last entry would not show.");
+  return { colour: result.status === "verified" ? "good" : "muted", lines };
 }
 
 function renderBars(id, counts) {

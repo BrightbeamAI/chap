@@ -1,7 +1,7 @@
 {
   "name": "@brightbeamai/playground",
   "version": "1.0.0",
-  "description": "CHAP playground \u2014 a runnable two-human + agent demo using local Ollama (Gemma3).",
+  "description": "The CHAP playground, where two people review the replies an agent drafts, with a local model, a hosted one or a scripted agent.",
   "license": "Apache-2.0",
   "type": "module",
   "private": true,
@@ -10,7 +10,8 @@
   },
   "scripts": {
     "start": "tsx src/server.ts",
-    "test": "tsx --test tests/smoke.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc"
   },
   "dependencies": {
     "@brightbeamai/chap-coordinator": "file:../../packages/coordinator"

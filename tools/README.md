@@ -1,22 +1,25 @@
 # tools/
 
-Drop-in tooling that doesn't need to be packaged.
+These tools run from a clone of the repository, with nothing to build.
 
 ## `audit-viewer.html`
 
-Single-file HTML viewer for CHAP workspace exports. No build step, no
-server, no dependencies. Open it in any browser, drop a JSON file
-containing a `Coordinator.snapshot()` output (or a `.bbcell.json`),
-see:
+This page shows what is on a workspace's audit log and checks its hash chain.
+Open it in any browser and drop in a JSON file that holds the log. For the
+first workspace in the file it shows:
 
-- Summary cards: audit entries, tasks, overrides, participants
-- Hash-chain integrity check (warns on breaks)
-- Method-frequency bars
-- Override-tag bars (the protocol's "training data for free" dividend)
-- The full hash-linked chain rendered with method, actor, prev-hash,
-  and inline override detail (rationale, tags, the RFC 6902 JSON Patch)
+- the number of audit entries, tasks, overrides and participants
+- what a replay of the hash chain finds
+- the accepted calls of each method and the uses of each override tag, as bars
+- every entry in order, with its method, actor and previous hash, and the
+  rationale, tags and RFC 6902 JSON Patch of each override
 
-**Usage**:
+The replay makes the check `audit.verify_chain` makes, and names the entry
+where the log was changed. It compares the last entry with the chain head
+where the file holds one. A log from `audit.read` holds no head, and the page
+says so.
+
+To open the page:
 
 ```bash
 # Local
@@ -27,25 +30,26 @@ python3 -m http.server 8000 --directory tools
 # then visit http://localhost:8000/audit-viewer.html
 ```
 
-**Producing input from a running workspace**:
-
-From any Coordinator instance:
+To write a file for it from a TypeScript Coordinator, which has a
+`snapshot()`:
 
 ```ts
-// TypeScript
-import { writeFileSync } from "fs";
+import { writeFileSync } from "node:fs";
 writeFileSync("workspace.json", JSON.stringify(coord.snapshot(), null, 2));
 ```
 
+From a Python Coordinator, save what `audit.read` answers:
+
 ```python
-# Python
 import json
-open("workspace.json", "w").write(json.dumps(coord.snapshot(), indent=2))
+log = coord.dispatch({"jsonrpc": "2.0", "id": "log", "method": "audit.read",
+                      "params": {"workspace": "wsp_support", "from": "human:lead@example.org"}})
+with open("workspace.json", "w") as f:
+    json.dump(log["result"], f, indent=2)
 ```
 
-The viewer accepts the array directly or a wrapper object with a
-`workspaces` field.
+A desk server gives the same answer at `/api/chain`, so you can save that
+page from the browser.
 
-**Privacy**: the viewer is fully client-side. Nothing the user drops
-on it leaves the browser. Suitable for inspecting sensitive
-production audit chains without uploading them anywhere.
+Everything happens in the browser and nothing you drop on the page leaves
+it, so you can inspect a sensitive production log without uploading it.
