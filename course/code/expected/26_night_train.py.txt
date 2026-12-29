@@ -1,0 +1,22 @@
+1. 02:08  A message comes down the line. The bridge is closed
+  Concierge has an announcement ready: review_requested
+
+2. Klara takes out the last part, and it goes out
+  what the passengers hear: We're sorry for the delay.
+
+3. A man in coach six wants to know who closed the bridge. Milo looks it up
+  It was Ruth, the bridge engineer, at 02:08. The wind is still rising.
+  She'll look at it again at 05:00.
+
+4. 03:00  Somebody in coach two has insulin that has to stay cold
+  Milo has answered
+
+5. 04:00  It tells people to change at a station that is shut. Milo pauses it
+  the three messages: cancelled, cancelled, cancelled
+  refused: task.create: Assignee agent:concierge is paused (-32063)
+
+6. 06:00  The day crew comes aboard, and Klara hands over
+  coach five is with human:petra
+
+7. 06:50  The bridge is open. It's all on the log, if anybody ever writes in to ask
+  26 entries, and the chain is verified

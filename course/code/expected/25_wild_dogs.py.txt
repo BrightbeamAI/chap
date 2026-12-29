@@ -1,0 +1,18 @@
+1. Three months of corrections
+  on the log: 130 entries
+
+2. Njeri asks the log what the corrections were for
+  corrections: 42
+  night       30
+  dust        5
+  far-away    4
+  tall-grass  3
+
+3. chap-analytics counts the same, and brings the reasons along
+  night, 30 times. Look at the ears. A wild dog's are as round as saucers.
+  dust, 5 times. That's a jackal in a cloud of dust.
+  the whole report is in wild_dogs.html
+
+4. The rule they made that day
+  wild dog, by day    straight to Njeri
+  wild dog, at night  to a person first

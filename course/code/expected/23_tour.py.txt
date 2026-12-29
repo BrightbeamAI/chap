@@ -1,0 +1,16 @@
+1. Crew makes a plan for Graz, and its graph stops
+  in the workspace that is a task: review_requested
+  it says: {'show': 'Graz', 'crew_call': '13:00', 'last_shift_ended': '02:30'}
+
+2. Jules changes one thing, and says why
+
+3. The graph carries on with what she decided
+  it says: {'show': 'Graz', 'crew_call': '13:30', 'last_shift_ended': '02:30'}
+
+The log
+    0  the bridge    workspace.create
+    1  agent:crew    participant.join
+    2  human:jules   participant.join
+    3  agent:crew    task.create
+    4  agent:crew    task.complete
+    5  human:jules   decide.override

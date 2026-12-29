@@ -1,0 +1,60 @@
+Learn CHAP
+Copyright 2026 The CHAP Authors
+https://github.com/BrightbeamAI/chap/tree/main/course
+
+The programs, the texts and the outline in this folder are our own work. The films include work by others, each under
+its own licence:
+
+  Inter, JetBrains Mono, IM Fell English, EMS fonts    SIL Open Font License 1.1, https://openfontlicense.org
+  Lucide icons                                         ISC, and MIT for the icons from Feather, https://lucide.dev/license
+  earshot, sounds by Leon Lin                          MIT, https://github.com/Leonxlnx/earshot, notice below
+  Other recordings                                     CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+
+Bed-Distant-Traffic is by Petar A. Mavrodiev and under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. It was
+cut and filtered.
+
+What is under CC0 1.0 is in the public domain, and the people who made it ask for nothing. Thanks to them all the
+same:
+
+  Kenney Vleugels; Ben Burnes; Wyzowl; code4fukui; NiceToDev; Karoryfer Samples and bigcat (cellist Kamila Borowiak);
+  Versilian Studios, recorded by Sam Gossner & Simon Dalzell, cut by Elan Hickler/Soundemote
+
+  On Freesound: ahriik, Anthousai, beskhu, celadon_noise, cliftonmcarlson, conleec, cris, dersinnsspace, DiscoveryME,
+  elliott.klein, Fission9, JarredGibb, Jeffreys2, jjjeahh, joseph.larralde, Kingcornz, Kragnour, Legnalegna55,
+  loganzsound, moai15, NenadSimic, Nox_Sound, p0lter, PhilllChabbb, ProductionNow, Resaural, scalywhale, sengjinn,
+  Sheyvan, Snake16547, sribubba, TILIADESIGN, utsuru, wshintani and whoever made 51161, 322404, 322406 and 377044
+
+  On OpenGameArt: isaiah658, StarNinjas and others
+
+  For the recordings that earshot learned from: 16HPanskaTyllova_Terezie, _justMonke_, BenjaminNelan, bokal, Breviceps,
+  Bruno_Garcez, cabled_mess, Capashen, Churrumaki, coalcon, crharvey12, D.jones, deleted_user_7146007, DJT4NN3R,
+  freesoundjon01, idomusics, Jasher70, Joseph Sardin of BigSoundBank, Karoryfer Samples, Kenney, Kinoton, Kodack,
+  lorenzgillner, mhtaylor67, misjoc, Mrguff, northern87, Podcapocalipsis, qubodup, Qvantor, Reitanna, richwise,
+  roachpowder, robotjay, Sadiquecat, snakebarney, SoundsExciting, SpliceSound, Stu5748, Timmeh515, TRP, Versilian
+  Studios, visionear and XfiXy8
+
+  For putting the collections together: Sidarta Veloso; Anvol, Inc.; Petar A. Mavrodiev; tahabisgin; NiceToDev
+
+The sounds of earshot are under this licence:
+
+MIT License
+
+Copyright (c) 2026 Leon Lin
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

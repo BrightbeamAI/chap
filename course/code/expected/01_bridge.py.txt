@@ -1,0 +1,26 @@
+1. 02:01  The sensors report a cable, and ask Watch what to do
+
+2. 02:03  Watch suggests closing a lane
+  its advice is now: review_requested
+
+3. 02:08  Ruth changes that to the whole bridge, and says why
+  what counts now: {'close': 'the whole bridge'}
+
+4. 02:10  Omar agrees, and the barriers come down
+
+5. Six weeks later. Who closed the bridge, and why?
+  who: human:ruth
+  why: The wind is still rising.
+
+The log
+    0  human:omar          workspace.create         core review
+    1  human:omar          participant.join         duty_officer
+    2  human:ruth          participant.join         engineer
+    3  agent:watch         participant.join         lookout
+    4  service:sensors     participant.join         cables_and_wind
+    5  service:sensors     task.create              advice, for agent:watch
+    6  agent:watch         task.complete            {'close': 'one lane'}
+    7  human:ruth          decide.override          The wind is still rising.
+    8  human:ruth          task.create              close_bridge, for human:ruth
+    9  human:ruth          task.complete            {'barriers': 'down'}
+   10  human:omar          decide.approve           Agreed. Bring them down.

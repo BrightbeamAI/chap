@@ -23,6 +23,7 @@
 <p align="center">
   <a href="./START_HERE.md"><strong>Start here</strong></a> ·
   <a href="#watch">Watch</a> ·
+  <a href="./course/README.md">Course</a> ·
   <a href="#why-chap">Why CHAP</a> ·
   <a href="#concepts">Concepts</a> ·
   <a href="./workspaces/README.md">Workspaces</a> ·
@@ -56,6 +57,12 @@ Two films introduce CHAP. The first says why the work that people and agents sha
 <p align="center">
   <a href="https://www.youtube.com/watch?v=ECGqKo9R7Ng"><img src="docs/img/watch-why-chap.svg" alt="Watch Why CHAP on YouTube. The film runs for two minutes." width="49%"></a>
   <a href="https://www.youtube.com/watch?v=iPJlNfrCYlc"><img src="docs/img/watch-notation.svg" alt="Watch Notation for the human-agent symphony on YouTube. The film runs for six minutes." width="49%"></a>
+</p>
+
+[Learn CHAP](./course/README.md) is the course. Each of its 26 short films follows somebody at work, in a hospital ward, a newsroom or a wind farm, and each has a program that you can run without a model or a key.
+
+<p align="center">
+  <a href="./course/README.md"><img src="course/banner.jpg" alt="Learn CHAP, 26 short films about people and AI agents at work. A ranger in a tent goes through photographs of animals. Beside her stands her agent, a glass cube with a light in it, and one line is drawn round both of them." width="100%"></a>
 </p>
 
 ## Why CHAP
@@ -125,6 +132,7 @@ CHAP 0.3.6 is a public draft, made up of a small Core and optional profiles ([`S
 | [`START_HERE.md`](./START_HERE.md) | A first recorded decision, and every other way in |
 | [`docs/tour.md`](./docs/tour.md) | A 90-second tour, with a clip of one review and the code for each step in TypeScript and Python |
 | [`IN_PRACTICE.md`](./IN_PRACTICE.md) | Illustrative scenarios, from a solo developer with Cursor to GMP-regulated manufacturing |
+| [`course/`](./course/README.md) | Learn CHAP, a course in 26 short films with a program for each |
 | [`examples/`](./examples/) | Ten worked examples, one for each kind of call, that you can run |
 | [`workspaces/README.md`](./workspaces/README.md) | How to design a workspace for a job, with a tested design for each kind |
 | [`ABOUT.md`](./ABOUT.md) | How teams adopt Core and the profiles, what an override can show, how CHAP works with MCP and A2A, the standards it reuses, the status and the repository's layout |
@@ -162,4 +170,4 @@ If you reference CHAP in academic or technical work, please cite the technical r
 
 ---
 
-The specification text is CC BY 4.0 (see LICENSE-SPEC.md) and everything else is Apache 2.0. Anyone may implement CHAP, in any language and for any deployment.
+The specification text (see LICENSE-SPEC.md) and the texts and pictures of the [course](./course/README.md#licence) are CC BY 4.0. Everything else is Apache 2.0. Anyone may implement CHAP, in any language and for any deployment.

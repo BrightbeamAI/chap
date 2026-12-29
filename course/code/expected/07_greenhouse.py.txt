@@ -1,0 +1,39 @@
+1. 22:00  Lotte asks for a heating plan, Climate writes one, and she says yes
+  refused: decide.approve: The author of the work under review cannot decide it (-32011)
+
+2. The boilers do what they are told
+
+3. 06:00  Bram asks who wanted a heating plan
+  human:lotte    heating_plan, for agent:climate
+  human:lotte    set_boilers, for service:boilers
+
+4. And what became of it
+  agent:climate  task.complete   {'boilers': 1, 'forecast': '-2', 'forecast_from': '15:00'}
+  agent:climate  decide.approve  refused
+  human:lotte    decide.approve  Mild night. Fine by me.
+
+5. So it was her. Then she points at the time of the forecast
+  the plan was made at 22:00 from a forecast of 15:00
+  by then there was a newer one, and it said eleven below
+
+6. One entry, as the log keeps it
+{
+  "seq": 8,
+  "arrived": "2026-12-29T17:39:43.271Z",
+  "envelope": {
+    "jsonrpc": "2.0",
+    "id": "human:lotte-b215794a56ed4855803bf2676e229005",
+    "method": "decide.approve",
+    "params": {
+      "workspace": "wsp_greenhouse",
+      "from": "human:lotte",
+      "task_id": "tsk_01MB1E5X178MZ4WMAG6MJFRWV3",
+      "comment": "Mild night. Fine by me."
+    }
+  }
+}
+
+7. Other ways to ask
+  from Lotte:   4 entries
+  tasks made:   2 entries
+  turned down:  1 entry

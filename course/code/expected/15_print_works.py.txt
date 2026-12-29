@@ -1,0 +1,31 @@
+1. Monday  Marta takes a snapshot, a copy of who may do what and how far agents can go
+  the ceiling is trial
+
+2. Thursday, 18:00  The Christmas rush. Somebody lets covers go straight through
+  the ceiling is production
+
+3. Friday, 03:20  Felix sees the price, and pauses the agent. Anybody here may do that
+  refused: task.create: Assignee agent:setter is paused (-32063)
+  refused: control.resume: A paused participant does not lift its own pause (-32011)
+
+4. Marta sorts out the two jobs it still had
+  the diary:      cancelled
+  the city guide: superseded
+  the new one:    for human:felix
+
+5. She rolls the workspace back to Monday, so that every cover waits for a person again
+  the ceiling is trial
+  the log grew by 1 entry. Nothing was taken off it
+  the diary is still cancelled
+
+The log
+    5  human:marta         control.snapshot         Monday
+    6  human:office        control.set_mode_ceiling The Christmas rush.
+    7  human:office        task.create              cover, for agent:setter
+    8  human:office        task.create              cover, for agent:setter
+    9  human:felix         control.pause            The cover says 2.50. It should say 25.
+   10  human:office        task.create              refused
+   11  agent:setter        control.resume           refused
+   12  human:marta         control.cancel           The same mistake, and it isn't due for a week.
+   13  human:marta         control.supersede        The price is 25, and the lorry comes at seven.
+   14  human:marta         control.rollback         Every cover waits for a person.

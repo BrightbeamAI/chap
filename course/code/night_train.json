@@ -1,0 +1,15 @@
+{
+  "workspace": "wsp_night_train",
+  "profiles": ["core/1.0", "review/1.0", "whisper/1.0", "handoff/1.0", "control/1.0", "modes/1.0"],
+  "mode": "trial",
+  "humans": [
+    { "uri": "human:klara", "display_name": "Klara", "role": "in_charge" },
+    { "uri": "human:milo", "display_name": "Milo", "role": "conductor" },
+    { "uri": "human:petra", "display_name": "Petra", "role": "day_crew" }
+  ],
+  "agent": { "uri": "agent:concierge", "display_name": "Concierge", "role": "announcements" },
+  "operator": { "uri": "service:timetable", "display_name": "The timetable", "role": "timetable" },
+  "store": "./night_train.db",
+  "port": 8799,
+  "chain": true
+}

@@ -1,0 +1,26 @@
+1. Pavel and Lena join, each with a key. From now on every call has to be signed
+
+2. Lena's order leaves her office, signed
+  sig: ed25519:4belWbYbMfdIgvrWxV_6...
+
+3. On the way, one of the systems turns it into fifty thousand
+  refused: Signature failed verification
+
+4. As Lena signed it
+  accepted
+
+5. Somebody copies it and sends it again, hoping for a second lorry
+  refused: Accepted at seq 3; a signed request takes effect once
+
+6. Somebody writes an order in her name, without her key
+  refused: Missing top-level `sig` field
+
+7. A new year, a new key. Lena signs the change with the old one
+  accepted
+
+8. In March she leaves her laptop on a train. Pavel has the key cancelled
+  refused: task.create: Key tukZs_PE1ejVaLwA4v-t8QEnKSZvpPWw3sjblKycRx4 is revoked (-32072)
+  the orders she signed before that are still good: 2
+
+9. She gets a new one, and an admin lets it in
+  accepted

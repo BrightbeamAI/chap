@@ -1,0 +1,12 @@
+Scribe is done. The task says: review_requested
+Refused. decide.approve: The author of the work under review cannot decide it (-32011)
+Selin has read it. The task says: completed
+
+The log
+0 human:selin workspace.create 
+1 human:selin participant.join 
+2 agent:scribe participant.join 
+3 human:selin task.create 
+4 agent:scribe task.complete 
+5 agent:scribe decide.approve refused
+6 human:selin decide.approve 

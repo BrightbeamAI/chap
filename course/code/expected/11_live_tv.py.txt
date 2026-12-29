@@ -1,0 +1,21 @@
+1. 19:04  The agent has heard a name, and asks how to write it
+  Mei has 20 seconds
+
+2. Four seconds later Mei presses the first one
+  she said: siobhan
+
+3. 19:34  A lamp has blown, and nobody is looking at a screen
+
+4. The coordinator writes down that nobody answered, and what went out instead
+  whisper_lapsed -> colleague
+
+5. Mei looks up. It is too late for this one
+  refused: whisper.answer: Whisper already lapsed (-32021)
+
+The log
+    4  human:kofi          task.create              captions, for agent:captions
+    5  agent:captions      whisper.ask              How do you spell the guest's name?
+    6  human:mei           whisper.answer           siobhan
+    7  agent:captions      whisper.ask              What is her colleague's surname?
+    8  service:coordinator notify.message           agent:captions, human:mei
+    9  human:mei           whisper.answer           refused

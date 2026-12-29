@@ -1,0 +1,22 @@
+1. Shot 42 goes the way most of them do
+  shot 42: created, for agent:paint
+  shot 42: in_progress
+  shot 42: completed
+
+2. Shot 51 is in the rain. Paint turns it down and says why, so Theo gets it
+  shot 51: created, for agent:paint
+  shot 51: declined
+  shot 51: created, for human:theo
+
+3. The director cuts the rooftop chase, so nobody has to clean shot 58
+  shot 58: created, for agent:paint
+  shot 58: cancelled
+
+4. A longer take of shot 60 turns up. A new task takes the place of the old one
+  shot 60: created, for agent:paint
+  shot 60: superseded
+  and it knows which task replaced it: True
+
+5. Saturday night. Paint picks up shot 42 again by mistake
+  refused: task.update: Illegal transition completed -> in_progress (-32602)
+  shot 42: completed

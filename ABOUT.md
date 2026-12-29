@@ -137,6 +137,7 @@ A common base for production deployments is Core, `review/1.0` and `modes/1.0`. 
 | If you want to | Read, in this order |
 |---|---|
 | Decide whether CHAP fits | [`README.md`](./README.md), [`IN_PRACTICE.md`](./IN_PRACTICE.md), [`HANDBOOK.md`](./HANDBOOK.md), [`FAQ.md`](./FAQ.md) |
+| Learn CHAP from the beginning | [`course/README.md`](./course/README.md), a course in 26 short films with a program for each |
 | Find your use case | [`IN_PRACTICE.md`](./IN_PRACTICE.md), with twelve worked scenarios |
 | Design a workspace for a job | [`workspaces/README.md`](./workspaces/README.md), with a tested design for each kind |
 | Start a project on your agent | `npx create-chap-app` ([`packages/create-chap-app/`](./packages/create-chap-app/)), which gives you a desk, one profile setting and `diff-profiles`, then [`docs/profile-explorer.md`](./docs/profile-explorer.md) for what each profile changes |
@@ -184,6 +185,11 @@ chap/
 ├── CITATION.cff                         How to cite CHAP.
 ├── LICENSE                              Apache 2.0, for every file LICENSE-SPEC.md does not list.
 ├── LICENSE-SPEC.md                      CC BY 4.0, for the specification text.
+│
+├── course/                              Learn CHAP: 26 short films, with a program for each.
+│   ├── README.md                        The films, in order, and how to run the programs.
+│   ├── COURSE.md                        Where each film happens, and what is true in it.
+│   └── code/                            The programs, and what each of them prints.
 │
 ├── workspaces/                          How to design a workspace for a job.
 │   ├── README.md                        The guide.
@@ -297,4 +303,4 @@ CHAP is developed in the open, and issues, discussions and proposed changes are 
 
 ## Licence
 
-The specification text listed in `LICENSE-SPEC.md` is under CC BY 4.0, and everything else, including all code, is under [Apache 2.0](./LICENSE). A written royalty-free patent commitment is planned for milestone 0.5.
+The specification text listed in `LICENSE-SPEC.md` and the texts and pictures of the [course](./course/README.md#licence) are under CC BY 4.0. Everything else, including all code, is under [Apache 2.0](./LICENSE). A written royalty-free patent commitment is planned for milestone 0.5.

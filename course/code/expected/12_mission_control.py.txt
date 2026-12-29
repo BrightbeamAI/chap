@@ -1,0 +1,25 @@
+1. 17:50  Yuki offers Carlos the drive and the photograph
+  while he reads it, the drive is with human:yuki
+
+2. Carlos asks one thing about the wheel, and says yes
+  the drive is with      human:carlos
+  the photograph is with human:carlos
+
+3. There is a third thing, and he turns it down while she's still there
+  the rock is still with human:yuki
+
+4. In the night the wheels slip more than Planner has been told to put up with
+  until somebody takes it, the move is with agent:planner
+  and now it is with human:carlos
+
+The log
+    4  human:yuki          task.create              drive, for human:yuki
+    5  human:yuki          task.create              photograph, for human:yuki
+    6  human:yuki          task.create              drill, for human:yuki
+    7  human:yuki          handoff.propose          Halfway down. The left front wheel slips. We tried turnin...
+    8  human:carlos        handoff.accept
+    9  human:yuki          handoff.propose          Drill the pale rock tonight.
+   10  human:carlos        handoff.decline          Nobody on nights is trained on the drill.
+   11  human:yuki          task.create              plan_move, for agent:planner
+   12  agent:planner       handoff.propose          The wheels slip more than I am allowed.
+   13  human:carlos        handoff.accept

@@ -1,0 +1,21 @@
+1. The fridge reports every ten minutes. At 02:00 it is at nine degrees
+
+2. Every evening Zola sends the last fingerprint to the regulator
+  sha256:90190de81190fb20f6edaf1ac7a43003f...
+
+3. She also pins the evening's entries to a noticeboard that somebody else keeps
+  receipts: 13
+  the last one is good: True
+
+4. Somebody goes into the database and turns the nine into a five
+
+5. In the spring an inspector runs the check. It reads the log from the beginning
+  first: seq 8: prev_hash mismatch, the entry right after the change
+  then:  5 more, all the way to the end
+
+6. Suppose he had worked out every fingerprint after that one again
+  the log agrees with itself:            True
+  and with the fingerprint outside:      False
+
+7. What was the real figure? The alarm still says
+  02:01 Fridge 4 is at 9 degrees.

@@ -1,0 +1,17 @@
+1. The first two hundred: she looks at every picture after it has. Then at one in five
+  may it pass a clean blade?    False
+
+2. After six hundred she writes a licence, and it goes on the log
+  may it pass a clean blade?    True
+  and one with a crack in it?   False
+
+3. September. A new version comes, and it is new again
+  may 5.0 pass a clean blade?   False
+
+4. It gets last year's pictures, in shadow, where nothing it says counts
+  right:  599 of 600
+  missed: [391]
+
+5. Nils thinks that will do, and asks for a licence. Signe says no
+  the licence is                declined
+  may 5.0 pass a clean blade?   False

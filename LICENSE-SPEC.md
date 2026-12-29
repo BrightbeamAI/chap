@@ -18,6 +18,8 @@ These files are the specification text:
 Contributions to these files made before release 0.3.0 were made under the
 Apache License, Version 2.0, and remain available under that licence as well.
 
+The texts and pictures of the course in `course/` are under CC BY 4.0 as well.
+
 Every other file in this repository is licensed under the Apache License,
 Version 2.0. This includes all code, the schemas in `schemas/` and the JSON
 test vectors. See [LICENSE](./LICENSE).

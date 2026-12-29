@@ -1,0 +1,26 @@
+1. One workspace. Jules and her three agents join it
+
+2. Rooms comes in through MCP. To Rooms, the coordinator is one more set of tools
+  it finds 41 tools. One of them is chap.workspace.invite
+
+3. Route comes in through A2A. To Route, the coordinator is one more agent to talk to
+  its card lists 11 skills. One of them is chap.task.complete
+
+4. There is a strike, and Vienna becomes Graz. Jules says so once
+
+5. Route turns the lorries round
+
+6. Rooms has a question first. Anything over 500 euros is for Jules to decide
+
+The log
+    0  human:jules   workspace.create
+    1  human:jules   participant.join
+    2  agent:route   participant.join
+    3  agent:rooms   participant.join
+    4  agent:crew    participant.join
+    5  human:jules   task.create
+    6  human:jules   task.create
+    7  agent:route   task.complete
+    8  agent:rooms   whisper.ask
+    9  human:jules   whisper.answer
+   10  agent:rooms   task.complete

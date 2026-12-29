@@ -1,0 +1,30 @@
+stock    Stock tells the agent what came in this morning.
+match    Its plan leaves a kitchen out, so it stops and asks.
+idris    Idris answers.
+match    It puts Bea's kitchen first and sends the plan for review.
+rosa     Rosa approves the plan.
+rosa     Rosa opens a delivery.
+rosa     It goes to whoever is driving.
+idris    Idris hands it over at the kitchen door.
+bea      Bea takes it.
+bea      Bea says what became of it.
+
+The log
+    0  human:rosa     workspace.create
+    1  human:rosa     participant.join
+    2  human:idris    participant.join
+    3  human:bea      participant.join
+    4  agent:match    participant.join
+    5  service:stock  participant.join
+    6  human:rosa     task.create
+    7  human:rosa     task.complete
+    8  service:stock  task.create
+    9  agent:match    whisper.ask
+   10  human:idris    whisper.answer
+   11  agent:match    task.complete
+   12  human:rosa     decide.approve
+   13  human:rosa     task.create
+   14  human:rosa     task.route
+   15  human:idris    handoff.propose
+   16  human:bea      handoff.accept
+   17  human:bea      task.complete

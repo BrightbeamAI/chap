@@ -38,6 +38,9 @@ Several 0.2 patch releases changed behaviour. Their entries say so.
 - `chap-analytics` reads the ids from `made`, so a log read with `audit.read`
   alone leaves none to guess. In an older log it settles most of them by their
   times. [Its changelog](./packages/chap-analytics/CHANGELOG.md) has the rest.
+- [`course/`](./course/README.md) has Learn CHAP, a course in 26 short films. A
+  program for each film does what the film shows. The programs use the published
+  packages, and need no model and no key.
 
 ### Fixed
 

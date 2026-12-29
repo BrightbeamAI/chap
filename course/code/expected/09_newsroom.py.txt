@@ -1,0 +1,18 @@
+1. 02:40  Kwame's story is in, and the agent suggests a headline
+  it says: Bridge in danger of collapse
+
+2. 02:42  Grace changes it, and says why
+  it says: Bridge closed while engineers check a cable
+  the task is: completed
+
+3. Three things stay on the log: what it was, what it is, and why
+  the agent wrote: {'headline': 'Bridge in danger of collapse'}
+  Grace changed:   [{'op': 'replace', 'path': '/headline', 'value': 'Bridge closed while engineers check a cable'}]
+  because:         Nobody has said it could collapse.
+
+4. At the end of the month Kwame counts the labels
+  corrections: 41
+  not-confirmed  26
+  too-long       6
+  wrong-name     5
+  dull           4

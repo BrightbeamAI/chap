@@ -1,0 +1,33 @@
+1. Amara opens the ward. Nobody gets in without an invitation
+
+2. Somebody comes in from the corridor
+  refused: participant.join: human:visitor has no invitation to this workspace (-32011)
+
+3. 03:04  Jonas raises the dose, under his own name, and says what he saw
+
+4. The agent can advise as much as it likes. Only a person can decide
+  refused: decide.approve: This task requires a person's review: agent:dose#v2 is not a human member (-32011)
+
+5. 08:00  Amara wants to know who changed the dose, and why
+  who: human:jonas
+  why: Pain 8 out of 10. Awake since one.
+
+6. The covering doctor leaves at the end of the month
+  refused: task.create: Not a workspace member: human:locum (-32011)
+
+The log
+    0  human:amara         workspace.create         core review
+    1  human:amara         participant.join         admin
+    2  human:amara         workspace.invite         human:jonas
+    3  human:jonas         participant.join         nurse
+    4  human:amara         workspace.invite         human:locum
+    5  human:locum         participant.join         covering_doctor
+    6  human:amara         workspace.invite         agent:dose#v2
+    7  agent:dose#v2       participant.join         adviser
+    8  human:amara         workspace.invite         service:cabinet
+    9  service:cabinet     participant.join         medicine_cabinet
+   10  human:jonas         task.create              dose_change, for human:jonas
+   11  human:jonas         task.complete            {'dose': 'raised', 'note': 'Pain 8 out of 10. Awake since...
+   12  agent:dose#v2       decide.approve           refused
+   13  human:amara         decide.approve           Thank you, Jonas. That was right.
+   14  human:locum         participant.leave

@@ -1,0 +1,29 @@
+1. Four participants join one workspace
+
+2. Ana makes a call. It gives Berth a task
+  the coordinator answers: created
+
+3. Berth asks Tides how deep the water will be
+
+4. Berth has a plan, and asks Ana to look at it
+  the task is now: review_requested
+
+5. Joss is in a hurry and says yes himself. It was Ana who was asked
+  refused: decide.approve: Not an addressed reviewer for this task: human:joss (-32011)
+
+6. Ana says yes
+  the task is now: completed
+
+The log
+    0  human:ana           workspace.create         core review
+    1  human:ana           participant.join         harbour_master
+    2  human:joss          participant.join         pilot
+    3  agent:berth         participant.join         planner
+    4  service:tides       participant.join         gauge
+    5  human:ana           task.create              find_berth, for agent:berth
+    6  agent:berth         task.create              depth, for service:tides
+    7  service:tides       task.complete            {'depth_cm': 1140}
+    8  agent:berth         task.complete            {'ship': 'Aurora', 'berth': 4, 'at': '08:20'}
+    9  agent:berth         review.request           human:ana
+   10  human:joss          decide.approve           refused
+   11  human:ana           decide.approve           Bring her in.

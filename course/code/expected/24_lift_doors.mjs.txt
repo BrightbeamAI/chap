@@ -1,0 +1,28 @@
+1. The software of the lift. The doors stay open for five seconds
+  committed
+
+2. A gate for the code that runs the doors. It takes two people
+  Farah and Ben can review, and Coder can propose
+
+3. Somebody says the lift is slow, so Coder turns the five into a one
+  git says: chap: no approved change matches what is staged on this commit's parent.
+
+4. Coder has to ask first. Ben reads the change, and says no
+  the change is declined
+
+5. Coder leaves the doors alone, has the lift wait downstairs, and adds a test
+
+6. Farah says yes. That is one of two
+  git says: chap: no approved change matches what is staged on this commit's parent.
+
+7. Ben says yes as well
+  committed
+
+8. If somebody wonders in three years why that number is a five, they can look it up
+  Wait on the ground floor in the evenings
+
+  Drafted-by: agent:coder
+  Reviewed-by: Farah <farah@lifts.example>
+  Reviewed-by: Ben <ben@lifts.example>
+  Signed-off-by: Farah <farah@lifts.example>
+  CHAP-Approval: tsk_01MB1E5Y686B41XX5YZS647DPP

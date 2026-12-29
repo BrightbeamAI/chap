@@ -1,0 +1,31 @@
+1. How much of this has to be checked?
+  a fence                     120 euros   skip
+  some roof tiles            1400 euros   spot_check, 1 in 4
+  a tree through the roof   64000 euros   full
+
+2. Why? The answer comes with its reason, and the workspace keeps both
+  criticality=high and confidence<0.7: full review
+
+3. Does it have to leave the agent's hands?
+  a fence                  no
+  some roof tiles          no
+  a tree through the roof  yes, to human:diego
+
+4. Roofs go to Aisha. She was a roofer before she did this
+  it is with human:aisha
+
+5. She goes and stands in that house
+  the claim is completed
+
+The log
+    4  human:diego         task.create              claim, for agent:assess
+    5  human:diego         review.depth
+    6  human:diego         task.create              claim, for agent:assess
+    7  human:diego         review.depth
+    8  human:diego         task.create              claim, for agent:assess
+    9  human:diego         review.depth
+   10  agent:assess        escalate.auto
+   11  agent:assess        escalate.auto
+   12  agent:assess        escalate.auto
+   13  human:diego         task.route
+   14  human:aisha         task.complete            {'beams_gone': 2, 'pay': 64000}

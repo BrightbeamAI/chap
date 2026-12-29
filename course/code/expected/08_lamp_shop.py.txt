@@ -1,0 +1,32 @@
+1. Maya gives Drafter a message to answer, and says that a person has to look
+
+2. Drafter writes its answer. The task stops, and waits for a person
+  the task is now: review_requested
+
+3. Drafter tries to save Maya the trouble
+  refused: decide.approve: The author of the work under review cannot decide it (-32011)
+
+4. Maya says that she has it, and sends it back with a note
+  the task is now: in_progress
+
+5. Drafter has another go, and Maya says yes
+  the task is now: completed
+  what goes to Elsa: We're so sorry. A new lamp is on its way. Would Friday suit you?
+
+6. A hotel wants 900 euros back for a chandelier. That takes two people
+  after Maya:  review_requested
+  after Priya: completed
+
+The log
+    4  human:maya          task.create              answer, for agent:drafter
+    5  agent:drafter       task.complete            {'text': "We're so sorry. We'll refund you today."}
+    6  agent:drafter       decide.approve           refused
+    7  human:maya          review.acknowledge
+    8  human:maya          decide.reject            We replace broken lamps before we refund.
+    9  agent:drafter       task.complete            {'text': "We're so sorry. A new lamp is on its way. Would...
+   10  human:maya          decide.approve
+   11  human:maya          task.create              refund, for agent:drafter
+   12  agent:drafter       task.complete            {'refund': 900}
+   13  human:maya          review.request           human:maya, human:priya
+   14  human:maya          decide.approve
+   15  human:priya         decide.approve

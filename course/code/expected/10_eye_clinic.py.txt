@@ -1,0 +1,16 @@
+1. 11:00  Kwame's picture. Retina can't read it, says so, and passes it to Erik
+  Retina's task: escalated
+  a new one for: human:erik
+
+2. 14:00  Erik looks at Kwame's eye
+  his task: completed
+
+3. 16:50  This one looks healthy. Then Nadia sees the name
+  the task: abstained
+
+4. Nobody has decided yet, so it goes to Erik
+  the task: completed
+
+5. How often does it happen, and why? The reasons are on the log
+  agent:retina  escalate.raise   I can't read this one. Somebody should look at it.
+  human:nadia   abstain.declare  He is my brother.

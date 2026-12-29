@@ -1,0 +1,28 @@
+1. The evening before. Three profiles go into the bag
+  packed: core/1.0, review/1.0, handoff/1.0, whisper/1.0
+
+2. The forecast for tomorrow. It waits until Tenzin has read it
+  it says: {'go': False, 'because': 'Wind over the ridge from noon.'}
+
+3. Nine days later Dawa doesn't like it, and asks for a vote
+  refused: deliberate.open: Unknown method: deliberate.open (-32601)
+
+4. Halfway up a climber falls ill. Freya wants to be able to stop everything
+  refused: control.pause: Unknown method: control.pause (-32601)
+
+5. So Tenzin switches on control. It is one call, and it goes on the log
+  the workspace is paused
+
+6. While it is paused, nobody gets anything new to do
+  refused: task.create: Workspace wsp_expedition is paused (-32063)
+  the workspace is active
+
+The log
+    5  human:tenzin        task.create              forecast, for agent:forecast
+    6  agent:forecast      task.complete            {'go': False, 'because': 'Wind over the ridge from noon.'}
+    7  human:tenzin        decide.approve           We stay where we are.
+    8  human:freya         control.pause            refused
+    9  human:tenzin        workspace.set_profiles   core review handoff whisper control
+   10  human:freya         control.pause            A climber is ill.
+   11  human:tenzin        task.create              refused
+   12  human:freya         control.resume

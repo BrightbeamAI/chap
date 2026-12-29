@@ -1,0 +1,3 @@
+# What the programs leave behind, besides what the repository ignores everywhere
+package-lock.json
+wild_dogs.html

@@ -1,0 +1,117 @@
+{
+  "$schema": "https://chap.dev/schemas/0.3/chap-workspace-design.schema.json",
+  "kind": "exchange",
+  "job": "See that every kitchen gets its share",
+  "suits": "Sharing out food that has to be eaten today",
+  "records": "What came in, who got it, who nearly went without and who decided",
+  "workspace": {
+    "workspace": "wsp_food_bank",
+    "profiles": ["core/1.0", "routing/1.0", "handoff/1.0", "review/1.0", "whisper/1.0"],
+    "mode_ceiling": "production"
+  },
+  "participants": [
+    { "uri": "human:rosa", "type": "human", "role": "admin" },
+    { "uri": "human:idris", "type": "human", "role": "driver" },
+    { "uri": "human:bea", "type": "human", "role": "kitchen" },
+    { "uri": "agent:match", "type": "agent", "role": "planner" },
+    { "uri": "service:stock", "type": "service", "role": "shelves" }
+  ],
+  "charter": {
+    "job": "See that every kitchen gets its share",
+    "owner": "human:rosa",
+    "decides": [
+      { "what": "today's plan", "who": "human:rosa, and human:idris on Fridays" },
+      { "what": "the order of the run", "who": "human:idris" }
+    ],
+    "agents": [
+      {
+        "uri": "agent:match",
+        "may": "send bread to a kitchen",
+        "checked": "before it leaves a kitchen out"
+      }
+    ],
+    "recorded": "What came in, who got it, who nearly went without and who decided."
+  },
+  "steps": [
+    {
+      "who": "service:stock",
+      "does": "Stock tells the agent what came in this morning.",
+      "method": "task.create",
+      "params": {
+        "kind": "share_out",
+        "assignee": "agent:match",
+        "input": { "loaves": 212, "crates_of_vegetables": 31, "kitchens": 26 },
+        "review_required": true
+      },
+      "as": "share"
+    },
+    {
+      "who": "agent:match",
+      "does": "Its plan leaves a kitchen out, so it stops and asks.",
+      "method": "whisper.ask",
+      "params": {
+        "task_id": "$share.task_id",
+        "to": ["human:rosa", "human:idris"],
+        "question": "The food runs out before Bea's kitchen. Shall I leave it out today?",
+        "deadline_ms": 1200000,
+        "default_if_lapsed": "no, send every kitchen a little less"
+      },
+      "as": "question"
+    },
+    {
+      "who": "human:idris",
+      "does": "Idris answers.",
+      "method": "whisper.answer",
+      "params": { "whisper_id": "$question.whisper_id", "answer": "No. I'll go out there first and work my way back." }
+    },
+    {
+      "who": "agent:match",
+      "does": "It puts Bea's kitchen first and sends the plan for review.",
+      "method": "task.complete",
+      "params": { "task_id": "$share.task_id", "output": { "first": "Bea's kitchen", "left_out": [] } }
+    },
+    {
+      "who": "human:rosa",
+      "does": "Rosa approves the plan.",
+      "method": "decide.approve",
+      "params": { "task_id": "$share.task_id" }
+    },
+    {
+      "who": "human:rosa",
+      "does": "Rosa opens a delivery.",
+      "method": "task.create",
+      "params": { "kind": "delivery", "assignee": "human:rosa", "input": { "to": "Bea's kitchen", "loaves": 9, "crates_of_vegetables": 2 } },
+      "as": "delivery"
+    },
+    {
+      "who": "human:rosa",
+      "does": "It goes to whoever is driving.",
+      "method": "task.route",
+      "params": { "task_id": "$delivery.task_id", "candidates": ["human:idris"] }
+    },
+    {
+      "who": "human:idris",
+      "does": "Idris hands it over at the kitchen door.",
+      "method": "handoff.propose",
+      "params": {
+        "to": "human:bea",
+        "tasks": [{ "task_id": "$delivery.task_id", "state": "Nine loaves and two crates, all here." }],
+        "summary": "The onions want using tonight."
+      },
+      "as": "door"
+    },
+    {
+      "who": "human:bea",
+      "does": "Bea takes it.",
+      "method": "handoff.accept",
+      "params": { "handoff_id": "$door.handoff_id" }
+    },
+    {
+      "who": "human:bea",
+      "does": "Bea says what became of it.",
+      "method": "task.complete",
+      "params": { "task_id": "$delivery.task_id", "output": { "made": "soup", "served": 94 } }
+    }
+  ],
+  "expected": { "entries": 18, "refusals": 0, "evidence_head": "sha256:5f802822a1a92024608ac2dccb10f692620a3d0cfaa88a8f304783b3c48b096c" }
+}

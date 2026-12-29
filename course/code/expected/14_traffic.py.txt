@@ -1,0 +1,20 @@
+1. Two weeks in shadow. The answers are on the log, marked, and the lights ignore them
+  mode:  shadow
+  state: completed
+
+2. Somebody in another office asks for production by mistake
+  refused: task.create: Requested mode production exceeds ceiling trial (-32040)
+
+3. One junction goes to trial. Every change waits for Hana
+  before she has looked: review_requested
+  once she has said yes: completed
+
+4. A month later she lifts the ceiling, and says why
+  the station:  production -> completed
+
+5. The other 399 junctions stay in shadow
+  the hospital: shadow -> completed
+
+6. What the lights do
+  the station:  changes
+  the hospital: stays as it was

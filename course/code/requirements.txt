@@ -1,0 +1,4 @@
+# Everything the Python programs of the course need:  pip install -r requirements.txt
+chap-coordinator[crypto]~=0.3.6
+chap-langgraph[langgraph]~=0.3.6      # film 23
+chap-analytics[coordinator]~=0.3.6    # film 25

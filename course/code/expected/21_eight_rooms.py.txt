@@ -1,0 +1,31 @@
+1. Eight kinds of workspace, and what each of them has switched on
+  control room    keep something running        review control routing modes whisper
+  studio          make something                review handoff
+  council         decide something together     review deliberation
+  exchange        share out a lot of work       routing handoff
+  rehearsal hall  try something out             modes control
+  arena           compare one with another      review modes
+  commons         keep something for everybody  review audit-scitt
+  guild           learn the job                 review whisper modes
+
+2. The control room at the bridge. Something is running, and people are ready to step in
+  Watch says: The wind has dropped.
+
+3. Omar wants all three of them to agree before it opens. This room has no votes
+  refused: deliberate.open: Unknown method: deliberate.open (-32601)
+
+4. So he switches them on, and they vote
+  the outcome: approved
+
+5. And he switches them off again. What was said stays on the log
+
+The log
+    6  service:sensors     task.create              wind, for agent:watch
+    7  agent:watch         task.complete            {'says': 'The wind has dropped.'}
+    8  human:omar          workspace.set_profiles   core review control whisper deliberation
+    9  human:omar          deliberate.open          Do we open the bridge?
+   10  human:ruth          deliberate.vote          The cables are quiet. I've just been out to listen.
+   11  human:nell          deliberate.vote          The road is clear at both ends.
+   12  human:omar          deliberate.vote          yea
+   13  human:omar          deliberate.close
+   14  human:omar          workspace.set_profiles   core review control whisper

@@ -1,0 +1,16 @@
+1. 20:10  Leila writes the question down, names the voters, and sets the rule
+
+2. They argue
+
+3. They vote
+
+4. Scout would like a vote too. Leila hasn't given it one
+  refused: deliberate.vote: Voter agent:scout not in participant list (-32030)
+
+5. Leila closes it
+  the outcome: approved
+
+6. Next year somebody asks why the map is late
+  human:leila   yea
+  human:tomas   yea
+  human:ingrid  nay  We get one clear night in ten, and this is usually dust.

@@ -40,6 +40,7 @@ with ReviewGate() as chap:
 
 | You want to | Go to |
 | --- | --- |
+| Learn CHAP from the beginning, with films and code | [`course/README.md`](./course/README.md), 26 short films with a program for each |
 | Use the coordinator as a library in your process | `npm install @brightbeamai/chap-coordinator` or `pip install chap-coordinator`, from [`packages/coordinator/`](./packages/coordinator/) and [`packages/coordinator-py/`](./packages/coordinator-py/) |
 | Start a project that runs against your agent and data | `npx create-chap-app`, from [`packages/create-chap-app/`](./packages/create-chap-app/). The templates are the code gate, an MCP gate for Claude Desktop, Cursor and Claude Code, a support desk, an outbound approval gate and a production set |
 | Have every commit your coding agent makes reviewed, signed and verifiable | The code gate, on Node.js. Run `npx create-chap-app my-gate`, then `cd my-gate`, `npm install` and `npm run demo` |

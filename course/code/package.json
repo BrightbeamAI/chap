@@ -1,0 +1,19 @@
+{
+  "name": "chap-course-code",
+  "private": true,
+  "type": "module",
+  "description": "The JavaScript of films 23 and 24 of the CHAP course",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@a2a-js/sdk": "^1.3.0",
+    "@brightbeamai/chap-code-gate": "^0.3.6",
+    "@brightbeamai/chap-coordinator": "^0.3.6",
+    "@brightbeamai/chap-coordinator-a2a": "^0.3.6",
+    "@brightbeamai/chap-coordinator-mcp": "^0.3.6",
+    "@brightbeamai/chap-server": "^0.3.6",
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "express": "^5.0.0"
+  }
+}
