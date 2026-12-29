@@ -87,14 +87,6 @@ Each program goes in numbered steps and prints what happens in each of them. Put
 show you every message as it travels. At the end of the file there is something to try. [`code/README.md`](code/README.md) is the way
 through all of them, with one call up close, the states of a task, and where you meet each of the 41 calls.
 
-## How the films are made
-
-A film is a script, a folder of photographs, a list of shots and a list of sounds. The voice is the clock: every word of
-it has a time, and every picture, every stroke of a drawing and every sound is placed on a word. The drawings are made
-by code, so a sentence can be changed and the film follows.
-
-The recordings, pictures and sounds of all the films come to about 600 MB, so they aren't in this repository.
-
 ## What is made up, and what is real
 
 The people, the companies and the figures in the stories are made up. The pictures of them, the lines they say and the
